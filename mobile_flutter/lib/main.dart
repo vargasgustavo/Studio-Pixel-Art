@@ -113,6 +113,7 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
   SilhouetteCategory _selectedCategory = SilhouetteCategory.humanoid;
   final LightDirection _selectedLight = LightDirection.topLeft;
   String _selectedAnimTemplate = 'walk';
+  bool _isSplashOpen = true;
 
   EditorController get c => widget.ctrl;
 
@@ -120,19 +121,31 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: widget.bgApp,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(context),
-            _buildModeAndToolBar(context),
-            Expanded(
-              child: _buildCanvasStage(context),
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
+                _buildTopBar(context),
+                _buildModeAndToolBar(context),
+                Expanded(
+                  child: _buildCanvasStage(context),
+                ),
+                _buildTimelineStrip(context),
+                _buildBottomInspector(context),
+                _buildStatusBar(),
+              ],
             ),
-            _buildTimelineStrip(context),
-            _buildBottomInspector(context),
-            _buildStatusBar(),
-          ],
-        ),
+          ),
+          if (_isSplashOpen)
+            _PixelBootSplashOverlay(
+              onComplete: () {
+                if (mounted) {
+                  setState(() => _isSplashOpen = false);
+                }
+              },
+            ),
+        ],
       ),
     );
   }
@@ -146,24 +159,33 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
       ),
       child: Row(
         children: [
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF59E0B),
-              borderRadius: BorderRadius.circular(3),
-              boxShadow: const [
-                BoxShadow(color: Color(0xFF38BDF8), offset: Offset(2, 2)),
+          InkWell(
+            key: const Key('btn-replay-mobile-splash'),
+            onTap: () => setState(() => _isSplashOpen = true),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B),
+                    borderRadius: BorderRadius.circular(3),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0xFF38BDF8), offset: Offset(2, 2)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  'PixelForge',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: widget.textPrimary,
+                  ),
+                ),
               ],
-            ),
-          ),
-          const SizedBox(width: 7),
-          Text(
-            'PixelForge',
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-              color: widget.textPrimary,
             ),
           ),
           const SizedBox(width: 8),
@@ -1724,4 +1746,327 @@ class _PixelCanvasPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PixelCanvasPainter oldDelegate) => true;
+}
+
+/// Constrói o emblema oficial 32x32 do PixelForge Studio para a Splash Screen
+PixelBuffer _buildMasterEmblemBuffer32() {
+  final buf = PixelBuffer(32, 32);
+
+  for (int y = 2; y <= 29; y++) {
+    for (int x = 2; x <= 29; x++) {
+      final dx = math.max(0.0, (x - 15.5).abs() - 10.5);
+      final dy = math.max(0.0, (y - 15.5).abs() - 10.5);
+      if (dx + dy <= 3.5) {
+        final isBorder =
+            x == 2 || x == 29 || y == 2 || y == 29 || dx + dy >= 2.5;
+        final isInner =
+            !isBorder && (x == 3 || x == 28 || y == 3 || y == 28);
+        if (isBorder) {
+          buf.setPixel(x, y, const RGBA(245, 158, 11));
+        } else if (isInner) {
+          buf.setPixel(x, y, const RGBA(53, 64, 90));
+        } else {
+          final c = ((x + y) & 1) == 0 ? 5 : 0;
+          buf.setPixel(x, y, RGBA(13 + c, 17 + c, 27 + c));
+        }
+      }
+    }
+  }
+
+  for (int x = 8; x <= 23; x++) {
+    buf.setPixel(x, 22, const RGBA(148, 163, 184));
+  }
+  for (int x = 6; x <= 25; x++) {
+    buf.setPixel(x, 23, const RGBA(100, 116, 139));
+  }
+  for (int x = 11; x <= 20; x++) {
+    buf.setPixel(x, 24, const RGBA(71, 85, 105));
+  }
+  for (int x = 9; x <= 22; x++) {
+    buf.setPixel(x, 25, const RGBA(100, 116, 139));
+    buf.setPixel(x, 26, const RGBA(51, 65, 85));
+  }
+
+  buf.setPixel(15, 5, const RGBA(248, 250, 252));
+  buf.setPixel(16, 5, const RGBA(224, 242, 254));
+  for (int y = 6; y <= 17; y++) {
+    buf.setPixel(13, y, const RGBA(15, 23, 42));
+    buf.setPixel(14, y, const RGBA(29, 78, 216));
+    buf.setPixel(15, y, const RGBA(56, 189, 248));
+    buf.setPixel(16, y, const RGBA(125, 211, 252));
+    buf.setPixel(17, y, const RGBA(248, 250, 252));
+    buf.setPixel(18, y, const RGBA(15, 23, 42));
+  }
+
+  for (int x = 9; x <= 22; x++) {
+    buf.setPixel(x, 17, const RGBA(251, 191, 36));
+    buf.setPixel(x, 18, const RGBA(245, 158, 11));
+    if (x >= 11 && x <= 20) {
+      buf.setPixel(x, 19, const RGBA(180, 83, 9));
+    }
+  }
+  buf.setPixel(15, 18, const RGBA(56, 189, 248));
+  buf.setPixel(16, 18, const RGBA(248, 250, 252));
+
+  for (int y = 20; y <= 21; y++) {
+    buf.setPixel(15, y, const RGBA(140, 110, 99));
+    buf.setPixel(16, y, const RGBA(109, 76, 65));
+  }
+  buf.setPixel(15, 22, const RGBA(251, 191, 36));
+  buf.setPixel(16, 22, const RGBA(245, 158, 11));
+
+  buf.setPixel(7, 8, const RGBA(245, 158, 11));
+  buf.setPixel(23, 7, const RGBA(56, 189, 248));
+  buf.setPixel(6, 14, const RGBA(56, 189, 248));
+  buf.setPixel(25, 13, const RGBA(245, 158, 11));
+
+  return buf;
+}
+
+class _PixelBootSplashOverlay extends StatefulWidget {
+  final VoidCallback onComplete;
+
+  const _PixelBootSplashOverlay({required this.onComplete});
+
+  @override
+  State<_PixelBootSplashOverlay> createState() =>
+      _PixelBootSplashOverlayState();
+}
+
+class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animCtrl;
+  late final PixelBuffer _master32;
+
+  @override
+  void initState() {
+    super.initState();
+    _master32 = _buildMasterEmblemBuffer32();
+    _animCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          widget.onComplete();
+        }
+      });
+    _animCtrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _animCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const Key('mobile-pixel-splash-screen'),
+      onTap: widget.onComplete,
+      child: Container(
+        color: const Color(0xF507090E),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(20),
+        child: AnimatedBuilder(
+          animation: _animCtrl,
+          builder: (context, _) {
+            final pct = (_animCtrl.value * 100).round();
+            int res = 4;
+            String stageText = 'FASE 1/4 — Forjando Macro-Blocos (4×4 px)...';
+            if (pct >= 80) {
+              res = 32;
+              stageText = 'FASE 4/4 — Emblema Pixel-Perfect Definido (32×32)!';
+            } else if (pct >= 50) {
+              res = 16;
+              stageText = 'FASE 3/4 — Refinando Sub-Pixels & Luz (16×16)...';
+            } else if (pct >= 22) {
+              res = 8;
+              stageText = 'FASE 2/4 — Estruturando Silhueta (8×8 px)...';
+            }
+
+            final filledCells = ((pct / 100.0) * 16).round();
+
+            return Container(
+              width: 340,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF11151F),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFF59E0B), width: 2),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x66000000),
+                    blurRadius: 32,
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0x2438BDF8),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: const Color(0xFF38BDF8)),
+                    ),
+                    child: Text(
+                      'RESOLUÇÃO DA LOGO: $res×$res PIXELS',
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF38BDF8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: 148,
+                    height: 148,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF090B10),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF2B354D)),
+                    ),
+                    child: CustomPaint(
+                      size: const Size(132, 132),
+                      painter: _ProgressiveLogoPainter(
+                        master32: _master32,
+                        resolution: res,
+                        progressPercent: pct,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'PixelForge Studio',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFF8FAFC),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Edição & Animação 2D em Pixel Art • v1.0.0',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: Color(0xFF94A3B8),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: List.generate(16, (idx) {
+                      final active = idx < filledCells;
+                      return Expanded(
+                        child: Container(
+                          height: 10,
+                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFF1A2030),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          stageText,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 9.5,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '$pct%',
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFF59E0B),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    key: const Key('btn-skip-mobile-splash'),
+                    onPressed: widget.onComplete,
+                    child: const Text('Entrar no Estúdio Agora →',
+                        style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressiveLogoPainter extends CustomPainter {
+  final PixelBuffer master32;
+  final int resolution;
+  final int progressPercent;
+
+  _ProgressiveLogoPainter({
+    required this.master32,
+    required this.resolution,
+    required this.progressPercent,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final step = 32 / resolution;
+    final cellPx = size.width / resolution;
+    final totalCells = resolution * resolution;
+    final revealRatio = math.min(1.0, (progressPercent + 15) / 95.0);
+    final maxRevealed = (totalCells * revealRatio).ceil();
+    final paint = Paint()..style = PaintingStyle.fill;
+    final gap = resolution < 32 ? 1.5 : 0.3;
+
+    int counter = 0;
+    for (int gy = 0; gy < resolution; gy++) {
+      for (int gx = 0; gx < resolution; gx++) {
+        counter++;
+        if (counter > maxRevealed) continue;
+
+        final sx = math.min(31, ((gx + 0.5) * step).floor());
+        final sy = math.min(31, ((gy + 0.5) * step).floor());
+        final px = master32.getPixel(sx, sy);
+        if (px.a == 0) continue;
+
+        paint.color = px.toColor();
+        canvas.drawRect(
+          Rect.fromLTWH(
+            gx * cellPx,
+            gy * cellPx,
+            math.max(1.0, cellPx - gap),
+            math.max(1.0, cellPx - gap),
+          ),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProgressiveLogoPainter oldDelegate) =>
+      oldDelegate.resolution != resolution ||
+      oldDelegate.progressPercent != progressPercent;
 }

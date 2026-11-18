@@ -30,7 +30,11 @@ const WORKSPACE_MODES: {
   { id: 'assist', label: 'Assist', shortcut: '3', icon: <Sparkles size={14} /> },
 ];
 
-export const TopMenuBar: React.FC = () => {
+export interface TopMenuBarProps {
+  onReplayBoot?: () => void;
+}
+
+export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
   const appConfig = getAppConfig();
   const projectName = useEditorStore((s) => s.projectName);
   const width = useEditorStore((s) => s.width);
@@ -57,7 +61,13 @@ export const TopMenuBar: React.FC = () => {
   return (
     <header className="pf-topbar" role="banner" aria-label="Barra superior do editor">
       <div className="pf-topbar__brand-group">
-        <div className="pf-brand-badge" title={`${appConfig.appName} v${appConfig.version}`}>
+        <div
+          className="pf-brand-badge"
+          title={`${appConfig.appName} v${appConfig.version} — Clique para rever a animação da logo em pixels`}
+          onClick={onReplayBoot}
+          style={{ cursor: onReplayBoot ? 'pointer' : 'default' }}
+          data-testid="brand-replay-boot-btn"
+        >
           <span className="pf-brand-badge__gem" aria-hidden="true" />
           <span className="pf-brand-badge__title">{appConfig.appName}</span>
         </div>
