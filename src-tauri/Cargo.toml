@@ -1,0 +1,18 @@
+[package]
+name = "pixelforge-studio"
+version = "1.0.0"
+description = "PixelForge Studio — Plataforma desktop inteligente para criação, edição e animação de Pixel Art"
+authors = ["PixelForge Studio Engineering"]
+edition = "2021"
+
+[lib]
+name = "pixelforge_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

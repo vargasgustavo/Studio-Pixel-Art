@@ -1,0 +1,155 @@
+# Changelog — PixelForge Studio
+
+Todas as alterações relevantes deste projeto são documentadas neste arquivo.
+
+## [1.0.0] - 2026-11-18
+### Adicionado (Fases 10 a 13 — Marcos M6 & M7: Lançamento Oficial PixelForge Studio V1)
+- **Fase 10 — Compatibilidade Aseprite (`.ase` / `.aseprite`) e Biblioteca Local de Assets:**
+  - `src/core/io/asepriteCodec.ts`: `encodeAsepriteBinary` e `decodeAsepriteBinary` com suporte a cabeçalho binário de 128 bytes (`0xA5E0`), frames (`0xF1FA`), chunks de Layer (`0x2004`), Cel (`0x2005` raw e Zlib/DEFLATE), Frame Tags (`0x2018`), Palette (`0x2019`) e relatório explícito de recursos não suportados (`unsupportedWarnings` — `RF-010`, `RF-011`).
+  - `src/core/assets/assetLibrary.ts`: catálogo padrão de assets pixel-art, busca por texto/categoria/tags (`searchAssetLibrary`), salvamento do sprite atual na biblioteca (`createAssetEntryFromBuffer`), inserção como camada reversível (`Undo/Redo`) ou novo documento (`RF-012`), e recomendações contextuais Nível 2 (`computeContextualAssistantAdvice` — `RF-127`, `RF-128`).
+- **Fase 11 — Integração Opcional de IA Generativa (Marco M6):**
+  - `src/core/ai/aiProvider.ts`: camada desacoplada `AIProviderSettings` (desabilitada por padrão, sem bloqueio dos fluxos 100% offline), validação de consentimento explícito para provedores remotos (`RF-113`), estimativa prévia de custo/latência (`estimateAIGenerationCost`) e controle de limite de chamadas por sessão.
+  - Pós-processamento pixel-art determinístico (`postProcessCandidateToPixelArt`): downscale nearest-neighbor, quantização à paleta ativa, remoção de pixels órfãos, contorno 1px opcional e respeito estrito à região de seleção retangular ativa (`RF-108`, `RF-109`), com importação reversível como camada editável (`Undo/Redo`).
+- **Fase 12 — Autosave, Recuperação de Sessão e Benchmarks de Desempenho:**
+  - `src/core/recovery/autosaveRecovery.ts`: `writeAutosaveSnapshot`, `checkAvailableRecovery`, `recoverFromAutosaveSnapshot` e `discardAutosaveSnapshot` com validação de integridade CRC32 (`RF-008`, `UC-007`).
+  - `runRasterPerformanceBenchmark`: aferição real de latência de traço Bresenham, Flood Fill iterativo, composição multi-camadas Porter-Duff, FPS estimado da viewport e consumo de memória RGBA (`RNF-001` a `RNF-003`).
+- **Fase 13 — Distribuição, Documentação e Lançamento V1 (Marco M7):**
+  - Consolidação da versão `1.0.0` em `src/config/appConfig.ts`, `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`.
+  - Documentação de lançamento: `docs/USER_MANUAL.md`, `docs/SHORTCUTS.md`, `docs/RELEASE_NOTES.md`, projeto exemplo oficial `assets/examples/guerreiro_medieval.pxforge` e `SHA256SUMS.txt`.
+  - Suítes `src/tests/compatibility-assets.test.ts` e `src/tests/ai-recovery-quality.test.ts` (total de 69 testes frontend/core em 13 suítes + 5 testes Rust aprovados).
+
+## [0.9.0] - 2026-11-16
+### Adicionado (Fase 9 — Exportação para Jogos)
+- **Codificador GIF89a Animado (`src/core/io/gifCodec.ts`):**
+  - `encodeAnimatedGif` e `inspectGifBinary`: geração de arquivo GIF89a com tabela global de cores, índice 0 reservado para transparência, extensão de loop contínuo `NETSCAPE2.0`, compressão LZW e preservação da duração individual de cada frame em centésimos de segundo (`RF-084`, `RF-088`).
+- **Gerador de Spritesheets, Sequência PNG e Presets para Engines (`src/core/io/spritesheetExporter.ts`):**
+  - `computeSpritesheetLayout` e `generateSpritesheet`: empacotamento por grade (`columns`), faixa horizontal ou vertical, com configuração de `padding`, `spacing` e `scale` nearest-neighbor (`RF-085`, `RF-087`).
+  - Exportação de metadados JSON (`SpritesheetMetadata` — `RF-086`) incluindo durações, tags de animação e seção `engineIntegration` com presets para **Godot 4.x**, **Unity 2D** e **Unreal Paper2D** (`RF-092`).
+  - `generatePngSequence`: exportação numerada de quadros PNG (`RF-083`).
+- **Interface de Exportação com Preview (`PersistenceDialog.tsx` & `editorStore.ts`):**
+  - Preview de dimensões finais da folha (`sheetWidth × sheetHeight`, colunas × linhas) antes da exportação (`RF-089`) e ações `exportSpritesheetBundle`, `exportAnimatedGif` e `exportPngSequenceFiles`.
+  - Suíte `src/tests/game-export.test.ts` (total de 60 testes frontend/core + 5 testes Rust aprovados).
+
+## [0.8.0] - 2026-11-16
+### Adicionado (Fase 8 — Animation Assistant v1 / Marco M5 — Assistente de Animação Offline Funcional)
+- **Catálogo de Templates de Movimento e Segmentação por Partes (`src/core/assistants/animationAssistant.ts`):**
+  - `ANIMATION_TEMPLATES` e `generateAnimationCycleFrames`: 8 templates determinísticos offline (`idle`, `breathe`, `walk`, `run`, `jump`, `float`, `hit`, `attack`) (`RF-115`, `RF-116`).
+  - `applySegmentedPoseToBuffer`: segmentação anatômica (cabeça, tronco, perna esquerda, perna direita) com deslocamento inteiro pixel-safe e zero suavização/blur (`RF-117`, `RF-118`, `RF-119`).
+  - `validateSpriteForAnimationTemplate`: validação explícita de aplicabilidade (quadro vazio ou dimensões insuficientes).
+- **Interpolação Assistida Discreta (`RF-120`, `RF-121`):**
+  - `generateDiscreteInBetweenBuffer` e `insertDiscreteInBetweenFrame`: cálculo de centro de massa e inserção de quadros intermediários com *pixel snapping* inteiro e edição individual livre.
+- **Estabilização e Visualização de Diferenças (`RF-123` a `RF-126`):**
+  - `analyzeAnimationStability` e `stabilizeFramesGroundLine`: detecção de oscilação na base dos pés (`foot_jitter`), variação de volume e alinhamento automático da linha do chão com suporte a `Undo/Redo`.
+  - `buildFrameDiffBuffer` (`previewFrameDiffWithPrevious`): mapa visual `Diff View` destacando pixels adicionados (Verde Esmeralda), removidos (Vermelho Coral) e alterados (Âmbar).
+  - Suíte `src/tests/animation-assistant.test.ts` (total de 57 testes frontend/core + 5 testes Rust aprovados).
+
+## [0.7.0] - 2026-11-16
+### Adicionado (Fase 7 — Creation Assistant v1 / Marco M4 — Criação Assistida Offline Funcional)
+- **Gerador Paramétrico de Silhuetas (`src/core/assistants/creationAssistant.ts`):**
+  - `generateParametricSilhouette`: geração determinística de templates editáveis (`humanoid`, `creature`, `tree`, `weapon`, `item`) com proporções configuráveis (`widthRatio`, `heightRatio`), variações de pose (`heroic`, `standard`, `compact`) e separação automática de regiões do corpo/objeto por cor (`RF-094`).
+- **Analisador e Corretor de Contornos, Pixels Isolados e Banding:**
+  - `analyzePixelArtIssues`: detecção algorítmica de pixels isolados (`isolated_pixel` `RF-101`), degraus duplos em L (`jaggies_double` `RF-095`), contornos quebrados de 1px (`broken_outline` `RF-095`), *banding* em escada paralela (`banding` `RF-102`) e cores redundantes (`RF-098`).
+  - `buildProposedCorrectionsBuffer`: geração de proposta seletiva de correção não destrutiva (`RF-096`, `RF-103`).
+- **Sombreamento Geométrico e Alternativas de Rampa de Paleta:**
+  - `generateGeometricShadingSuggestion`: cálculo de normais 2D de borda + produto escalar com 5 direções de luz (`top_left`, `top_right`, `top`, `left`, `right`), aplicando *hue-shifting* sem blur (`RF-097`).
+  - `remapBufferToPaletteRamp`: visualização não destrutiva de alternativas de paleta (`RF-100`).
+- **Fluxo de Preview Não Destrutivo e Confirmação Explícita (`AssistantPanel.tsx` & `editorStore.ts`):**
+  - Ações `previewSilhouetteTemplate`, `runPixelArtDiagnostics`, `previewAutoFixIssues`, `previewShadingSuggestion`, `previewPaletteAlternative`, `acceptAssistantProposal` (reversível via `Undo/Redo`) e `rejectAssistantProposal` (`RF-106`).
+  - Suíte `src/tests/creation-assistant.test.ts` (total de 53 testes frontend/core + 5 testes Rust aprovados).
+
+## [0.6.0] - 2026-11-16
+### Adicionado (Fase 6 — Paletas e Ferramentas Avançadas / Marco M3)
+- **Formatos de Paleta, Análise Perceptual e Quantização (`src/core/palettes/paletteFormats.ts`):**
+  - `exportPaletteToText` e `parsePaletteFromText`: suporte aos formatos `.gpl` (GIMP Palette), `.pal` (JASC-PAL) e `.hex` (`RF-057`).
+  - `detectSimilarColorsInPalette` (`colorDistancePerceptual`): detecção de pares de cores muito semelhantes via distância Redmean RGB (`RF-060`).
+  - `replaceColorInBuffer` (`RF-059`) e `quantizeBufferToCount` (`RF-061`): substituição global e redução determinística de cores sem suavização indesejada.
+- **Transformações, Simetria, Seleção e Contorno Automático (`src/core/raster/transforms.ts`):**
+  - `computeSymmetryPoints`: simetria em tempo real (`none`, `horizontal`, `vertical`, `both`) (`RF-036`).
+  - `flipBufferHorizontal`, `flipBufferVertical` (`RF-034`), `rotateBuffer90` (`cw`/`ccw` `RF-035`) e `translateBufferRegion` (`RF-032`).
+  - `applyAutoOutline`: contorno automático de 1px 4-conectado / 8-conectado (`RF-038`).
+  - `selectBoundsByColor`: seleção por cor (`RF-039`).
+- **Mesclagem de Camadas e Área de Transferência de Seleção (`src/store/editorStore.ts`, `ToolBar.tsx`, `LayerPanel.tsx`, `PalettePanel.tsx`):**
+  - `mergeLayerDown`: mesclagem Porter-Duff da camada superior na inferior em todos os frames (`RF-051`) com suporte a `Undo/Redo`.
+  - `copySelection`, `cutSelection`, `pasteSelection` (`Ctrl+C`, `Ctrl+X`, `Ctrl+V` `RF-033`) e marquee visual `pixel-selection-overlay` no `CanvasViewport`.
+  - Suíte `src/tests/advanced-tools-palettes.test.ts` (total de 49 testes frontend/core + 5 testes Rust aprovados).
+
+## [0.5.0] - 2026-11-16
+### Adicionado (Fase 5 — Timeline e Animação Tradicional)
+- **Motor de Animação e Onion Skinning (`src/core/animation/animationEngine.ts`):**
+  - `renderOnionSkinBuffer`: geração determinística de frames anteriores (tint ciano temporal) e posteriores (tint esmeralda temporal) com decaimento de opacidade (`RF-072`, `RF-073`).
+  - `computeNextPlaybackStep` e `resolvePlaybackRange`: motor de reprodução com suporte aos modos `Forward`, `Reverse` e `Ping-Pong`, loop e filtro por `AnimationTagModel` (`RF-069` a `RF-075`).
+  - `hasCelContent`: inspeção rápida de presença de pixels opacos para a matriz `Camadas × Frames`.
+- **Painel de Preview em Escala Real (`src/components/canvas/AnimationPreviewPanel.tsx`):**
+  - Visualização independente em `1x`, `2x` e `4x` (`RF-020`) integrada ao `RightDock`.
+- **Timeline Avançada e Operações de Cel (`src/components/timeline/TimelinePanel.tsx` & `src/store/editorStore.ts`):**
+  - Reordenação de frames (`moveFrameOrder`), cópia e colagem de `Cel` (`copyActiveCel`, `pasteToActiveCel`) com suporte a `Undo/Redo`, duração em lote (`setBatchFrameDuration`) e criação/seleção de Tags de Animação.
+  - Matriz interativa `Camadas × Frames` com indicadores `●` (preenchido) e `○` (vazio).
+  - Atalhos de navegação temporal (`,` frame anterior, `.` próximo frame, `Enter` Play/Pause, `Home` reiniciar).
+  - Suíte `src/tests/animation-timeline.test.ts` (total de 44 testes frontend/core + 5 testes Rust aprovados).
+
+## [0.4.0] - 2026-11-16
+### Adicionado (Fase 4 — Persistência e Arquivos / Marco M2 — Primeiro MVP Persistente)
+- **Formato Nativo `.pxforge` e Validação contra Corrupção (`src/core/io/pxforgeFormat.ts`):**
+  - Schema `PxForgeProjectFileSchema` (`schemaVersion: "1.0.0"`, `PXFORGE_FORMAT_MAGIC`) validado por Zod.
+  - Serializador `serializePxForgeProject` e desserializador `deserializePxForgeProject` com cálculo e verificação de checksum CRC32 por `Cel` (`computeCrc32`, `computeBufferChecksumHex`).
+- **Codec PNG RFC-2083 Determinístico (`src/core/io/pngCodec.ts`):**
+  - `encodePng` e `scalePixelBufferNearestNeighbor`: geração de PNG RGBA de 32 bits sem perdas com escala inteira nearest-neighbor (`1x`..`16x`).
+  - `decodePng`: parser e descompressor Zlib/DEFLATE completo (`stored`, `fixed Huffman`, `dynamic Huffman` e filtros PNG `None`, `Sub`, `Up`, `Average`, `Paeth`) com verificação CRC32 por chunk.
+- **Escrita Atômica e Segurança no Backend Nativo Rust (`src-tauri/src/lib.rs` & `src/services/tauriBridge.ts`):**
+  - Comandos nativos `save_pxforge_atomic`, `load_pxforge_file` e `export_png_atomic` usando gravação em `.tmp` + `sync_all()` + `std::fs::rename` atômico e proteção contra *path traversal* (`..`).
+- **Gerenciamento de Arquivos e Projetos Recentes (`PersistenceDialog.tsx`, `editorStore.ts`, `TopMenuBar.tsx`):**
+  - Ações `saveProject`, `saveProjectAs`, `openProjectFromPath`, `openProjectFromContent`, `exportActiveFramePng` e `importPngBytes` (como camada com suporte a `Undo/Redo` ou como novo documento).
+  - Lista de projetos recentes (`RF-007`) e atalhos globais `Ctrl+S` e `Ctrl+O`.
+  - Suíte `src/tests/persistence.test.ts` e teste nativo `test_atomic_save_and_load_pxforge_roundtrip_and_security` (total de 40 testes frontend/core + 5 testes Rust aprovados).
+
+## [0.3.0] - 2026-11-16
+### Adicionado (Fase 3 — Documentos, Camadas e Histórico)
+- **Modelo de Documento e Composição de Camadas (`src/core/document/spriteDocument.ts`):**
+  - Entidades `SpriteDocument`, `CelModel` (`layerId::frameId`) e `AnimationTagModel`.
+  - Composição alpha multi-camadas Porter-Duff *source-over* (`blendBufferSourceOver`, `compositeFrameLayers`) respeitando ordem de empilhamento, visibilidade e opacidade (`0..100%`).
+  - Isolamento estrito de buffers de pixels entre camadas e frames.
+- **Histórico de Comandos Reversível (`src/core/commands/commandHistory.ts`):**
+  - `CommandHistory` com orçamento configurável de passos (`maxEntries`) e bytes (`maxBytes`).
+  - `createRasterPatchCommand`: armazena sub-retângulos modificados (`DirtyPatch`) agrupando todo um traço contínuo do mouse em uma única transação de `Undo/Redo`.
+  - `createDocumentSnapshotCommand`: suporte a `Undo/Redo` para criação, duplicação, exclusão (com restauração integral dos pixels da camada removida), renomeação e reordenação de camadas/frames.
+  - Limpeza automática da pilha de `redo` ao realizar nova edição após um `undo`.
+- **Interface e Atalhos (`TopMenuBar`, `LayerPanel`, `StatusBar`, `NewProjectDialog`, `useGlobalShortcuts`):**
+  - Botões `Undo` e `Redo` na barra superior com contadores dinâmicos e atalhos globais (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`).
+  - Renomeação inline de camadas no `LayerPanel` (duplo clique ou botão de edição).
+  - Alerta de alterações não salvas (`unsaved-warning`) no `NewProjectDialog` e telemetria de memória do histórico na `StatusBar`.
+  - Suíte `src/tests/document-history.test.ts` (total de 35 testes frontend/core + 4 testes Rust aprovados).
+
+## [0.2.0] - 2026-11-16
+### Adicionado (Fase 2 — Motor Raster e Canvas / Marco M1)
+- **Modelo `PixelBuffer` e Regiões Modificadas (`src/core/raster/pixelBuffer.ts`):**
+  - Validação estrita de dimensões e bytes RGBA (`Uint8ClampedArray`).
+  - Operações primitivas (`getPixel`, `setPixel`, `stampBrush`, `clearPixelBuffer`, `clonePixelBuffer`).
+  - Rastreamento de regiões sujas (`DirtyRect`, `mergeDirtyRects`) e extração/aplicação de patches retangulares (`extractSubBuffer`, `applySubBuffer`).
+- **Coordenadas Determinísticas (`src/core/geometry/coordinates.ts`):**
+  - Conversão `screenToPixel`, `pixelToScreenRect`, `clampPointToCanvas` e `zoomToScale`.
+- **Algoritmos Geométricos Pixel-Perfect (`src/core/raster/algorithms.ts`):**
+  - Linha de Bresenham em 8 octantes (`plotBresenhamLinePoints`, `drawBresenhamLine`) para ferramenta de linha e interpolação contínua de lápis/borracha sem lacunas.
+  - Retângulo em contorno e preenchido (`plotRectanglePoints`, `drawRectangle`).
+  - Elipse simétrica de ponto médio nos 4 quadrantes (`plotEllipsePoints`, `drawEllipse`).
+  - Preenchimento `floodFillIterative` 4-conectado usando `Int32Array` e `Uint8Array` (zero recursão, validado até 512×512).
+- **Overlays Temporários e Viewport (`src/components/canvas/CanvasViewport.tsx` & `src/store/editorStore.ts`):**
+  - Segundo canvas de overlay não destrutivo (`pixel-overlay-canvas`) para pré-visualização em tempo real de Linha, Retângulo e Elipse antes do commit.
+  - Pan interativo com `Barra de Espaço + Arrastar` ou botão do meio do mouse.
+  - Alternador de modo de forma geométrica (`Contorno` vs `Preenchido`) na `ToolBar`.
+  - Suíte `src/tests/raster.test.ts` com 12 novos testes cobrindo todos os algoritmos e fluxos de interação (total de 29 testes frontend/core + 4 testes Rust aprovados).
+
+## [0.1.0] - 2026-11-16
+### Adicionado (Fase 0 & Fase 1)
+- **Fase 0 — Diagnóstico, Especificação e Planejamento:**
+  - Especificação completa de requisitos (`RF-001` a `RF-130`, `RNF-001` a `RNF-015`) em `docs/requirements/software-requirements.md`.
+  - Arquitetura em 5 camadas e especificação do formato nativo `.pxforge` em `docs/architecture/overview.md`.
+  - Registros de Decisão Arquitetural (`ADR 0001`, `ADR 0002`, `ADR 0003`) em `docs/decisions/`.
+  - Master Roadmap e Backlog inicial rastreável em `docs/roadmap/master-roadmap.md`.
+  - Estratégia de testes em `docs/testing/test-strategy.md`.
+- **Fase 1 — Fundação da Aplicação Desktop:**
+  - Configuração de Tauri 2 (`src-tauri`) com Rust `stable-x86_64-pc-windows-msvc` e comandos nativos testados (`get_app_metadata`, `validate_project_dimensions`, `sanitize_project_name`).
+  - Configuração de React 19 + TypeScript (`strict: true`) + Vite + Zustand + Zod + Lucide.
+  - Design system original com tema escuro profissional padrão e tema claro opcional (`--pf-*`).
+  - Workspace completa com Barra Superior, Modos (`Draw`, `Animate`, `Assist`), Barra de Ferramentas, Canvas Viewport interativo com fundo xadrez/grade/zoom/pan, Painéis de Camadas, Paletas e Assistente, Timeline de Frames e Barra de Status com telemetria local.
+  - Sistema de atalhos globais de teclado e diálogo funcional de Novo Projeto.
+  - Suíte de testes automatizados (Vitest + React Testing Library + Cargo Test) e pipeline de CI GitHub Actions.

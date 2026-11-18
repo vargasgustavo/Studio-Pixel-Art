@@ -1,0 +1,46 @@
+# Notas de Lançamento — PixelForge Studio v1.0.0 (Marco M7)
+
+**Data de Lançamento:** Novembro de 2026  
+**Versão:** `1.0.0` (Schema `.pxforge`: `1.0.0`)  
+**Plataformas:** Windows 11 (primária, instalador NSIS/MSI via Tauri 2), preparado para Linux e macOS.
+
+---
+
+## Destaques da Versão 1.0.0
+
+O **PixelForge Studio v1.0.0** entrega uma suíte completa, determinística, **local-first** e **offline-first** para artistas de pixel art e desenvolvedores de jogos 2D, unindo precisão de edição pixel-a-pixel com assistentes procedurais inteligentes que operam 100% sem dependência de nuvem.
+
+### 1. Motor Raster Determinístico e Viewport de Baixa Latência (M1)
+- Buffers de pixels `Uint8ClampedArray` RGBA desacoplados do estado reativo do React para pintura fluida em 60 FPS.
+- Algoritmos exatos de Bresenham (com filtro pixel-perfect L-corner), ponto médio para elipses, Flood Fill iterativo e simetria axial em tempo real (`Horizontal`, `Vertical`, `4-Way`).
+- Histórico reversível (`CommandHistory`) baseado em `DirtyPatch` por Cel e snapshots estruturais com limite seguro de memória.
+
+### 2. Formato Nativo `.pxforge` com Verificação CRC32 e Escrita Atômica (M2)
+- Persistência completa de camadas, cels, durações de frames, tags de animação e paletas.
+- Checksum **CRC32 individual por Cel** para detecção imediata de corrupção de dados.
+- Comandos nativos em Rust (`save_pxforge_atomic`, `export_png_atomic`) com gravação em arquivo temporário (`.tmp`) seguida de renomeação atômica.
+
+### 3. Timeline, Camadas, Paletas e Ferramentas Avançadas (M3)
+- Suporte a múltiplas camadas com opacidade, bloqueio, visibilidade e modos de mesclagem (`Normal`, `Multiply`, `Add`, `Overlay`).
+- Timeline quadro a quadro com durações individuais (`ms`), tags de ciclo (`forward`, `reverse`, `pingpong`), Onion Skinning customizável e painel de **Preview Ao Vivo** com controle de FPS independente.
+- Importação e exportação de paletas nos formatos `.gpl` (GIMP Palette) e `.hex`, gerador de rampas tonais, extração automática de paleta, seleção retangular com clipboard (`Copy`/`Cut`/`Paste`) e transformações (`Flip H/V`, `Rotate 90° CW/CCW`, `Outline`, `Replace Color`).
+
+### 4. Creation Assistant v1 — Assistente de Criação Offline (M4)
+- Gerador paramétrico de silhuetas base (`Humanoid`, `Creature`, `Prop`, `Tile`) com proporções configuráveis e semente determinística.
+- Geração automática de contorno de 1px, sombreamento geométrico direcional e remapeamento inteligente de rampas de cores.
+- Linter técnico de pixel art que detecta e corrige automaticamente **pixels isolados (orphans)**, **jaggies** e **banding**.
+
+### 5. Animation Assistant v1 — Assistente de Animação Offline (M5)
+- 8 templates procedurais de movimento (`Idle`, `Walk`, `Run`, `Jump`, `Attack`, `Hit`, `Cast`, `Death`) com segmentação anatômica automática (`head`, `torso`, `arms`, `legs`) e estabilização da linha do chão (**Ground-Line Stabilization**).
+- Interpolação discreta (**In-Betweening**) entre quadros-chave sem introduzir borrões ou anti-aliasing indesejado.
+- Modo **Diff View** na viewport para comparação cromática exata entre frames adjacentes.
+
+### 6. Pipeline de Jogos, Interoperabilidade `.aseprite` e IA Opcional (M6)
+- Exportação de **GIF89a animado** com encoder LZW próprio, **Sequência PNG**, e **Spritesheet + JSON** com presets nativos para **Godot 4**, **Unity** e **Unreal Engine (Paper2D)**.
+- Importador e exportador binário compatível com **Aseprite (`.ase` / `.aseprite`)** (cabeçalho de 128 bytes, chunks de Layer `0x2004`, Cel `0x2005` raw/zlib, Palette `0x2019` e Tags `0x2018`).
+- **Biblioteca Local de Assets** com busca textual, filtragem por categoria/tags e inserção direta como camada ou documento.
+- Camada de **IA Generativa Opcional** (`AIProviderAdapter`) desabilitada por padrão, com estimativa prévia de custo/latência, pós-processamento pixel-art (downscale Nearest-Neighbor + quantização + limpeza de órfãos) e fallback determinístico local.
+
+### 7. Estabilidade, Autosave e Qualidade Verificada (M7)
+- Sistema de **Autosave e Recuperação de Falhas** com snapshots validados por CRC32.
+- Suite de benchmark integrada no código confirmando pintura e composição em tempo de sub-milissegundo para canvases de `64×64` a `256×256`.
