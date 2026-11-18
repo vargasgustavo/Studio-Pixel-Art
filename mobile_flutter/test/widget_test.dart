@@ -12,6 +12,14 @@ void main() {
       final ctrl = EditorController();
       await tester.pumpWidget(PixelForgeMobileApp(controller: ctrl));
 
+      // Verifica a Splash Screen progressiva em pixels (4x4 -> 32x32) e avança
+      expect(find.byKey(const Key('mobile-pixel-splash-screen')),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('btn-skip-mobile-splash')));
+      await tester.pump();
+      expect(find.byKey(const Key('mobile-pixel-splash-screen')),
+          findsNothing);
+
       expect(find.text('PixelForge'), findsOneWidget);
       expect(find.byKey(const Key('canvas-dimensions-pill')), findsOneWidget);
       expect(find.text('32×32px'), findsOneWidget);

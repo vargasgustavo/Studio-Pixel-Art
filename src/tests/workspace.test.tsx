@@ -156,4 +156,20 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
     });
     expect(useEditorStore.getState().layers.length).toBe(initialLayerCount);
   });
+
+  it('exibe a tela de carregamento estilo jogos com logo progressiva em pixels (4x4 -> 32x32) e permite pular ou rever', () => {
+    render(<App />);
+
+    expect(screen.getByTestId('pixel-boot-screen')).toBeInTheDocument();
+    expect(screen.getByTestId('boot-logo-canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('boot-resolution-badge')).toBeInTheDocument();
+
+    // Fecha a tela de boot clicando em Entrar no Estúdio Agora
+    fireEvent.click(screen.getByTestId('skip-boot-screen-btn'));
+    expect(screen.queryByTestId('pixel-boot-screen')).not.toBeInTheDocument();
+
+    // Clica no emblema PixelForge Studio no topo para rever a animação
+    fireEvent.click(screen.getByTestId('brand-replay-boot-btn'));
+    expect(screen.getByTestId('pixel-boot-screen')).toBeInTheDocument();
+  });
 });
