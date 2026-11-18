@@ -1,0 +1,1727 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'core/assistants_engine.dart';
+import 'core/pixel_buffer.dart';
+import 'state/editor_controller.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const PixelForgeMobileApp());
+}
+
+class PixelForgeMobileApp extends StatefulWidget {
+  final EditorController? controller;
+  const PixelForgeMobileApp({super.key, this.controller});
+
+  @override
+  State<PixelForgeMobileApp> createState() => _PixelForgeMobileAppState();
+}
+
+class _PixelForgeMobileAppState extends State<PixelForgeMobileApp> {
+  late final EditorController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = widget.controller ?? EditorController();
+    _ctrl.addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _ctrl.removeListener(_onChanged);
+    if (widget.controller == null) {
+      _ctrl.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = _ctrl.isDarkTheme;
+    final bgApp = dark ? const Color(0xFF090B10) : const Color(0xFFE2E8F0);
+    final bgPanel = dark ? const Color(0xFF11151F) : const Color(0xFFF8FAFC);
+    final bgElevated = dark ? const Color(0xFF1A2030) : const Color(0xFFFFFFFF);
+    final borderCol = dark ? const Color(0xFF22293A) : const Color(0xFFCBD5E1);
+    final textPrimary =
+        dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+    final textSecondary =
+        dark ? const Color(0xFF94A3B8) : const Color(0xFF334155);
+    const accent = Color(0xFFF59E0B);
+    const cyan = Color(0xFF38BDF8);
+
+    return MaterialApp(
+      title: 'PixelForge Studio Mobile',
+      debugShowCheckedModeBanner: false,
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      theme: ThemeData(
+        brightness: dark ? Brightness.dark : Brightness.light,
+        scaffoldBackgroundColor: bgApp,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: accent,
+          brightness: dark ? Brightness.dark : Brightness.light,
+          primary: accent,
+          secondary: cyan,
+          surface: bgPanel,
+        ),
+        useMaterial3: true,
+      ),
+      home: PixelForgeMobileHome(
+        ctrl: _ctrl,
+        bgApp: bgApp,
+        bgPanel: bgPanel,
+        bgElevated: bgElevated,
+        borderCol: borderCol,
+        textPrimary: textPrimary,
+        textSecondary: textSecondary,
+      ),
+    );
+  }
+}
+
+class PixelForgeMobileHome extends StatefulWidget {
+  final EditorController ctrl;
+  final Color bgApp;
+  final Color bgPanel;
+  final Color bgElevated;
+  final Color borderCol;
+  final Color textPrimary;
+  final Color textSecondary;
+
+  const PixelForgeMobileHome({
+    super.key,
+    required this.ctrl,
+    required this.bgApp,
+    required this.bgPanel,
+    required this.bgElevated,
+    required this.borderCol,
+    required this.textPrimary,
+    required this.textSecondary,
+  });
+
+  @override
+  State<PixelForgeMobileHome> createState() => _PixelForgeMobileHomeState();
+}
+
+class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
+  int _bottomInspectorTab = 0; // 0: Camadas, 1: Paleta, 2: Assistentes
+  SilhouetteCategory _selectedCategory = SilhouetteCategory.humanoid;
+  final LightDirection _selectedLight = LightDirection.topLeft;
+  String _selectedAnimTemplate = 'walk';
+
+  EditorController get c => widget.ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: widget.bgApp,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildTopBar(context),
+            _buildModeAndToolBar(context),
+            Expanded(
+              child: _buildCanvasStage(context),
+            ),
+            _buildTimelineStrip(context),
+            _buildBottomInspector(context),
+            _buildStatusBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: widget.bgPanel,
+        border: Border(bottom: BorderSide(color: widget.borderCol)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF59E0B),
+              borderRadius: BorderRadius.circular(3),
+              boxShadow: const [
+                BoxShadow(color: Color(0xFF38BDF8), offset: Offset(2, 2)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            'PixelForge',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              color: widget.textPrimary,
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Project Pill & Expand W×H button
+          InkWell(
+            key: const Key('btn-expand-canvas'),
+            onTap: () => _showResizeCanvasDialog(context),
+            borderRadius: BorderRadius.circular(99),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: widget.bgElevated,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(color: widget.borderCol),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${c.width}×${c.height}px',
+                    key: const Key('canvas-dimensions-pill'),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                      color: Color(0xFFF59E0B),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.open_in_full,
+                      size: 11, color: widget.textSecondary),
+                ],
+              ),
+            ),
+          ),
+          const Spacer(),
+          _topIconBtn(
+            key: const Key('btn-new-project'),
+            icon: Icons.note_add_outlined,
+            tooltip: 'Novo Projeto',
+            onTap: () => _showNewProjectDialog(context),
+          ),
+          _topIconBtn(
+            key: const Key('btn-pxforge-io'),
+            icon: Icons.import_export,
+            tooltip: 'Importar / Exportar .pxforge',
+            onTap: () => _showPxForgeDialog(context),
+          ),
+          _topIconBtn(
+            key: const Key('btn-undo'),
+            icon: Icons.undo,
+            tooltip: 'Desfazer (${c.undoCount})',
+            enabled: c.canUndo,
+            onTap: c.undo,
+          ),
+          _topIconBtn(
+            key: const Key('btn-redo'),
+            icon: Icons.redo,
+            tooltip: 'Refazer (${c.redoCount})',
+            enabled: c.canRedo,
+            onTap: c.redo,
+          ),
+          _topIconBtn(
+            key: const Key('btn-grid'),
+            icon: Icons.grid_on,
+            tooltip: 'Grade de Pixels',
+            active: c.showGrid,
+            onTap: c.toggleGrid,
+          ),
+          _topIconBtn(
+            key: const Key('btn-onion'),
+            icon: Icons.layers_outlined,
+            tooltip: 'Onion Skin',
+            active: c.showOnionSkin,
+            onTap: c.toggleOnionSkin,
+          ),
+          _topIconBtn(
+            key: const Key('btn-theme'),
+            icon: c.isDarkTheme ? Icons.light_mode : Icons.dark_mode,
+            tooltip: 'Alternar Tema',
+            onTap: c.toggleTheme,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _topIconBtn({
+    Key? key,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    bool enabled = true,
+    bool active = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 3),
+      child: InkWell(
+        key: key,
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: active
+                ? const Color(0x28F59E0B)
+                : widget.bgElevated.withValues(alpha: enabled ? 1.0 : 0.4),
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: active ? const Color(0xFFF59E0B) : widget.borderCol,
+            ),
+          ),
+          child: Icon(
+            icon,
+            size: 15,
+            color: active
+                ? const Color(0xFFF59E0B)
+                : (enabled
+                    ? widget.textPrimary
+                    : widget.textSecondary.withValues(alpha: 0.4)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeAndToolBar(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: widget.bgPanel,
+        border: Border(bottom: BorderSide(color: widget.borderCol)),
+      ),
+      child: Column(
+        children: [
+          // Mode Switcher + Brush Size + Symmetry + Color Wells
+          Row(
+            children: [
+              _modeChip('Draw', WorkspaceMode.draw, Icons.brush, 0),
+              const SizedBox(width: 4),
+              _modeChip('Animate', WorkspaceMode.animate, Icons.movie_outlined, 1),
+              const SizedBox(width: 4),
+              _modeChip('Assist', WorkspaceMode.assist, Icons.auto_awesome, 2),
+              const Spacer(),
+              // Brush sizes 1, 2, 4
+              for (final sz in [1, 2, 4])
+                Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: InkWell(
+                    onTap: () => c.setBrushSize(sz),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: c.brushSize == sz
+                            ? const Color(0x28F59E0B)
+                            : widget.bgElevated,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: c.brushSize == sz
+                              ? const Color(0xFFF59E0B)
+                              : widget.borderCol,
+                        ),
+                      ),
+                      child: Text(
+                        '${sz}px',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: c.brushSize == sz
+                              ? const Color(0xFFF59E0B)
+                              : widget.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 6),
+              // Primary & Secondary Color Wells + Swap
+              InkWell(
+                key: const Key('btn-swap-colors'),
+                onTap: c.swapColors,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: c.primaryColor.toColor(),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: c.secondaryColor.toColor(),
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(
+                            color: const Color(0xFF38BDF8), width: 1.5),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.swap_horiz,
+                        size: 14, color: widget.textSecondary),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          // Horizontal Scrollable Tool Strip
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _toolButton(MobileToolId.pencil, Icons.edit, 'Lápis'),
+                _toolButton(
+                    MobileToolId.eraser, Icons.cleaning_services, 'Borracha'),
+                _toolButton(
+                    MobileToolId.eyedropper, Icons.colorize, 'Conta-gotas'),
+                _toolButton(
+                    MobileToolId.fill, Icons.format_color_fill, 'Balde'),
+                _toolButton(MobileToolId.line, Icons.horizontal_rule, 'Linha'),
+                _toolButton(
+                    MobileToolId.rectangle, Icons.crop_square, 'Retângulo'),
+                _toolButton(
+                    MobileToolId.ellipse, Icons.circle_outlined, 'Elipse'),
+                _toolButton(MobileToolId.move, Icons.open_with, 'Mover'),
+                const SizedBox(width: 6),
+                _actionChip(
+                  label: c.panGestureMode ? 'Pan: ON' : 'Pan (Mão)',
+                  icon: Icons.pan_tool_outlined,
+                  active: c.panGestureMode,
+                  onTap: c.togglePanMode,
+                ),
+                _actionChip(
+                  label: c.shapeFilled ? 'Full' : 'Line',
+                  icon: Icons.format_shapes,
+                  active: c.shapeFilled,
+                  onTap: c.toggleShapeFilled,
+                ),
+                _actionChip(
+                  label: 'Sim: ${c.symmetryMode.name.toUpperCase()}',
+                  icon: Icons.compare,
+                  active: c.symmetryMode != SymmetryMode.none,
+                  onTap: c.cycleSymmetryMode,
+                ),
+                _actionChip(
+                  label: 'Flip H',
+                  icon: Icons.flip,
+                  onTap: c.flipHorizontal,
+                ),
+                _actionChip(
+                  label: 'Flip V',
+                  icon: Icons.flip_camera_android,
+                  onTap: c.flipVertical,
+                ),
+                _actionChip(
+                  label: '90°↻',
+                  icon: Icons.rotate_right,
+                  onTap: c.rotate90CW,
+                ),
+                _actionChip(
+                  label: 'Outline',
+                  icon: Icons.shield_outlined,
+                  onTap: c.applyAutoOutline,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeChip(
+    String label,
+    WorkspaceMode mode,
+    IconData icon,
+    int targetInspectorTab,
+  ) {
+    final active = c.workspaceMode == mode;
+    return InkWell(
+      key: Key('mode-tab-${mode.name}'),
+      onTap: () {
+        c.setWorkspaceMode(mode);
+        setState(() {
+          _bottomInspectorTab = targetInspectorTab;
+        });
+      },
+      borderRadius: BorderRadius.circular(5),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? const Color(0x28F59E0B) : widget.bgElevated,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(
+            color: active ? const Color(0xFFF59E0B) : widget.borderCol,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 13,
+              color: active ? const Color(0xFFF59E0B) : widget.textSecondary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: active ? const Color(0xFFF59E0B) : widget.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toolButton(MobileToolId id, IconData icon, String label) {
+    final selected = !c.panGestureMode && c.activeTool == id;
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: InkWell(
+        key: Key('tool-${id.name}'),
+        onTap: () => c.setActiveTool(id),
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0x28F59E0B) : widget.bgElevated,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: selected ? const Color(0xFFF59E0B) : widget.borderCol,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color:
+                    selected ? const Color(0xFFF59E0B) : widget.textSecondary,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? const Color(0xFFF59E0B)
+                      : widget.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _actionChip({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+    bool active = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          decoration: BoxDecoration(
+            color: active ? const Color(0x2238BDF8) : widget.bgElevated,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: active ? const Color(0xFF38BDF8) : widget.borderCol,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 13,
+                color: active ? const Color(0xFF38BDF8) : widget.textSecondary,
+              ),
+              const SizedBox(width: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color:
+                      active ? const Color(0xFF38BDF8) : widget.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCanvasStage(BuildContext context) {
+    final displayW = c.width * c.zoomScale;
+    final displayH = c.height * c.zoomScale;
+    final refBuf = c.activeReferenceBuffer;
+    final showSideRef = c.hasReferenceImage &&
+        refBuf != null &&
+        (c.referenceDisplayMode == ReferenceDisplayMode.sideBySide ||
+            c.referenceDisplayMode == ReferenceDisplayMode.both);
+    final showUnderlayRef = c.hasReferenceImage &&
+        refBuf != null &&
+        (c.referenceDisplayMode == ReferenceDisplayMode.underlay ||
+            c.referenceDisplayMode == ReferenceDisplayMode.both);
+
+    return Stack(
+      children: [
+        Container(
+          width: double.infinity,
+          height: double.infinity,
+          color: c.isDarkTheme
+              ? const Color(0xFF07090E)
+              : const Color(0xFFCBD5E1),
+          child: Center(
+            child: Transform.translate(
+              offset: c.panOffset,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.vertical,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showSideRef)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 14),
+                          child: Container(
+                            key: const Key('mobile-reference-side-panel'),
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: widget.bgPanel,
+                              borderRadius: BorderRadius.circular(8),
+                              border:
+                                  Border.all(color: const Color(0xFFF59E0B)),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Ref: ${c.referenceImageName} (${c.referenceSourceMode == ReferenceSourceMode.pixelated ? "Pixel Art" : "Original"})',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFFF59E0B),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  width: math.min(displayW, 160.0),
+                                  height: math.min(displayH, 160.0),
+                                  child: CustomPaint(
+                                    size: Size(
+                                      math.min(displayW, 160.0),
+                                      math.min(displayH, 160.0),
+                                    ),
+                                    painter: _PixelCanvasPainter(
+                                      composited: refBuf,
+                                      scale: math.min(displayW, 160.0) /
+                                          refBuf.width,
+                                      showGrid: false,
+                                      isDark: c.isDarkTheme,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    GestureDetector(
+                      key: const Key('mobile-pixel-canvas'),
+                      onPanStart: (details) {
+                        if (c.panGestureMode) return;
+                        final pt = _localToPixel(details.localPosition);
+                        if (pt != null) {
+                          c.beginStroke(pt.x, pt.y);
+                        }
+                      },
+                      onPanUpdate: (details) {
+                        if (c.panGestureMode) {
+                          c.panBy(details.delta);
+                          return;
+                        }
+                        final pt = _localToPixel(details.localPosition);
+                        if (pt != null) {
+                          c.updateStroke(pt.x, pt.y);
+                        }
+                      },
+                      onPanEnd: (_) {
+                        if (!c.panGestureMode) {
+                          c.endStroke();
+                        }
+                      },
+                      onTapDown: (details) {
+                        if (c.panGestureMode) return;
+                        final pt = _localToPixel(details.localPosition);
+                        if (pt != null) {
+                          c.beginStroke(pt.x, pt.y);
+                          c.endStroke();
+                        }
+                      },
+                      child: Container(
+                        width: displayW,
+                        height: displayH,
+                        decoration: BoxDecoration(
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 20,
+                            ),
+                          ],
+                        ),
+                        child: CustomPaint(
+                          size: Size(displayW, displayH),
+                          painter: _PixelCanvasPainter(
+                            composited: c.compositedFrameBuffer,
+                            referenceUnderlay: showUnderlayRef ? refBuf : null,
+                            referenceOpacity: c.referenceOpacity,
+                            onion: c.showOnionSkin ? c.onionSkinBuffer : null,
+                            overlay: c.previewOverlayBuffer,
+                            scale: c.zoomScale,
+                            showGrid: c.showGrid,
+                            isDark: c.isDarkTheme,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            ),
+          ),
+        ),
+        // Floating HUD Zoom Pill
+        Positioned(
+          right: 10,
+          top: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            decoration: BoxDecoration(
+              color: widget.bgPanel.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: widget.borderCol),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: c.zoomOut,
+                  child: Icon(Icons.remove,
+                      size: 16, color: widget.textSecondary),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    '${(c.zoomScale * 100).round()}%',
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFF59E0B),
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: c.zoomIn,
+                  child: Icon(Icons.add, size: 16, color: widget.textSecondary),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: c.resetViewport,
+                  child: Icon(Icons.center_focus_strong,
+                      size: 15, color: widget.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  math.Point<int>? _localToPixel(Offset local) {
+    final px = (local.dx / c.zoomScale).floor();
+    final py = (local.dy / c.zoomScale).floor();
+    if (px < 0 || py < 0 || px >= c.width || py >= c.height) {
+      return math.Point(
+        px.clamp(0, c.width - 1),
+        py.clamp(0, c.height - 1),
+      );
+    }
+    return math.Point(px, py);
+  }
+
+  Widget _buildTimelineStrip(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: widget.bgPanel,
+        border: Border(top: BorderSide(color: widget.borderCol)),
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            key: const Key('btn-play-pause'),
+            onTap: c.togglePlayback,
+            borderRadius: BorderRadius.circular(5),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: c.isPlaying
+                    ? const Color(0xFF38BDF8)
+                    : const Color(0xFFF59E0B),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    c.isPlaying ? Icons.pause : Icons.play_arrow,
+                    size: 14,
+                    color: const Color(0xFF090B10),
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    c.isPlaying ? 'Pausar' : 'Play',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF090B10),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          _topIconBtn(
+            key: const Key('btn-add-frame'),
+            icon: Icons.add,
+            tooltip: 'Novo Frame',
+            onTap: c.addFrame,
+          ),
+          _topIconBtn(
+            icon: Icons.copy,
+            tooltip: 'Duplicar Frame',
+            onTap: c.duplicateActiveFrame,
+          ),
+          _topIconBtn(
+            icon: Icons.delete_outline,
+            tooltip: 'Excluir Frame',
+            enabled: c.document.frames.length > 1,
+            onTap: c.removeActiveFrame,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: c.document.frames.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 5),
+                itemBuilder: (_, idx) {
+                  final f = c.document.frames[idx];
+                  final selected = f.id == c.activeFrameId;
+                  return InkWell(
+                    onTap: () => c.selectFrame(f.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? const Color(0x28F59E0B)
+                            : widget.bgElevated,
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(
+                          color: selected
+                              ? const Color(0xFFF59E0B)
+                              : widget.borderCol,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            '#${idx + 1}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                              color: selected
+                                  ? const Color(0xFFF59E0B)
+                                  : widget.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${f.durationMs}ms',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 9.5,
+                              color: widget.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomInspector(BuildContext context) {
+    return Container(
+      height: 158,
+      decoration: BoxDecoration(
+        color: widget.bgPanel,
+        border: Border(top: BorderSide(color: widget.borderCol)),
+      ),
+      child: Column(
+        children: [
+          // Inspector Tab Bar
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: widget.borderCol)),
+            ),
+            child: Row(
+              children: [
+                _inspectorTabBtn(
+                    0, 'Camadas (${c.document.layers.length})', Icons.layers),
+                const SizedBox(width: 6),
+                _inspectorTabBtn(
+                    1,
+                    'Paleta (${c.activePalette.colors.length})',
+                    Icons.palette_outlined),
+                const SizedBox(width: 6),
+                _inspectorTabBtn(
+                    2, 'Assistentes Offline v1', Icons.auto_awesome),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: _bottomInspectorTab == 0
+                  ? _buildLayersInspector()
+                  : _bottomInspectorTab == 1
+                      ? _buildPaletteInspector()
+                      : _buildAssistantsInspector(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _inspectorTabBtn(int idx, String title, IconData icon) {
+    final active = _bottomInspectorTab == idx;
+    return Expanded(
+      child: InkWell(
+        key: Key('inspector-tab-$idx'),
+        onTap: () => setState(() => _bottomInspectorTab = idx),
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          decoration: BoxDecoration(
+            color: active ? widget.bgElevated : Colors.transparent,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: active ? const Color(0xFFF59E0B) : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 13,
+                color: active ? const Color(0xFFF59E0B) : widget.textSecondary,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color:
+                        active ? const Color(0xFFF59E0B) : widget.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLayersInspector() {
+    return Row(
+      children: [
+        Expanded(
+          child: ListView.separated(
+            itemCount: c.document.layers.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 4),
+            itemBuilder: (_, idx) {
+              final layer = c.document.layers[idx];
+              final selected = layer.id == c.activeLayerId;
+              return InkWell(
+                onTap: () => c.selectLayer(layer.id),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? const Color(0x22F59E0B)
+                        : widget.bgElevated,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: selected
+                          ? const Color(0xFFF59E0B)
+                          : widget.borderCol,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      InkWell(
+                        onTap: () => c.toggleLayerVisibility(layer.id),
+                        child: Icon(
+                          layer.visible
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                          size: 15,
+                          color: widget.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: () => c.toggleLayerLock(layer.id),
+                        child: Icon(
+                          layer.locked ? Icons.lock : Icons.lock_open,
+                          size: 14,
+                          color: widget.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          layer.name,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: widget.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${layer.opacity}%',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 10,
+                          color: widget.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _actionChip(
+              label: '+ Camada',
+              icon: Icons.add,
+              onTap: c.addLayer,
+            ),
+            const SizedBox(height: 4),
+            _actionChip(
+              label: 'Limpar',
+              icon: Icons.cleaning_services_outlined,
+              onTap: c.clearActiveCel,
+            ),
+            const SizedBox(height: 4),
+            _actionChip(
+              label: 'Excluir',
+              icon: Icons.delete_outline,
+              onTap: c.removeActiveLayer,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPaletteInspector() {
+    return Column(
+      children: [
+        Expanded(
+          child: GridView.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 8,
+              crossAxisSpacing: 5,
+              mainAxisSpacing: 5,
+              childAspectRatio: 1.5,
+            ),
+            itemCount: c.activePalette.colors.length,
+            itemBuilder: (_, idx) {
+              final swatch = c.activePalette.colors[idx];
+              final isPrimary = swatch == c.primaryColor;
+              final isSecondary = swatch == c.secondaryColor;
+              return InkWell(
+                onTap: () => c.setPrimaryColor(swatch),
+                onLongPress: () => c.setSecondaryColor(swatch),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: swatch.toColor(),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: isPrimary
+                          ? const Color(0xFFF59E0B)
+                          : isSecondary
+                              ? const Color(0xFF38BDF8)
+                              : widget.borderCol,
+                      width: (isPrimary || isSecondary) ? 2.0 : 1.0,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final preset in c.palettes)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: InkWell(
+                  onTap: () => c.selectPalette(preset.id),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: c.document.activePaletteId == preset.id
+                          ? const Color(0x28F59E0B)
+                          : widget.bgElevated,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: widget.borderCol),
+                    ),
+                    child: Text(
+                      preset.name.split(' ').first,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        color: widget.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const Spacer(),
+            _actionChip(
+              label: 'Trocar Cor Global',
+              icon: Icons.find_replace,
+              onTap: c.replaceColorGlobal,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAssistantsInspector() {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Row 0: Conversor Imagem Real -> Pixel Art & Guia de Referência (Do Lado / Por Baixo)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _actionChip(
+                  label: 'Foto → Pixel Art (Retrato)',
+                  icon: Icons.image_outlined,
+                  active: c.hasReferenceImage,
+                  onTap: () => c.loadSampleRealImage('portrait',
+                      displayMode: ReferenceDisplayMode.both),
+                ),
+                _actionChip(
+                  label: 'Foto → Pixel Art (Paisagem)',
+                  icon: Icons.landscape_outlined,
+                  onTap: () => c.loadSampleRealImage('landscape',
+                      displayMode: ReferenceDisplayMode.both),
+                ),
+                if (c.hasReferenceImage) ...[
+                  _actionChip(
+                    label: 'Do Lado',
+                    icon: Icons.view_sidebar_outlined,
+                    active: c.referenceDisplayMode ==
+                        ReferenceDisplayMode.sideBySide,
+                    onTap: () => c.setReferenceDisplayMode(
+                        ReferenceDisplayMode.sideBySide),
+                  ),
+                  _actionChip(
+                    label: 'Por Baixo',
+                    icon: Icons.flip_to_back,
+                    active: c.referenceDisplayMode ==
+                        ReferenceDisplayMode.underlay,
+                    onTap: () => c.setReferenceDisplayMode(
+                        ReferenceDisplayMode.underlay),
+                  ),
+                  _actionChip(
+                    label: 'Ambos',
+                    icon: Icons.dashboard_customize_outlined,
+                    active:
+                        c.referenceDisplayMode == ReferenceDisplayMode.both,
+                    onTap: () =>
+                        c.setReferenceDisplayMode(ReferenceDisplayMode.both),
+                  ),
+                  _actionChip(
+                    label: c.referenceSourceMode ==
+                            ReferenceSourceMode.pixelated
+                        ? 'Ver Original'
+                        : 'Ver Pixel Art',
+                    icon: Icons.compare,
+                    onTap: () => c.setReferenceSourceMode(
+                      c.referenceSourceMode == ReferenceSourceMode.pixelated
+                          ? ReferenceSourceMode.original
+                          : ReferenceSourceMode.pixelated,
+                    ),
+                  ),
+                  _actionChip(
+                    label: '+ Camada Editável',
+                    icon: Icons.layers,
+                    active: true,
+                    onTap: c.applyReferenceAsEditableLayer,
+                  ),
+                  _actionChip(
+                    label: 'Remover Ref',
+                    icon: Icons.close,
+                    onTap: c.clearReferenceImage,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          // Row 1: Creation Assistant v1
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                DropdownButton<SilhouetteCategory>(
+                  value: _selectedCategory,
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                        value: SilhouetteCategory.humanoid,
+                        child: Text('Humanoide', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: SilhouetteCategory.creature,
+                        child: Text('Criatura', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: SilhouetteCategory.weapon,
+                        child: Text('Arma/Espada', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: SilhouetteCategory.tree,
+                        child: Text('Árvore', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: SilhouetteCategory.item,
+                        child: Text('Item/Poção', style: TextStyle(fontSize: 11))),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedCategory = val);
+                  },
+                ),
+                const SizedBox(width: 6),
+                _actionChip(
+                  label: 'Gerar Silhueta',
+                  icon: Icons.person_outline,
+                  active: true,
+                  onTap: () => c.generateSilhouette(_selectedCategory),
+                ),
+                _actionChip(
+                  label: 'Sombrear',
+                  icon: Icons.wb_sunny_outlined,
+                  onTap: () => c.applyDirectionalShading(_selectedLight),
+                ),
+                _actionChip(
+                  label: 'Diagnosticar',
+                  icon: Icons.manage_search,
+                  onTap: c.runDiagnostics,
+                ),
+                _actionChip(
+                  label: 'Auto-Corrigir',
+                  icon: Icons.auto_fix_high,
+                  onTap: c.autoFixPixelIssues,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          // Row 2: Animation Assistant v1
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                DropdownButton<String>(
+                  value: _selectedAnimTemplate,
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'walk',
+                        child: Text('Ciclo: Walk', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: 'idle',
+                        child: Text('Ciclo: Idle', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: 'run',
+                        child: Text('Ciclo: Run', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: 'jump',
+                        child: Text('Ciclo: Jump', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: 'attack',
+                        child:
+                            Text('Ciclo: Attack', style: TextStyle(fontSize: 11))),
+                    DropdownMenuItem(
+                        value: 'hit',
+                        child: Text('Ciclo: Hit', style: TextStyle(fontSize: 11))),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedAnimTemplate = val);
+                  },
+                ),
+                const SizedBox(width: 6),
+                _actionChip(
+                  label: 'Gerar Ciclo 4f',
+                  icon: Icons.movie_creation_outlined,
+                  active: true,
+                  onTap: () => c.applyAnimationTemplate(_selectedAnimTemplate),
+                ),
+                _actionChip(
+                  label: '+ In-Between',
+                  icon: Icons.linear_scale,
+                  onTap: c.insertInBetweenFrame,
+                ),
+                _actionChip(
+                  label: 'Estabilizar Pés',
+                  icon: Icons.vertical_align_bottom,
+                  onTap: c.stabilizeAnimationGroundLine,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusBar() {
+    return Container(
+      height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: widget.bgApp,
+        border: Border(top: BorderSide(color: widget.borderCol)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: const BoxDecoration(
+              color: Color(0xFF10B981),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              c.statusMessage,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                color: widget.textPrimary,
+              ),
+            ),
+          ),
+          Text(
+            '${c.document.name}.pxforge',
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 10,
+              color: widget.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showResizeCanvasDialog(BuildContext context) async {
+    final wCtrl = TextEditingController(text: c.width.toString());
+    final hCtrl = TextEditingController(text: c.height.toString());
+    bool centerAnchor = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Expandir / Redimensionar Canvas',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Altere as dimensões (ex.: de 50×50 para 75×75) preservando toda a arte desenhada.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('input-resize-width'),
+                      controller: wCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Largura (px)',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('input-resize-height'),
+                      controller: hCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Altura (px)',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Centralizar arte existente',
+                    style: TextStyle(fontSize: 12)),
+                value: centerAnchor,
+                onChanged: (v) =>
+                    setDialogState(() => centerAnchor = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const Key('btn-confirm-resize'),
+              onPressed: () {
+                final nw = int.tryParse(wCtrl.text) ?? c.width;
+                final nh = int.tryParse(hCtrl.text) ?? c.height;
+                c.resizeCanvas(nw, nh, centerAnchor: centerAnchor);
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Aplicar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showNewProjectDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController(text: 'Novo_Sprite_Mobile');
+    final wCtrl = TextEditingController(text: '32');
+    final hCtrl = TextEditingController(text: '32');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Novo Projeto PixelForge',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const Key('input-new-name'),
+              controller: nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nome do Projeto',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final dim in [16, 32, 50, 64, 75, 128])
+                  ActionChip(
+                    label: Text('$dim×$dim',
+                        style: const TextStyle(fontSize: 11)),
+                    onPressed: () {
+                      wCtrl.text = dim.toString();
+                      hCtrl.text = dim.toString();
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('input-new-width'),
+                    controller: wCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Largura (px)',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    key: const Key('input-new-height'),
+                    controller: hCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Altura (px)',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('btn-confirm-new-project'),
+            onPressed: () {
+              final nw = int.tryParse(wCtrl.text) ?? 32;
+              final nh = int.tryParse(hCtrl.text) ?? 32;
+              c.createNewProject(
+                name: nameCtrl.text,
+                newWidth: nw,
+                newHeight: nh,
+              );
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Criar Projeto'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPxForgeDialog(BuildContext context) async {
+    final exported = c.exportPxForgeJson();
+    final jsonCtrl = TextEditingController(text: exported);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Compatibilidade .pxforge (PC ↔ Celular)',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Copie o JSON .pxforge abaixo para abrir no PC ou cole um projeto .pxforge do PC para editar no celular:',
+                style: TextStyle(fontSize: 11.5),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: jsonCtrl,
+                maxLines: 6,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 10),
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: jsonCtrl.text));
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Copiar .pxforge'),
+          ),
+          FilledButton(
+            onPressed: () {
+              c.importPxForgeJson(jsonCtrl.text);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Carregar JSON'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PixelCanvasPainter extends CustomPainter {
+  final PixelBuffer composited;
+  final PixelBuffer? referenceUnderlay;
+  final double referenceOpacity;
+  final PixelBuffer? onion;
+  final PixelBuffer? overlay;
+  final double scale;
+  final bool showGrid;
+  final bool isDark;
+
+  _PixelCanvasPainter({
+    required this.composited,
+    this.referenceUnderlay,
+    this.referenceOpacity = 0.45,
+    this.onion,
+    this.overlay,
+    required this.scale,
+    required this.showGrid,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = composited.width;
+    final h = composited.height;
+
+    final checkerA = Paint()
+      ..color = isDark ? const Color(0xFF161924) : const Color(0xFFF1F5F9);
+    final checkerB = Paint()
+      ..color = isDark ? const Color(0xFF202534) : const Color(0xFFCBD5E1);
+    final pxPaint = Paint()..style = PaintingStyle.fill;
+
+    // 1. Fundo quadriculado alinhado 1:1 com cada pixel real do sprite
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final rect = Rect.fromLTWH(x * scale, y * scale, scale, scale);
+        canvas.drawRect(rect, ((x + y) & 1) == 0 ? checkerA : checkerB);
+      }
+    }
+
+    // 1.5. Imagem de Referência POR BAIXO do Quadro de Pixel (Tracing / Desenhar por Cima)
+    if (referenceUnderlay != null) {
+      final ref = referenceUnderlay!;
+      final cellW = (w * scale) / ref.width;
+      final cellH = (h * scale) / ref.height;
+      final refPaint = Paint()..style = PaintingStyle.fill;
+      for (int ry = 0; ry < ref.height; ry++) {
+        for (int rx = 0; rx < ref.width; rx++) {
+          final px = ref.getPixel(rx, ry);
+          if (px.a == 0) continue;
+          refPaint.color = px
+              .toColor()
+              .withValues(alpha: (px.a / 255.0) * referenceOpacity);
+          canvas.drawRect(
+            Rect.fromLTWH(rx * cellW, ry * cellH, cellW, cellH),
+            refPaint,
+          );
+        }
+      }
+    }
+
+    // 2. Onion Skin (se ativo)
+    if (onion != null) {
+      _drawBuffer(canvas, onion!, pxPaint);
+    }
+
+    // 3. Buffer Composto do Frame Ativo
+    _drawBuffer(canvas, composited, pxPaint);
+
+    // 4. Overlay de Forma Geométrica em Tempo Real
+    if (overlay != null) {
+      _drawBuffer(canvas, overlay!, pxPaint);
+    }
+
+    // 5. Grade de Pixels (Pixel Grid)
+    if (showGrid && scale >= 4.0) {
+      final gridPaint = Paint()
+        ..color = isDark
+            ? Colors.white.withValues(alpha: 0.12)
+            : Colors.black.withValues(alpha: 0.12)
+        ..strokeWidth = 1.0;
+
+      for (int x = 0; x <= w; x++) {
+        canvas.drawLine(
+            Offset(x * scale, 0), Offset(x * scale, h * scale), gridPaint);
+      }
+      for (int y = 0; y <= h; y++) {
+        canvas.drawLine(
+            Offset(0, y * scale), Offset(w * scale, y * scale), gridPaint);
+      }
+    }
+  }
+
+  void _drawBuffer(Canvas canvas, PixelBuffer buf, Paint paint) {
+    for (int y = 0; y < buf.height; y++) {
+      for (int x = 0; x < buf.width; x++) {
+        final px = buf.getPixel(x, y);
+        if (px.a == 0) continue;
+        paint.color = px.toColor();
+        canvas.drawRect(
+            Rect.fromLTWH(x * scale, y * scale, scale, scale), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PixelCanvasPainter oldDelegate) => true;
+}

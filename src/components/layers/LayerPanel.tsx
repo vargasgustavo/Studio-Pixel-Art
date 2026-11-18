@@ -1,0 +1,224 @@
+import React, { useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  Edit3,
+  Eye,
+  EyeOff,
+  GitMerge,
+  Lock,
+  Plus,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
+import { useEditorStore } from '../../store/editorStore';
+
+export const LayerPanel: React.FC = () => {
+  const layers = useEditorStore((s) => s.layers);
+  const activeLayerId = useEditorStore((s) => s.activeLayerId);
+
+  const selectLayer = useEditorStore((s) => s.selectLayer);
+  const addLayer = useEditorStore((s) => s.addLayer);
+  const duplicateLayer = useEditorStore((s) => s.duplicateLayer);
+  const removeLayer = useEditorStore((s) => s.removeLayer);
+  const mergeLayerDown = useEditorStore((s) => s.mergeLayerDown);
+  const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
+  const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
+  const setLayerOpacity = useEditorStore((s) => s.setLayerOpacity);
+  const renameLayer = useEditorStore((s) => s.renameLayer);
+  const moveLayerOrder = useEditorStore((s) => s.moveLayerOrder);
+
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+
+  const activeLayer = layers.find((l) => l.id === activeLayerId);
+
+  const startRename = (layerId: string, currentName: string) => {
+    setEditingLayerId(layerId);
+    setDraftName(currentName);
+  };
+
+  const commitRename = (layerId: string) => {
+    if (draftName.trim()) {
+      renameLayer(layerId, draftName.trim());
+    }
+    setEditingLayerId(null);
+  };
+
+  return (
+    <div className="pf-panel" aria-label="Painel de Camadas">
+      <div className="pf-panel__header">
+        <span className="pf-panel__title">Camadas ({layers.length})</span>
+        <div className="pf-panel__actions">
+          <button
+            type="button"
+            className="pf-mini-btn"
+            onClick={() => addLayer()}
+            title="Nova Camada (RF-043)"
+            aria-label="Nova Camada"
+          >
+            <Plus size={14} />
+          </button>
+          {activeLayer && (
+            <>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                onClick={() => startRename(activeLayer.id, activeLayer.name)}
+                title="Renomear Camada Ativa (RF-044)"
+                aria-label="Renomear Camada"
+              >
+                <Edit3 size={13} />
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                onClick={() => duplicateLayer(activeLayer.id)}
+                title="Duplicar Camada Ativa (RF-050)"
+                aria-label="Duplicar Camada"
+              >
+                <Copy size={13} />
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                onClick={() => mergeLayerDown(activeLayer.id)}
+                disabled={layers.length <= 1}
+                title="Mesclar Camada com a Inferior (Merge Down — RF-051)"
+                aria-label="Mesclar Camada Abaixo"
+              >
+                <GitMerge size={13} />
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                onClick={() => moveLayerOrder(activeLayer.id, 'up')}
+                title="Mover Camada para Cima (RF-046)"
+                aria-label="Mover Camada para Cima"
+              >
+                <ArrowUp size={13} />
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                onClick={() => moveLayerOrder(activeLayer.id, 'down')}
+                title="Mover Camada para Baixo (RF-046)"
+                aria-label="Mover Camada para Baixo"
+              >
+                <ArrowDown size={13} />
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--danger"
+                onClick={() => removeLayer(activeLayer.id)}
+                disabled={layers.length <= 1}
+                title="Excluir Camada Ativa (RF-045)"
+                aria-label="Excluir Camada"
+              >
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {activeLayer && (
+        <div className="pf-layer-opacity-bar">
+          <label htmlFor="pf-layer-opacity" className="pf-layer-opacity-bar__label">
+            Opacidade: <strong>{activeLayer.opacity}%</strong>
+          </label>
+          <input
+            id="pf-layer-opacity"
+            type="range"
+            min={0}
+            max={100}
+            value={activeLayer.opacity}
+            onChange={(e) => setLayerOpacity(activeLayer.id, Number(e.target.value))}
+            className="pf-slider"
+          />
+        </div>
+      )}
+
+      <ul className="pf-layer-list" role="listbox" aria-label="Lista de camadas do documento">
+        {layers.map((layer) => {
+          const isSelected = layer.id === activeLayerId;
+          const isEditing = editingLayerId === layer.id;
+
+          return (
+            <li
+              key={layer.id}
+              role="option"
+              aria-selected={isSelected}
+              className={`pf-layer-item ${isSelected ? 'pf-layer-item--active' : ''}`}
+              onClick={() => selectLayer(layer.id)}
+              onDoubleClick={() => startRename(layer.id, layer.name)}
+            >
+              <button
+                type="button"
+                className="pf-layer-toggle"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleLayerVisibility(layer.id);
+                }}
+                aria-label={layer.visible ? `Ocultar ${layer.name}` : `Exibir ${layer.name}`}
+                title={layer.visible ? 'Visível (clique para ocultar)' : 'Oculta (clique para exibir)'}
+              >
+                {layer.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+              </button>
+
+              <button
+                type="button"
+                className="pf-layer-toggle"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleLayerLock(layer.id);
+                }}
+                aria-label={layer.locked ? `Desbloquear ${layer.name}` : `Bloquear ${layer.name}`}
+                title={layer.locked ? 'Bloqueada' : 'Desbloqueada'}
+              >
+                {layer.locked ? <Lock size={13} /> : <Unlock size={13} />}
+              </button>
+
+              {isEditing ? (
+                <div
+                  className="pf-layer-rename-wrap"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ display: 'flex', flex: 1, gap: '4px' }}
+                >
+                  <input
+                    type="text"
+                    className="pf-input"
+                    aria-label="Novo nome da camada"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitRename(layer.id);
+                      if (e.key === 'Escape') setEditingLayerId(null);
+                    }}
+                    autoFocus
+                    style={{ flex: 1, padding: '1px 4px' }}
+                  />
+                  <button
+                    type="button"
+                    className="pf-mini-btn"
+                    onClick={() => commitRename(layer.id)}
+                    aria-label="Confirmar nome da camada"
+                  >
+                    <Check size={12} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <span className="pf-layer-item__name">{layer.name}</span>
+                  <span className="pf-layer-item__meta">{layer.opacity}%</span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+};

@@ -1,0 +1,31 @@
+export interface ApplicationIdentityConfig {
+  appName: string;
+  shortName: string;
+  version: string;
+  nativeProjectExtension: string;
+  schemaVersion: string;
+  defaultLocale: 'pt-BR' | 'en-US';
+}
+
+export const DEFAULT_APP_CONFIG: ApplicationIdentityConfig = {
+  appName: 'PixelForge Studio',
+  shortName: 'PixelForge',
+  version: '1.0.0',
+  nativeProjectExtension: '.pxforge',
+  schemaVersion: '1.0.0',
+  defaultLocale: 'pt-BR',
+};
+
+let currentAppConfig: ApplicationIdentityConfig = { ...DEFAULT_APP_CONFIG };
+
+export function getAppConfig(): ApplicationIdentityConfig {
+  return currentAppConfig;
+}
+
+export function setAppConfig(overrides: Partial<ApplicationIdentityConfig>): ApplicationIdentityConfig {
+  currentAppConfig = {
+    ...currentAppConfig,
+    ...overrides,
+  };
+  return currentAppConfig;
+}
