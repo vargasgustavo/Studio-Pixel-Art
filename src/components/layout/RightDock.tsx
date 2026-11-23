@@ -1,4 +1,6 @@
 import React, { useRef, useState } from 'react';
+import { HelpCircle, PanelRightClose } from 'lucide-react';
+import { useEditorStore } from '../../store/editorStore';
 import { AnimationPreviewPanel } from '../canvas/AnimationPreviewPanel';
 import { LayerPanel } from '../layers/LayerPanel';
 import { PalettePanel } from '../palette/PalettePanel';
@@ -9,6 +11,9 @@ type DockFilter = 'all' | 'studio' | 'assist';
 export const RightDock: React.FC = () => {
   const [dockFilter, setDockFilter] = useState<DockFilter>('all');
   const dockRef = useRef<HTMLElement | null>(null);
+  const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
+  const toggleRightDock = useEditorStore((s) => s.toggleRightDock);
+  const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const handleSelectFilter = (next: DockFilter) => {
     setDockFilter(next);
@@ -25,6 +30,7 @@ export const RightDock: React.FC = () => {
       ref={dockRef}
       className="pf-right-dock"
       aria-label="Painéis laterais de preview, camadas, paletas e assistente"
+      style={{ display: rightDockCollapsed ? 'none' : undefined }}
     >
       <div className="pf-right-dock__nav" role="group" aria-label="Filtro rápido do inspetor">
         <button
@@ -47,9 +53,31 @@ export const RightDock: React.FC = () => {
           type="button"
           className={`pf-dock-filter-btn ${dockFilter === 'assist' ? 'pf-dock-filter-btn--active' : ''}`}
           onClick={() => handleSelectFilter('assist')}
-          title="Focar nos Assistentes Inteligentes, IA e Diagnósticos"
+          title="Focar nos Assistentes Inteligentes, Conversão de Imagem e IA"
         >
           Assistentes
+        </button>
+        <button
+          type="button"
+          className="pf-mini-btn"
+          onClick={() =>
+            openHelpDialog(dockFilter === 'assist' ? 'image_conversion' : 'layers_palette')
+          }
+          title="Explicação detalhada sobre os painéis laterais (F1)"
+          aria-label="Ajuda contextual do painel lateral"
+          style={{ padding: '2px 5px' }}
+        >
+          <HelpCircle size={12} />
+        </button>
+        <button
+          type="button"
+          className="pf-mini-btn"
+          onClick={toggleRightDock}
+          title="Recolher painel lateral para ampliar o quadro de desenho"
+          aria-label="Recolher painel lateral"
+          style={{ padding: '2px 5px' }}
+        >
+          <PanelRightClose size={12} />
         </button>
       </div>
 

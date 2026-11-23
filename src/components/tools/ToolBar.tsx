@@ -6,6 +6,7 @@ import {
   Eraser,
   FlipHorizontal2,
   FlipVertical2,
+  HelpCircle,
   Minus,
   Move,
   PaintBucket,
@@ -47,6 +48,7 @@ export const ToolBar: React.FC = () => {
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
   const primaryColor = useEditorStore((s) => s.primaryColor);
   const secondaryColor = useEditorStore((s) => s.secondaryColor);
+  const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
   const setBrushSize = useEditorStore((s) => s.setBrushSize);
@@ -203,6 +205,16 @@ export const ToolBar: React.FC = () => {
         >
           <ArrowLeftRight size={13} />
           <span>X</span>
+        </button>
+        <button
+          type="button"
+          className="pf-swap-colors-btn"
+          onClick={() => openHelpDialog('tools')}
+          title="Tutorial e explicação de todas as Ferramentas (F1)"
+          aria-label="Tutorial do painel lateral esquerdo"
+        >
+          <HelpCircle size={12} />
+          <span>?</span>
         </button>
       </div>
     </aside>

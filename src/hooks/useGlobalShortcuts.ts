@@ -23,6 +23,10 @@ export function useGlobalShortcuts(): void {
   const clearSelection = useEditorStore((s) => s.clearSelection);
   const moveActiveTargetBy = useEditorStore((s) => s.moveActiveTargetBy);
   const rejectAssistantProposal = useEditorStore((s) => s.rejectAssistantProposal);
+  const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
+  const closeHelpDialog = useEditorStore((s) => s.closeHelpDialog);
+  const closeGuidedTour = useEditorStore((s) => s.closeGuidedTour);
+  const setReferenceCropDialogOpen = useEditorStore((s) => s.setReferenceCropDialogOpen);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
 
@@ -201,9 +205,21 @@ export function useGlobalShortcuts(): void {
           }
           break;
         }
+        case 'F1':
+        case '?': {
+          event.preventDefault();
+          openHelpDialog();
+          break;
+        }
         case 'ESCAPE': {
           const st = useEditorStore.getState();
-          if (st.isNewProjectDialogOpen) {
+          if (st.isHelpDialogOpen) {
+            closeHelpDialog();
+          } else if (st.isGuidedTourOpen) {
+            closeGuidedTour();
+          } else if (st.referenceImage.isCropDialogOpen) {
+            setReferenceCropDialogOpen(false);
+          } else if (st.isNewProjectDialogOpen) {
             setNewProjectDialogOpen(false);
           } else if (st.isPersistenceModalOpen) {
             setPersistenceModalOpen(false);
@@ -223,9 +239,12 @@ export function useGlobalShortcuts(): void {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     clearSelection,
+    closeGuidedTour,
+    closeHelpDialog,
     copySelection,
     cutSelection,
     moveActiveTargetBy,
+    openHelpDialog,
     pasteSelection,
     redo,
     rejectAssistantProposal,
@@ -236,6 +255,7 @@ export function useGlobalShortcuts(): void {
     setBrushSize,
     setNewProjectDialogOpen,
     setPersistenceModalOpen,
+    setReferenceCropDialogOpen,
     setWorkspaceMode,
     stepFrame,
     swapColors,

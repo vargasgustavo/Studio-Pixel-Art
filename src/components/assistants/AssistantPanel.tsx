@@ -3,8 +3,10 @@ import {
   Activity,
   Check,
   Compass,
+  Crop,
   Film,
   GitCompare,
+  HelpCircle,
   ImagePlus,
   Layers,
   ScanSearch,
@@ -24,6 +26,7 @@ import type {
   SilhouettePoseVariant,
 } from '../../core/assistants/creationAssistant';
 import { decodePng } from '../../core/io/pngCodec';
+import type { ImageDownsampleMethod } from '../../core/raster/imageReference';
 import { createPixelBuffer } from '../../core/raster/pixelBuffer';
 import { getActiveCelBuffer, useEditorStore } from '../../store/editorStore';
 
@@ -74,8 +77,10 @@ export const AssistantPanel: React.FC = () => {
   const setReferenceDisplayMode = useEditorStore((s) => s.setReferenceDisplayMode);
   const setReferenceSourceMode = useEditorStore((s) => s.setReferenceSourceMode);
   const setReferenceOpacity = useEditorStore((s) => s.setReferenceOpacity);
+  const setReferenceCropDialogOpen = useEditorStore((s) => s.setReferenceCropDialogOpen);
   const applyReferenceAsEditableLayer = useEditorStore((s) => s.applyReferenceAsEditableLayer);
   const clearReferenceImage = useEditorStore((s) => s.clearReferenceImage);
+  const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const handleUploadRealImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -86,17 +91,20 @@ export const AssistantPanel: React.FC = () => {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const decoded = decodePng(bytes);
-      loadReferenceImageBuffer(decoded, cleanName, 'both');
+      loadReferenceImageBuffer(decoded, cleanName, 'both', true);
       return;
     } catch {
-      // Se for JPG/WebP/BMP, decodifica via HTMLImageElement + Canvas
+      // Se for JPG/WebP/BMP, decodifica via HTMLImageElement + Canvas preservando a proporção exata
     }
 
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const w = Math.min(512, Math.max(1, img.naturalWidth || 128));
-      const h = Math.min(512, Math.max(1, img.naturalHeight || 128));
+      const natW = Math.max(1, img.naturalWidth || 128);
+      const natH = Math.max(1, img.naturalHeight || 128);
+      const ratio = Math.min(1, 2048 / Math.max(natW, natH));
+      const w = Math.max(1, Math.round(natW * ratio));
+      const h = Math.max(1, Math.round(natH * ratio));
       const offscreen = document.createElement('canvas');
       offscreen.width = w;
       offscreen.height = h;
@@ -105,7 +113,7 @@ export const AssistantPanel: React.FC = () => {
         ctx.drawImage(img, 0, 0, w, h);
         const imgData = ctx.getImageData(0, 0, w, h);
         const buf = createPixelBuffer(w, h, new Uint8ClampedArray(imgData.data));
-        loadReferenceImageBuffer(buf, cleanName, 'both');
+        loadReferenceImageBuffer(buf, cleanName, 'both', true);
       }
       URL.revokeObjectURL(url);
     };
@@ -157,9 +165,21 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-panel__header">
         <span className="pf-panel__title">
           <Sparkles size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-          Assistentes Offline (v1)
+          Assistentes Inteligentes
         </span>
-        <span className="pf-badge pf-badge--ok">Local-First</span>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          <span className="pf-badge pf-badge--ok">Local-First</span>
+          <button
+            type="button"
+            className="pf-mini-btn"
+            onClick={() => openHelpDialog('image_conversion')}
+            title="Abrir tutorial de Conversão de Imagem e Assistentes (F1)"
+            aria-label="Ajuda sobre Conversão de Imagem e Assistentes"
+            style={{ padding: '1px 4px' }}
+          >
+            <HelpCircle size={11} />
+          </button>
+        </div>
       </div>
 
       <div className="pf-assistant-subtabs" role="group" aria-label="Categorias do assistente">
@@ -297,6 +317,67 @@ export const AssistantPanel: React.FC = () => {
 
         {referenceImage.hasReference && (
           <>
+            {/* Resumo de Proporção, Enquadramento e Recorte Não Distorcido (PF-IMG-001 / PF-IMG-002) */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '5px',
+                padding: '6px 8px',
+                borderRadius: '6px',
+                backgroundColor: 'rgba(56, 189, 248, 0.08)',
+                border: `1px solid ${
+                  referenceImage.hasAspectMismatch ? 'var(--pf-accent)' : 'var(--pf-border)'
+                }`,
+              }}
+              data-testid="reference-crop-summary"
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: '10.5px',
+                }}
+              >
+                <span style={{ color: 'var(--pf-text-secondary)' }}>
+                  Origem:{' '}
+                  <strong>
+                    {referenceImage.originalBuffer?.width}×{referenceImage.originalBuffer?.height}px
+                  </strong>
+                </span>
+                <span
+                  className={`pf-badge ${
+                    referenceImage.hasAspectMismatch ? 'pf-badge--warn' : 'pf-badge--ok'
+                  }`}
+                >
+                  {referenceImage.hasAspectMismatch ? 'Proporção Ajustada' : 'Proporção 1:1'}
+                </span>
+              </div>
+              <div style={{ fontSize: '10.5px', color: 'var(--pf-text-primary)' }}>
+                Recorte:{' '}
+                <strong data-testid="crop-rect-dimensions">
+                  {referenceImage.effectiveCropRect?.width}×
+                  {referenceImage.effectiveCropRect?.height}px
+                </strong>{' '}
+                → Grade:{' '}
+                <strong>
+                  {width}×{height}
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="pf-btn pf-btn--ghost"
+                style={{ width: '100%', padding: '4px 8px', fontSize: '11px' }}
+                onClick={() => setReferenceCropDialogOpen(true)}
+                aria-label="Ajustar enquadramento e recorte da imagem"
+                data-testid="open-image-crop-btn"
+              >
+                <Crop size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                <span>Ajustar Enquadramento / Recorte</span>
+              </button>
+            </div>
+
             {/* Posição da Referência: Do Lado, Por Baixo ou Ambos */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <span style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
@@ -360,6 +441,31 @@ export const AssistantPanel: React.FC = () => {
               </button>
             </div>
 
+            {/* Algoritmo de Redução (Downsampling) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              <label
+                htmlFor="pf-ref-downsample-method"
+                style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+              >
+                Algoritmo de Amostragem:
+              </label>
+              <select
+                id="pf-ref-downsample-method"
+                className="pf-select"
+                aria-label="Algoritmo de amostragem para conversão em pixel art"
+                value={referenceImage.options.downsampleMethod}
+                onChange={(e) =>
+                  updateReferenceImageOptions({
+                    downsampleMethod: e.target.value as ImageDownsampleMethod,
+                  })
+                }
+              >
+                <option value="area_average">Média de Área (Box Filter Anti-Aliasing)</option>
+                <option value="dominant">Cor Dominante (Preserva Contornos Nítidos)</option>
+                <option value="nearest">Nearest-Neighbor (Amostragem Direta)</option>
+              </select>
+            </div>
+
             {/* Opacidade do Modo Por Baixo (Tracing) */}
             <div className="pf-layer-opacity-bar">
               <label htmlFor="pf-ref-opacity" style={{ fontSize: '10.5px' }}>
@@ -417,7 +523,7 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-assistant-card" style={{ display: showCreate ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title">
           <UserSquare2 size={14} />
-          <span>1. Gerador de Silhueta (RF-094)</span>
+          <span>1. Gerador de Silhueta & Blocagem</span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
@@ -574,7 +680,7 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-assistant-card" style={{ display: showAnimate ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title">
           <Film size={14} />
-          <span>4. Animation Assistant v1 (RF-115)</span>
+          <span>4. Ciclos & Estabilização de Animação</span>
         </div>
 
         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
@@ -683,7 +789,7 @@ export const AssistantPanel: React.FC = () => {
       {/* 5. IA Generativa Opcional (Nível 3 — Fase 11: RF-107..RF-114) */}
       <div className="pf-assistant-card" style={{ display: showSystem ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title" style={{ justifyContent: 'space-between' }}>
-          <span>5. IA Generativa Opcional (RF-112)</span>
+          <span>5. Geração Assistida (IA / Sintetizador)</span>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10px' }}>
             <input
               type="checkbox"

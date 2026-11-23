@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Expand, Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Crop, Expand, Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   pixelToScreenRect,
   screenToPixel,
   zoomToScale,
 } from '../../core/geometry/coordinates';
+import { extractCroppedReferenceBuffer } from '../../core/raster/imageReference';
 import {
   getActiveCelBuffer,
   getOnionSkinCelBuffer,
@@ -84,6 +85,7 @@ export const CanvasViewport: React.FC = () => {
   const referenceImage = useEditorStore((s) => s.referenceImage);
   const setReferenceDisplayMode = useEditorStore((s) => s.setReferenceDisplayMode);
   const setReferenceSourceMode = useEditorStore((s) => s.setReferenceSourceMode);
+  const setReferenceCropDialogOpen = useEditorStore((s) => s.setReferenceCropDialogOpen);
   const applyReferenceAsEditableLayer = useEditorStore((s) => s.applyReferenceAsEditableLayer);
   const clearReferenceImage = useEditorStore((s) => s.clearReferenceImage);
 
@@ -104,9 +106,9 @@ export const CanvasViewport: React.FC = () => {
   const cancelToolInteraction = useEditorStore((s) => s.cancelToolInteraction);
 
   const scale = zoomToScale(zoom);
-  const displayWidth = width * scale;
-  const displayHeight = height * scale;
-  const checkerCell = Math.max(2, scale);
+  const displayWidth = Math.max(1, Math.round(width * scale * 100) / 100);
+  const displayHeight = Math.max(1, Math.round(height * scale * 100) / 100);
+  const checkerCell = scale >= 2 ? Math.round(scale) : 8;
 
   useEffect(() => {
     setDraftWidth(width);
@@ -160,10 +162,24 @@ export const CanvasViewport: React.FC = () => {
     renderBufferToCanvas(overlayCanvasRef.current, getOverlayCelBuffer(), width, height);
   }, [width, height, overlayRevision]);
 
-  const activeRefBuffer =
-    referenceImage.sourceMode === 'original'
-      ? referenceImage.originalBuffer
-      : referenceImage.pixelatedBuffer;
+  const activeRefBuffer = useMemo(() => {
+    if (referenceImage.sourceMode === 'original') {
+      if (!referenceImage.originalBuffer) return null;
+      if (referenceImage.effectiveCropRect) {
+        return extractCroppedReferenceBuffer(
+          referenceImage.originalBuffer,
+          referenceImage.effectiveCropRect
+        );
+      }
+      return referenceImage.originalBuffer;
+    }
+    return referenceImage.pixelatedBuffer;
+  }, [
+    referenceImage.sourceMode,
+    referenceImage.originalBuffer,
+    referenceImage.effectiveCropRect,
+    referenceImage.pixelatedBuffer,
+  ]);
 
   const showUnderlayRef =
     referenceImage.hasReference &&
@@ -497,10 +513,8 @@ export const CanvasViewport: React.FC = () => {
         onPointerUp={handleStagePointerUp}
       >
         <div
+          className="pf-viewport__stage-inner"
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '24px',
             transform: `translate(${pan.x}px, ${pan.y}px)`,
           }}
         >
@@ -534,6 +548,15 @@ export const CanvasViewport: React.FC = () => {
                   {referenceImage.sourceMode === 'pixelated' ? 'Pixel Art' : 'Original'})
                 </strong>
                 <div style={{ display: 'flex', gap: '3px' }}>
+                  <button
+                    type="button"
+                    className="pf-mini-btn"
+                    onClick={() => setReferenceCropDialogOpen(true)}
+                    title="Ajustar enquadramento e recorte da imagem de referência"
+                  >
+                    <Crop size={11} />
+                    <span>Enquadrar</span>
+                  </button>
                   <button
                     type="button"
                     className="pf-mini-btn"

@@ -437,6 +437,10 @@ input[type='checkbox']:checked::before {
   grid-template-columns: 62px minmax(0, 1fr) clamp(280px, 29vw, 360px);
 }
 
+.pf-workspace[data-right-dock-collapsed='true'] .pf-workspace__main {
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+
 /* ==========================================================================
    LEFT STUDIO TOOLBAR
    ========================================================================== */
@@ -743,14 +747,20 @@ input[type='checkbox']:checked::before {
 .pf-viewport__stage {
   flex: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: auto;
   padding: 24px;
   position: relative;
   background-image: radial-gradient(var(--pf-stage-dot) 1px, transparent 1px);
   background-size: 20px 20px;
   box-shadow: var(--pf-stage-vignette);
+}
+
+.pf-viewport__stage-inner {
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-shrink: 0;
 }
 
 .pf-canvas-frame {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Cpu, Crosshair, HardDrive, History } from 'lucide-react';
+import { Cpu, Crosshair, HardDrive, HelpCircle, History } from 'lucide-react';
 import { TOOL_DEFINITIONS } from '../../core/types';
 import { useEditorStore } from '../../store/editorStore';
 
@@ -14,13 +14,11 @@ function formatBytes(bytes: number): string {
 export const StatusBar: React.FC = () => {
   const statusMessage = useEditorStore((s) => s.statusMessage);
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
-  const width = useEditorStore((s) => s.width);
-  const height = useEditorStore((s) => s.height);
-  const zoom = useEditorStore((s) => s.zoom);
   const activeTool = useEditorStore((s) => s.activeTool);
   const historyStats = useEditorStore((s) => s.historyStats);
   const validationInfo = useEditorStore((s) => s.validationInfo);
   const appMetadata = useEditorStore((s) => s.appMetadata);
+  const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const toolDef = TOOL_DEFINITIONS.find((t) => t.id === activeTool);
 
@@ -38,16 +36,10 @@ export const StatusBar: React.FC = () => {
           </span>
         </span>
 
-        <span className="pf-statusbar__metric">
-          <span>
-            Sprite: {width}×{height}px ({zoom}%)
-          </span>
-        </span>
-
         {toolDef && (
-          <span className="pf-statusbar__metric">
+          <span className="pf-statusbar__metric" title={toolDef.description}>
             <span>
-              Ferramenta: {toolDef.label} [{toolDef.shortcut}]
+              {toolDef.label} [{toolDef.shortcut}]
             </span>
           </span>
         )}
@@ -66,22 +58,29 @@ export const StatusBar: React.FC = () => {
 
         <span className="pf-statusbar__metric" title={validationInfo.message}>
           <HardDrive size={12} />
-          <span>Buffer RGBA: {formatBytes(validationInfo.estimatedTotalBytes)}</span>
-        </span>
-
-        <span className="pf-statusbar__metric">
-          <Activity size={12} />
-          <span>60 FPS Target</span>
+          <span>RGBA: {formatBytes(validationInfo.estimatedTotalBytes)}</span>
         </span>
 
         <span className="pf-statusbar__metric">
           <Cpu size={12} />
           <span>
             {appMetadata
-              ? `Schema ${appMetadata.formatSchemaVersion} (${appMetadata.platform})`
+              ? `v${appMetadata.formatSchemaVersion} (${appMetadata.platform})`
               : 'Engine Local'}
           </span>
         </span>
+
+        <button
+          type="button"
+          className="pf-mini-btn"
+          onClick={() => openHelpDialog('shortcuts')}
+          title="Abrir Mapa de Atalhos e Central de Ajuda (F1)"
+          aria-label="Abrir atalhos e ajuda na barra de status"
+          style={{ padding: '1px 6px', fontSize: '10px' }}
+        >
+          <HelpCircle size={11} />
+          <span>F1: Ajuda</span>
+        </button>
       </div>
     </footer>
   );

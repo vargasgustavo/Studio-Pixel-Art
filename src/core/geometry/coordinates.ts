@@ -17,8 +17,37 @@ export interface ScreenToPixelResult {
   inBounds: boolean;
 }
 
+export const ZOOM_STEPS = [
+  10, 15, 20, 25, 33, 50, 75, 100, 150, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200, 4800,
+  6400,
+] as const;
+
 export function zoomToScale(zoomPercent: number): number {
-  return Math.max(1, Math.round(zoomPercent / 100));
+  if (zoomPercent >= 100) {
+    return Math.max(1, Math.round(zoomPercent / 100));
+  }
+  return Math.max(0.05, Number((zoomPercent / 100).toFixed(4)));
+}
+
+export function computeAutoFitZoomPercent(
+  width: number,
+  height: number,
+  viewportWidth = 720,
+  viewportHeight = 440
+): number {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  const maxScaleX = viewportWidth / safeW;
+  const maxScaleY = viewportHeight / safeH;
+  const targetPercent = Math.min(maxScaleX, maxScaleY) * 100;
+
+  let chosen: number = ZOOM_STEPS[0];
+  for (const step of ZOOM_STEPS) {
+    if (step <= targetPercent && step <= 1600) {
+      chosen = step;
+    }
+  }
+  return chosen;
 }
 
 export function clampPointToCanvas(point: Point2D, width: number, height: number): Point2D {
@@ -71,11 +100,11 @@ export function pixelToScreenRect(
   y: number,
   scale: number
 ): { left: number; top: number; width: number; height: number } {
-  const validScale = Math.max(1, Math.round(scale));
+  const validScale = scale >= 1 ? Math.round(scale) : Math.max(0.05, scale);
   return {
     left: Math.floor(x) * validScale,
     top: Math.floor(y) * validScale,
-    width: validScale,
-    height: validScale,
+    width: Math.max(1, validScale),
+    height: Math.max(1, validScale),
   };
 }

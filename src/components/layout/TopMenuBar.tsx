@@ -1,12 +1,16 @@
 import React from 'react';
 import {
+  Compass,
   FilePlus2,
   Film,
   FolderOpen,
   Grid,
+  HelpCircle,
   Layers,
   Moon,
   Paintbrush,
+  PanelBottom,
+  PanelRight,
   Redo2,
   RotateCcw,
   Save,
@@ -45,11 +49,17 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
   const theme = useEditorStore((s) => s.theme);
   const showGrid = useEditorStore((s) => s.showGrid);
   const showOnionSkin = useEditorStore((s) => s.showOnionSkin);
+  const timelineVisible = useEditorStore((s) => s.timelineVisible);
+  const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
 
   const setWorkspaceMode = useEditorStore((s) => s.setWorkspaceMode);
   const toggleTheme = useEditorStore((s) => s.toggleTheme);
   const toggleGrid = useEditorStore((s) => s.toggleGrid);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
+  const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
+  const toggleRightDock = useEditorStore((s) => s.toggleRightDock);
+  const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
+  const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
   const resetViewport = useEditorStore((s) => s.resetViewport);
   const clearActiveCanvas = useEditorStore((s) => s.clearActiveCanvas);
   const saveProject = useEditorStore((s) => s.saveProject);
@@ -77,7 +87,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
             type="button"
             className="pf-menu-btn"
             onClick={() => setNewProjectDialogOpen(true)}
-            title="Criar novo projeto (Ctrl+N)"
+            title="Criar novo projeto de Pixel Art (Ctrl+N)"
           >
             <FilePlus2 size={14} />
             <span>Novo</span>
@@ -87,10 +97,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
             type="button"
             className="pf-menu-btn"
             onClick={() => setPersistenceModalOpen(true)}
-            title="Abrir / Salvar Como / Importar e Exportar PNG (Ctrl+O)"
+            title="Abrir / Salvar Como / Importar e Exportar PNG, GIF e Sprite Sheet (Ctrl+O)"
           >
             <FolderOpen size={14} />
-            <span>Arquivos & PNG</span>
+            <span>Arquivos</span>
           </button>
 
           <button
@@ -99,10 +109,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
             onClick={() => {
               void saveProject();
             }}
+            aria-label="Salvar projeto (Ctrl+S)"
             title="Salvar projeto no formato nativo .pxforge (Ctrl+S)"
           >
             <Save size={14} />
-            <span>Salvar</span>
           </button>
 
           <button
@@ -113,12 +123,14 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
             aria-label="Desfazer"
             title={
               historyStats.canUndo
-                ? `Desfazer: ${historyStats.lastUndoLabel ?? ''} (Ctrl+Z)`
+                ? `Desfazer: ${historyStats.lastUndoLabel ?? ''} (Ctrl+Z) — ${historyStats.undoCount} passo(s)`
                 : 'Nada para desfazer (Ctrl+Z)'
             }
           >
             <Undo2 size={14} />
-            <span>Undo ({historyStats.undoCount})</span>
+            {historyStats.undoCount > 0 && (
+              <span style={{ fontSize: '9.5px', fontWeight: 700 }}>{historyStats.undoCount}</span>
+            )}
           </button>
 
           <button
@@ -129,22 +141,24 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
             aria-label="Refazer"
             title={
               historyStats.canRedo
-                ? `Refazer: ${historyStats.lastRedoLabel ?? ''} (Ctrl+Y)`
+                ? `Refazer: ${historyStats.lastRedoLabel ?? ''} (Ctrl+Y) — ${historyStats.redoCount} passo(s)`
                 : 'Nada para refazer (Ctrl+Y)'
             }
           >
             <Redo2 size={14} />
-            <span>Redo ({historyStats.redoCount})</span>
+            {historyStats.redoCount > 0 && (
+              <span style={{ fontSize: '9.5px', fontWeight: 700 }}>{historyStats.redoCount}</span>
+            )}
           </button>
 
           <button
             type="button"
             className="pf-menu-btn"
             onClick={clearActiveCanvas}
-            title="Limpar pixels da camada ativa"
+            aria-label="Limpar camada ativa"
+            title="Limpar pixels da camada ativa (reversível com Ctrl+Z)"
           >
             <Trash2 size={14} />
-            <span>Limpar</span>
           </button>
         </nav>
 
@@ -191,10 +205,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
           className={`pf-icon-action ${showGrid ? 'pf-icon-action--active' : ''}`}
           onClick={toggleGrid}
           aria-pressed={showGrid}
+          aria-label="Alternar grade de pixels (#)"
           title="Alternar grade de pixels (#)"
         >
           <Grid size={15} />
-          <span>Grade</span>
         </button>
 
         <button
@@ -202,20 +216,44 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
           className={`pf-icon-action ${showOnionSkin ? 'pf-icon-action--active' : ''}`}
           onClick={toggleOnionSkin}
           aria-pressed={showOnionSkin}
-          title="Alternar Onion Skinning (K)"
+          aria-label="Alternar Onion Skinning (K)"
+          title="Alternar Onion Skinning dos frames vizinhos (K)"
         >
           <Layers size={15} />
-          <span>Onion</span>
         </button>
 
         <button
           type="button"
           className="pf-icon-action"
           onClick={resetViewport}
-          title="Centralizar Viewport (0)"
+          aria-label="Ajustar e centralizar Viewport (0)"
+          title="Ajustar zoom automaticamente e centralizar Canvas (Atalho: 0)"
         >
           <RotateCcw size={15} />
-          <span>1:1</span>
+        </button>
+
+        <button
+          type="button"
+          className={`pf-icon-action ${timelineVisible ? 'pf-icon-action--active' : ''}`}
+          onClick={toggleTimeline}
+          aria-pressed={timelineVisible}
+          aria-label="Mostrar ou recolher Linha do Tempo"
+          title="Mostrar ou recolher Linha do Tempo inferior"
+          data-testid="toggle-timeline-btn"
+        >
+          <PanelBottom size={15} />
+        </button>
+
+        <button
+          type="button"
+          className={`pf-icon-action ${!rightDockCollapsed ? 'pf-icon-action--active' : ''}`}
+          onClick={toggleRightDock}
+          aria-pressed={!rightDockCollapsed}
+          aria-label="Mostrar ou recolher Painel Lateral"
+          title="Mostrar ou recolher Painel Lateral direito (Maximizar Canvas)"
+          data-testid="toggle-right-dock-btn"
+        >
+          <PanelRight size={15} />
         </button>
 
         <button
@@ -223,10 +261,32 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
           className="pf-icon-action"
           onClick={toggleTheme}
           aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-          title={`Tema atual: ${theme === 'dark' ? 'Escuro' : 'Claro'}`}
+          title={`Tema atual: ${theme === 'dark' ? 'Escuro' : 'Claro'} — Clique para alternar`}
         >
           {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-          <span>{theme === 'dark' ? 'Claro' : 'Escuro'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="pf-icon-action"
+          onClick={() => startGuidedTour(0)}
+          aria-label="Iniciar Tour Guiado Interativo"
+          title="Tour Guiado Passo a Passo pela interface"
+          data-testid="start-guided-tour-btn"
+        >
+          <Compass size={15} />
+        </button>
+
+        <button
+          type="button"
+          className="pf-icon-action pf-icon-action--active"
+          onClick={() => openHelpDialog('overview')}
+          aria-label="Abrir Central de Ajuda e Tutoriais (F1)"
+          title="Central de Ajuda, Tutoriais e Manual do Sistema (Atalho: F1)"
+          data-testid="open-help-center-btn"
+        >
+          <HelpCircle size={15} />
+          <span>Ajuda</span>
         </button>
       </div>
     </header>
