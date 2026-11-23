@@ -428,8 +428,69 @@ class AssistantsEngine {
     return adjusted;
   }
 
+  /// Verifica se a proporção entre origem e destino difere além de 1%
+  static bool hasAspectRatioMismatch(
+    int srcW,
+    int srcH,
+    int dstW,
+    int dstH,
+  ) {
+    final sW = math.max(1, srcW);
+    final sH = math.max(1, srcH);
+    final dW = math.max(1, dstW);
+    final dH = math.max(1, dstH);
+    final srcAspect = sW / sH;
+    final dstAspect = dW / dH;
+    return ((srcAspect - dstAspect).abs() / dstAspect) > 0.01;
+  }
+
+  /// Calcula a janela de recorte (CropRect) na imagem original travada na proporção exata
+  /// da grade selecionada (targetWidth : targetHeight), evitando achatamento ou distorção.
+  static ({int x, int y, int width, int height}) computeAspectLockedCropRect({
+    required int srcWidth,
+    required int srcHeight,
+    required int targetWidth,
+    required int targetHeight,
+    double zoom = 1.0,
+    double normCenterX = 0.5,
+    double normCenterY = 0.5,
+  }) {
+    final sW = math.max(1, srcWidth);
+    final sH = math.max(1, srcHeight);
+    final dW = math.max(1, targetWidth);
+    final dH = math.max(1, targetHeight);
+    final clampedZoom = zoom.clamp(1.0, 4.0);
+    final cxNorm = normCenterX.clamp(0.0, 1.0);
+    final cyNorm = normCenterY.clamp(0.0, 1.0);
+
+    final srcAspect = sW / sH;
+    final dstAspect = dW / dH;
+
+    double maxCropW;
+    double maxCropH;
+    if (srcAspect > dstAspect) {
+      maxCropH = sH.toDouble();
+      maxCropW = sH * dstAspect;
+    } else {
+      maxCropW = sW.toDouble();
+      maxCropH = sW / dstAspect;
+    }
+
+    final cropW = math.max(1, math.min(sW, (maxCropW / clampedZoom).round()));
+    final cropH = math.max(1, math.min(sH, (maxCropH / clampedZoom).round()));
+
+    final slackX = math.max(0, sW - cropW);
+    final slackY = math.max(0, sH - cropH);
+
+    final x = (slackX * cxNorm).round().clamp(0, slackX);
+    final y = (slackY * cyNorm).round().clamp(0, slackY);
+
+    return (x: x, y: y, width: cropW, height: cropH);
+  }
+
   /// Converte qualquer imagem real (PixelBuffer de qualquer resolução) em Pixel Art
-  /// nas dimensões (targetWidth x targetHeight), com dithering Bayer 2x2 e quantização.
+  /// nas dimensões (targetWidth x targetHeight), respeitando rigorosamente a proporção
+  /// da grade selecionada via janela de recorte (cropRect) sem deformar os pixels.
   static PixelBuffer convertImageBufferToPixelArt({
     required PixelBuffer source,
     required int targetWidth,
@@ -437,10 +498,22 @@ class AssistantsEngine {
     required List<RGBA> palette,
     bool quantizeToPalette = true,
     bool dithering = true,
+    double cropCenterX = 0.5,
+    double cropCenterY = 0.5,
+    double cropZoom = 1.0,
   }) {
     final out = PixelBuffer(targetWidth, targetHeight);
-    final scaleX = source.width / targetWidth;
-    final scaleY = source.height / targetHeight;
+    final crop = computeAspectLockedCropRect(
+      srcWidth: source.width,
+      srcHeight: source.height,
+      targetWidth: targetWidth,
+      targetHeight: targetHeight,
+      zoom: cropZoom,
+      normCenterX: cropCenterX,
+      normCenterY: cropCenterY,
+    );
+    final scaleX = crop.width / targetWidth;
+    final scaleY = crop.height / targetHeight;
     const bayer = [
       [-12, 12],
       [20, -20],
@@ -464,17 +537,38 @@ class AssistantsEngine {
     }
 
     for (int ty = 0; ty < targetHeight; ty++) {
+      final y0 = crop.y + ty * scaleY;
+      final y1 = crop.y + (ty + 1) * scaleY;
       for (int tx = 0; tx < targetWidth; tx++) {
-        final sx =
-            math.min(source.width - 1, ((tx + 0.5) * scaleX).floor());
-        final sy =
-            math.min(source.height - 1, ((ty + 0.5) * scaleY).floor());
-        final raw = source.getPixel(sx, sy);
-        if (raw.a < 16) continue;
+        final x0 = crop.x + tx * scaleX;
+        final x1 = crop.x + (tx + 1) * scaleX;
 
-        int r = raw.r;
-        int g = raw.g;
-        int b = raw.b;
+        // Amostragem por média de área (2x2 sub-samples na sub-região)
+        int sumR = 0, sumG = 0, sumB = 0, sumA = 0, count = 0;
+        for (int syIdx = 0; syIdx < 2; syIdx++) {
+          final sy = (y0 + ((syIdx + 0.5) / 2.0) * (y1 - y0))
+              .floor()
+              .clamp(0, source.height - 1);
+          for (int sxIdx = 0; sxIdx < 2; sxIdx++) {
+            final sx = (x0 + ((sxIdx + 0.5) / 2.0) * (x1 - x0))
+                .floor()
+                .clamp(0, source.width - 1);
+            final p = source.getPixel(sx, sy);
+            sumA += p.a;
+            if (p.a > 0) {
+              sumR += p.r;
+              sumG += p.g;
+              sumB += p.b;
+              count++;
+            }
+          }
+        }
+        final avgA = (sumA / 4.0).round();
+        if (avgA < 16 || count == 0) continue;
+
+        int r = (sumR / count).round();
+        int g = (sumG / count).round();
+        int b = (sumB / count).round();
         if (dithering) {
           final d = bayer[ty & 1][tx & 1];
           r = (r + d).clamp(0, 255);
@@ -482,7 +576,7 @@ class AssistantsEngine {
           b = (b + d).clamp(0, 255);
         }
 
-        final candidate = RGBA(r, g, b, raw.a);
+        final candidate = RGBA(r, g, b, avgA);
         out.setPixel(
           tx,
           ty,
@@ -493,22 +587,30 @@ class AssistantsEngine {
     return out;
   }
 
-  /// Gera uma imagem real sintética de alta definição (96x96 com gradientes fotográficos)
-  /// para testar conversão Imagem -> Pixel Art e posicionamento Do Lado / Por Baixo.
-  static PixelBuffer generateSampleRealImage(String preset, {int size = 72}) {
-    final buf = PixelBuffer(size, size);
-    final cx = size / 2.0;
-    final cy = size / 2.0;
+  /// Gera uma imagem real sintética de alta definição (96x72 widescreen com gradientes fotográficos)
+  /// para testar conversão Imagem -> Pixel Art com recorte proporcional e posicionamento Do Lado / Por Baixo.
+  static PixelBuffer generateSampleRealImage(
+    String preset, {
+    int size = 72,
+    int? width,
+    int? height,
+  }) {
+    final w = width ?? 96;
+    final h = height ?? size;
+    final buf = PixelBuffer(w, h);
+    final cx = w / 2.0;
+    final cy = h / 2.0;
+    final minDim = math.min(w, h).toDouble();
 
     if (preset == 'landscape') {
-      for (int y = 0; y < size; y++) {
-        final t = y / size;
-        for (int x = 0; x < size; x++) {
+      for (int y = 0; y < h; y++) {
+        final t = y / h;
+        for (int x = 0; x < w; x++) {
           int r = (35 + t * 210).round().clamp(0, 255);
           int g = (25 + t * 110).round().clamp(0, 255);
           int b = (90 + (1 - t) * 120).round().clamp(0, 255);
           final mountainH =
-              size * 0.62 - math.sin((x / size) * math.pi * 2.2) * (size * 0.14);
+              h * 0.62 - math.sin((x / w) * math.pi * 2.2) * (h * 0.14);
           if (y >= mountainH) {
             final shade = x < cx ? 1.15 : 0.75;
             r = (48 * shade).round().clamp(0, 255);
@@ -521,11 +623,11 @@ class AssistantsEngine {
       return buf;
     }
 
-    // 'portrait': Elmo de guerreiro com iluminação esférica contínua
-    for (int y = 0; y < size; y++) {
-      for (int x = 0; x < size; x++) {
-        final nx = (x - cx) / (size * 0.36);
-        final ny = (y - cy) / (size * 0.40);
+    // 'portrait': Elmo de guerreiro com iluminação esférica isótropa (sem achatar em widescreen)
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final nx = (x - cx) / (minDim * 0.36);
+        final ny = (y - cy) / (minDim * 0.40);
         final distSq = nx * nx + ny * ny;
         if (distSq <= 1.0) {
           final nz = math.sqrt(math.max(0.0, 1.0 - distSq));

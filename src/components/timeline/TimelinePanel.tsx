@@ -34,6 +34,7 @@ export const TimelinePanel: React.FC = () => {
   const onionSkinConfig = useEditorStore((s) => s.onionSkinConfig);
   const hasCelClipboard = useEditorStore((s) => s.hasCelClipboard);
   const canvasRevision = useEditorStore((s) => s.canvasRevision);
+  const timelineVisible = useEditorStore((s) => s.timelineVisible);
 
   const selectFrame = useEditorStore((s) => s.selectFrame);
   const selectCel = useEditorStore((s) => s.selectCel);
@@ -88,7 +89,11 @@ export const TimelinePanel: React.FC = () => {
   };
 
   return (
-    <section className="pf-timeline" aria-label="Linha do Tempo e Quadros de Animação">
+    <section
+      className="pf-timeline"
+      aria-label="Linha do Tempo e Quadros de Animação"
+      style={{ display: timelineVisible ? undefined : 'none' }}
+    >
       <div className="pf-timeline__controls">
         <div className="pf-timeline__transport" role="group" aria-label="Controles de reprodução">
           <button

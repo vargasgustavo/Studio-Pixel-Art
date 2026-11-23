@@ -75,6 +75,23 @@ class EditorController extends ChangeNotifier {
   double referenceOpacity = 0.45;
   bool referenceUsePalette = true;
   bool referenceDithering = true;
+  double referenceCropCenterX = 0.5;
+  double referenceCropCenterY = 0.5;
+  double referenceCropZoom = 1.0;
+
+  ({int x, int y, int width, int height})? get effectiveCropRect {
+    final orig = referenceOriginalBuffer;
+    if (orig == null) return null;
+    return AssistantsEngine.computeAspectLockedCropRect(
+      srcWidth: orig.width,
+      srcHeight: orig.height,
+      targetWidth: width,
+      targetHeight: height,
+      zoom: referenceCropZoom,
+      normCenterX: referenceCropCenterX,
+      normCenterY: referenceCropCenterY,
+    );
+  }
 
   final List<HistoryEntry> _undoStack = [];
   final List<HistoryEntry> _redoStack = [];
@@ -267,6 +284,9 @@ class EditorController extends ChangeNotifier {
       before,
       after,
     );
+    if (referenceOriginalBuffer != null) {
+      _recomputeReferencePixelArt();
+    }
     statusMessage =
         'Canvas expandido de ${before.width}×${before.height} para $targetW×${targetH}px.';
     notifyListeners();
@@ -364,18 +384,19 @@ class EditorController extends ChangeNotifier {
   }
 
   void zoomIn() {
-    zoomScale = (zoomScale * 1.25).clamp(1.0, 32.0);
+    zoomScale = (zoomScale * 1.25).clamp(0.15, 32.0);
     notifyListeners();
   }
 
   void zoomOut() {
-    zoomScale = (zoomScale / 1.25).clamp(1.0, 32.0);
+    zoomScale = (zoomScale / 1.25).clamp(0.15, 32.0);
     notifyListeners();
   }
 
   void resetViewport() {
     panOffset = Offset.zero;
-    zoomScale = width <= 32 ? 10.0 : 6.0;
+    final maxDim = math.max(width, height);
+    zoomScale = (300.0 / math.max(1, maxDim)).clamp(0.15, 16.0);
     notifyListeners();
   }
 
@@ -919,7 +940,33 @@ class EditorController extends ChangeNotifier {
       palette: activePalette.colors,
       quantizeToPalette: referenceUsePalette,
       dithering: referenceDithering,
+      cropCenterX: referenceCropCenterX,
+      cropCenterY: referenceCropCenterY,
+      cropZoom: referenceCropZoom,
     );
+  }
+
+  void setReferenceCrop({
+    double? centerX,
+    double? centerY,
+    double? zoom,
+  }) {
+    if (centerX != null) {
+      referenceCropCenterX = centerX.clamp(0.0, 1.0);
+    }
+    if (centerY != null) {
+      referenceCropCenterY = centerY.clamp(0.0, 1.0);
+    }
+    if (zoom != null) {
+      referenceCropZoom = zoom.clamp(1.0, 4.0);
+    }
+    _recomputeReferencePixelArt();
+    final crop = effectiveCropRect;
+    if (crop != null) {
+      statusMessage =
+          'Enquadramento atualizado: recorte ${crop.width}×${crop.height}px → grade $width×$height.';
+    }
+    notifyListeners();
   }
 
   void setReferenceDisplayMode(ReferenceDisplayMode mode) {

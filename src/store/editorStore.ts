@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getAppConfig } from '../config/appConfig';
+import { computeAutoFitZoomPercent, ZOOM_STEPS } from '../core/geometry/coordinates';
 import {
   DEFAULT_AI_PROVIDER_SETTINGS,
   generateAICandidatesSynthesized,
@@ -118,9 +119,11 @@ import {
   type SymmetryMode,
 } from '../core/raster/transforms';
 import {
+  computeAspectLockedCropRect,
   convertImageBufferToPixelArt,
   DEFAULT_IMAGE_TO_PIXEL_OPTIONS,
   generateSampleRealImage,
+  hasAspectRatioMismatch,
   type ImageToPixelArtOptions,
   type ReferenceDisplayMode,
   type ReferenceImageSourceMode,
@@ -153,6 +156,16 @@ import {
 } from '../services/tauriBridge';
 
 export type RightDockTab = 'layers' | 'palettes' | 'assistant';
+
+export type HelpCategoryId =
+  | 'overview'
+  | 'tools'
+  | 'image_conversion'
+  | 'grid_zoom'
+  | 'layers_palette'
+  | 'animation'
+  | 'export_files'
+  | 'shortcuts';
 
 export interface RecentProjectEntry {
   filePath: string;
@@ -349,9 +362,14 @@ export interface EditorState {
   workspaceMode: WorkspaceMode;
   theme: ThemeMode;
   rightDockTab: RightDockTab;
+  rightDockCollapsed: boolean;
   timelineVisible: boolean;
   isNewProjectDialogOpen: boolean;
   isPersistenceModalOpen: boolean;
+  isHelpDialogOpen: boolean;
+  helpCategoryId: HelpCategoryId;
+  isGuidedTourOpen: boolean;
+  guidedTourStep: number;
   previewScale: 1 | 2 | 4;
 
   // Ferramentas, Seleções, Simetria e Cores (Fase 6)
@@ -475,7 +493,13 @@ export interface EditorState {
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   toggleTheme: () => void;
   setRightDockTab: (tab: RightDockTab) => void;
+  toggleRightDock: () => void;
   toggleTimeline: () => void;
+  openHelpDialog: (category?: HelpCategoryId) => void;
+  closeHelpDialog: () => void;
+  startGuidedTour: (step?: number) => void;
+  setGuidedTourStep: (step: number) => void;
+  closeGuidedTour: () => void;
 
   // Ações de Ferramentas, Paletas e Cores (Fase 6)
   setActiveTool: (tool: ToolId) => void;
@@ -659,13 +683,16 @@ export interface EditorState {
   loadReferenceImageBuffer: (
     buffer: PixelBuffer,
     name?: string,
-    displayMode?: ReferenceDisplayMode
+    displayMode?: ReferenceDisplayMode,
+    openCropperOnMismatch?: boolean
   ) => void;
   loadSampleReferenceImage: (
     preset: 'portrait' | 'landscape' | 'crystal',
     displayMode?: ReferenceDisplayMode
   ) => void;
   updateReferenceImageOptions: (partial: Partial<ImageToPixelArtOptions>) => void;
+  setReferenceCropDialogOpen: (open: boolean) => void;
+  resetReferenceCrop: () => void;
   setReferenceDisplayMode: (mode: ReferenceDisplayMode) => void;
   setReferenceSourceMode: (mode: ReferenceImageSourceMode) => void;
   setReferenceOpacity: (opacity: number) => void;
@@ -778,9 +805,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   workspaceMode: 'draw',
   theme: 'dark',
   rightDockTab: 'layers',
+  rightDockCollapsed: false,
   timelineVisible: true,
   isNewProjectDialogOpen: false,
   isPersistenceModalOpen: false,
+  isHelpDialogOpen: false,
+  helpCategoryId: 'overview',
+  isGuidedTourOpen: false,
+  guidedTourStep: 0,
   previewScale: 2,
 
   activeTool: 'pencil',
@@ -839,6 +871,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     name: '',
     originalBuffer: null,
     pixelatedBuffer: null,
+    effectiveCropRect: null,
+    hasAspectMismatch: false,
+    isCropDialogOpen: false,
     displayMode: 'both',
     sourceMode: 'pixelated',
     opacity: 45,
@@ -926,8 +961,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     commandHistory.clear();
     recompositeCurrentFrame(baseFrameId, get().onionSkinConfig);
 
-    const autoZoom =
-      width <= 16 ? 2000 : width <= 32 ? 1200 : width <= 64 ? 700 : width <= 128 ? 400 : 200;
+    const autoZoom = computeAutoFitZoomPercent(width, height);
 
     set((state) => ({
       projectName: sanitized.value!,
@@ -1010,17 +1044,25 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     overlayPixelBuffer = createPixelBuffer(targetW, targetH);
     recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
 
+    const autoZoom = computeAutoFitZoomPercent(targetW, targetH);
+
     set((prev) => ({
       width: targetW,
       height: targetH,
+      zoom: autoZoom,
+      pan: { x: 0, y: 0 },
       selectionRect: null,
       isDirty: true,
       historyStats: commandHistory.getStats(),
       validationInfo: validation,
       canvasRevision: prev.canvasRevision + 1,
       overlayRevision: prev.overlayRevision + 1,
-      statusMessage: `Canvas redimensionado de ${before.width}×${before.height} para ${targetW}×${targetH}px (${anchor === 'center' ? 'centralizado' : 'topo-esquerda'}).`,
+      statusMessage: `Canvas redimensionado de ${before.width}×${before.height} para ${targetW}×${targetH}px (${anchor === 'center' ? 'centralizado' : 'topo-esquerda'}, zoom ${autoZoom}%).`,
     }));
+
+    if (get().referenceImage.originalBuffer) {
+      get().updateReferenceImageOptions({});
+    }
 
     return { ok: true };
   },
@@ -1473,10 +1515,51 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   setRightDockTab: (tab) => set({ rightDockTab: tab }),
 
+  toggleRightDock: () =>
+    set((state) => ({
+      rightDockCollapsed: !state.rightDockCollapsed,
+      statusMessage: !state.rightDockCollapsed
+        ? 'Painel lateral recolhido para maximizar a área do canvas.'
+        : 'Painel lateral expandido.',
+    })),
+
   toggleTimeline: () =>
     set((state) => ({
       timelineVisible: !state.timelineVisible,
+      statusMessage: !state.timelineVisible
+        ? 'Linha do tempo exibida.'
+        : 'Linha do tempo recolhida para ampliar o canvas.',
     })),
+
+  openHelpDialog: (category) =>
+    set((state) => ({
+      isHelpDialogOpen: true,
+      helpCategoryId: category ?? state.helpCategoryId,
+    })),
+
+  closeHelpDialog: () =>
+    set({
+      isHelpDialogOpen: false,
+    }),
+
+  startGuidedTour: (step = 0) =>
+    set({
+      isHelpDialogOpen: false,
+      isGuidedTourOpen: true,
+      guidedTourStep: Math.max(0, Math.min(6, step)),
+      statusMessage: 'Tour Guiado Interativo iniciado.',
+    }),
+
+  setGuidedTourStep: (step) =>
+    set({
+      guidedTourStep: Math.max(0, Math.min(6, step)),
+    }),
+
+  closeGuidedTour: () =>
+    set({
+      isGuidedTourOpen: false,
+      statusMessage: 'Tour Guiado concluído.',
+    }),
 
   setActiveTool: (tool) => {
     clearPixelBuffer(overlayPixelBuffer);
@@ -1993,28 +2076,29 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   setZoom: (zoom) =>
     set({
-      zoom: Math.max(100, Math.min(6400, Math.round(zoom))),
+      zoom: Math.max(5, Math.min(6400, Math.round(zoom))),
     }),
 
   zoomIn: () =>
     set((state) => {
-      const steps = [100, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200, 4800, 6400];
-      const next = steps.find((s) => s > state.zoom) ?? 6400;
+      const next = ZOOM_STEPS.find((s) => s > state.zoom) ?? 6400;
       return { zoom: next };
     }),
 
   zoomOut: () =>
     set((state) => {
-      const steps = [100, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200, 4800, 6400];
-      const prev = [...steps].reverse().find((s) => s < state.zoom) ?? 100;
+      const prev = [...ZOOM_STEPS].reverse().find((s) => s < state.zoom) ?? 10;
       return { zoom: prev };
     }),
 
   resetViewport: () =>
-    set({
-      zoom: 1200,
-      pan: { x: 0, y: 0 },
-      statusMessage: 'Viewport centralizado.',
+    set((state) => {
+      const fitZoom = computeAutoFitZoomPercent(state.width, state.height);
+      return {
+        zoom: fitZoom,
+        pan: { x: 0, y: 0 },
+        statusMessage: `Viewport ajustado e centralizado (${state.width}×${state.height} @ ${fitZoom}%).`,
+      };
     }),
 
   setPan: (pan) => set({ pan }),
@@ -4385,17 +4469,44 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     return result;
   },
 
-  loadReferenceImageBuffer: (buffer, name = 'Imagem_Referencia', displayMode) => {
+  loadReferenceImageBuffer: (
+    buffer,
+    name = 'Imagem_Referencia',
+    displayMode,
+    openCropperOnMismatch = false
+  ) => {
     const state = get();
     const activePal =
       state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0];
-    const opts = state.referenceImage.options;
+    const opts: ImageToPixelArtOptions = {
+      ...state.referenceImage.options,
+      cropZoom: 1.0,
+      cropCenterX: 0.5,
+      cropCenterY: 0.5,
+    };
+
+    const mismatch = hasAspectRatioMismatch(
+      buffer.width,
+      buffer.height,
+      currentDocument.width,
+      currentDocument.height
+    );
+    const cropRect = computeAspectLockedCropRect(
+      buffer.width,
+      buffer.height,
+      currentDocument.width,
+      currentDocument.height,
+      opts.cropZoom,
+      opts.cropCenterX,
+      opts.cropCenterY
+    );
     const pixelated = convertImageBufferToPixelArt(
       buffer,
       currentDocument.width,
       currentDocument.height,
       opts,
-      activePal?.colors ?? []
+      activePal?.colors ?? [],
+      cropRect
     );
 
     const nextMode =
@@ -4409,20 +4520,30 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         name,
         originalBuffer: clonePixelBuffer(buffer),
         pixelatedBuffer: pixelated,
+        effectiveCropRect: cropRect,
+        hasAspectMismatch: mismatch,
+        isCropDialogOpen: openCropperOnMismatch && mismatch,
         displayMode: nextMode,
+        options: opts,
       },
-      statusMessage: `Imagem "${name}" (${buffer.width}×${buffer.height}) convertida para Pixel Art (${currentDocument.width}×${currentDocument.height}).`,
+      statusMessage: mismatch
+        ? `Imagem "${name}" (${buffer.width}×${buffer.height}) recortada proporcionalmente (${cropRect.width}×${cropRect.height}) e convertida para ${currentDocument.width}×${currentDocument.height} células sem deformação.`
+        : `Imagem "${name}" (${buffer.width}×${buffer.height}) convertida para Pixel Art (${currentDocument.width}×${currentDocument.height}).`,
     });
   },
 
   loadSampleReferenceImage: (preset, displayMode) => {
     const labels: Record<'portrait' | 'landscape' | 'crystal', string> = {
-      portrait: 'Retrato_Cavaleiro_Real',
-      landscape: 'Paisagem_Crepusculo_Real',
+      portrait: 'Retrato_Cavaleiro_16x9',
+      landscape: 'Paisagem_Crepusculo_16x9',
       crystal: 'Cristal_Arcano_3D',
     };
-    const sampleBuf = generateSampleRealImage(preset, 96);
-    get().loadReferenceImageBuffer(sampleBuf, labels[preset], displayMode);
+    // Usa 160x90 (proporção 16:9 equivalente a 1920x1080) para demonstrar recorte proporcional sem distorção
+    const sampleBuf =
+      preset === 'crystal'
+        ? generateSampleRealImage(preset, 96, 96)
+        : generateSampleRealImage(preset, 160, 90);
+    get().loadReferenceImageBuffer(sampleBuf, labels[preset], displayMode, false);
   },
 
   updateReferenceImageOptions: (partial) => {
@@ -4432,7 +4553,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       ...partial,
     };
 
-    if (!state.referenceImage.originalBuffer) {
+    const orig = state.referenceImage.originalBuffer;
+    if (!orig) {
       set({
         referenceImage: {
           ...state.referenceImage,
@@ -4442,23 +4564,58 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       return;
     }
 
+    const mismatch = hasAspectRatioMismatch(
+      orig.width,
+      orig.height,
+      currentDocument.width,
+      currentDocument.height
+    );
+    const cropRect = computeAspectLockedCropRect(
+      orig.width,
+      orig.height,
+      currentDocument.width,
+      currentDocument.height,
+      nextOptions.cropZoom,
+      nextOptions.cropCenterX,
+      nextOptions.cropCenterY
+    );
+
     const activePal =
       state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0];
     const pixelated = convertImageBufferToPixelArt(
-      state.referenceImage.originalBuffer,
+      orig,
       currentDocument.width,
       currentDocument.height,
       nextOptions,
-      activePal?.colors ?? []
+      activePal?.colors ?? [],
+      cropRect
     );
 
     set({
       referenceImage: {
         ...state.referenceImage,
         options: nextOptions,
+        effectiveCropRect: cropRect,
+        hasAspectMismatch: mismatch,
         pixelatedBuffer: pixelated,
       },
-      statusMessage: 'Conversão Imagem → Pixel Art atualizada.',
+      statusMessage: `Enquadramento (${cropRect.width}×${cropRect.height} @ ${cropRect.x},${cropRect.y}) convertido para ${currentDocument.width}×${currentDocument.height} células.`,
+    });
+  },
+
+  setReferenceCropDialogOpen: (open) =>
+    set((state) => ({
+      referenceImage: {
+        ...state.referenceImage,
+        isCropDialogOpen: open,
+      },
+    })),
+
+  resetReferenceCrop: () => {
+    get().updateReferenceImageOptions({
+      cropZoom: 1.0,
+      cropCenterX: 0.5,
+      cropCenterY: 0.5,
     });
   },
 
@@ -4565,6 +4722,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         name: '',
         originalBuffer: null,
         pixelatedBuffer: null,
+        effectiveCropRect: null,
+        hasAspectMismatch: false,
+        isCropDialogOpen: false,
       },
       statusMessage: 'Imagem de referência removida.',
     })),

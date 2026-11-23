@@ -95,6 +95,27 @@ void main() {
       expect(ctrl2.width, 75);
       expect(ctrl2.height, 75);
       expect(ctrl2.document.frames.length, 4);
+
+      // 6. Valida cálculo de recorte proporcional 1920x1080 -> 40x56 sem distorção e Central de Ajuda Mobile
+      final crop1920to40x56 = AssistantsEngine.computeAspectLockedCropRect(
+        srcWidth: 1920,
+        srcHeight: 1080,
+        targetWidth: 40,
+        targetHeight: 56,
+      );
+      expect(crop1920to40x56.width, 771);
+      expect(crop1920to40x56.height, 1080);
+      expect(crop1920to40x56.x, 575);
+      expect(crop1920to40x56.y, 0);
+
+      await tester.tap(find.byKey(const Key('btn-mobile-help')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Central de Ajuda & Tutoriais — PixelForge'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('btn-close-mobile-help')));
+      await tester.pumpAndSettle();
     },
   );
 }

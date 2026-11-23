@@ -268,6 +268,13 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
             tooltip: 'Alternar Tema',
             onTap: c.toggleTheme,
           ),
+          _topIconBtn(
+            key: const Key('btn-mobile-help'),
+            icon: Icons.help_outline,
+            tooltip: 'Central de Ajuda & Tutoriais',
+            active: true,
+            onTap: () => _showMobileHelpDialog(context),
+          ),
         ],
       ),
     );
@@ -1211,6 +1218,12 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
                 ),
                 if (c.hasReferenceImage) ...[
                   _actionChip(
+                    label: 'Enquadrar Recorte',
+                    icon: Icons.crop,
+                    active: true,
+                    onTap: () => _showMobileImageCropDialog(context),
+                  ),
+                  _actionChip(
                     label: 'Do Lado',
                     icon: Icons.view_sidebar_outlined,
                     active: c.referenceDisplayMode ==
@@ -1626,12 +1639,186 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
             },
             child: const Text('Copiar .pxforge'),
           ),
+            FilledButton(
+              onPressed: () {
+                c.importPxForgeJson(jsonCtrl.text);
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Carregar JSON'),
+            ),
+          ],
+        ),
+      );
+    }
+
+  Future<void> _showMobileImageCropDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final orig = c.referenceOriginalBuffer;
+          final crop = c.effectiveCropRect;
+          return AlertDialog(
+            title: const Text(
+              'Enquadramento e Recorte Proporcional',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            ),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Original: ${orig?.width ?? 0}×${orig?.height ?? 0}px → Recorte: ${crop?.width ?? 0}×${crop?.height ?? 0}px → Grade: ${c.width}×${c.height}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF38BDF8),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'A proporção do recorte é travada nas dimensões da grade selecionada, eliminando qualquer achatamento ou deformação.',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Enquadramento Horizontal (X): ${(c.referenceCropCenterX * 100).round()}%',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  Slider(
+                    value: c.referenceCropCenterX,
+                    min: 0.0,
+                    max: 1.0,
+                    onChanged: (v) {
+                      c.setReferenceCrop(centerX: v);
+                      setDialogState(() {});
+                    },
+                  ),
+                  Text(
+                    'Enquadramento Vertical (Y): ${(c.referenceCropCenterY * 100).round()}%',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  Slider(
+                    value: c.referenceCropCenterY,
+                    min: 0.0,
+                    max: 1.0,
+                    onChanged: (v) {
+                      c.setReferenceCrop(centerY: v);
+                      setDialogState(() {});
+                    },
+                  ),
+                  Text(
+                    'Zoom de Recorte: ${c.referenceCropZoom.toStringAsFixed(2)}x',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  Slider(
+                    value: c.referenceCropZoom,
+                    min: 1.0,
+                    max: 4.0,
+                    onChanged: (v) {
+                      c.setReferenceCrop(zoom: v);
+                      setDialogState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  c.setReferenceCrop(centerX: 0.5, centerY: 0.5, zoom: 1.0);
+                  setDialogState(() {});
+                },
+                child: const Text('Centralizar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Confirmar Enquadramento'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showMobileHelpDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Central de Ajuda & Tutoriais — PixelForge',
+          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+        ),
+        content: const SizedBox(
+          width: 400,
+          height: 320,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '1. Conversão de Imagem → Pixel Art Sem Distorção',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFF59E0B)),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Na aba Assistentes, carregue uma foto real. Quando a proporção da foto difere da grade (ex.: 1920×1080 horizontal para 40×56 vertical), use "Enquadrar Recorte" para escolher a área preservada sem deformar os pixels. Posicione a referência "Do Lado", "Por Baixo" (para desenhar por cima) ou transforme em "+ Camada Editável".',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  '2. Grade de Pixels, Zoom Auto-Fit e Expansão W×H',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFF59E0B)),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Toque no indicador de dimensões (ex.: 32×32px) no topo para expandir ou redimensionar sua arte a qualquer momento (ex.: 50×50 → 75×75 ou 40×56) preservando todos os pixels e com suporte a Undo/Redo.',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  '3. Ferramentas de Desenho, Simetria e Camadas',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFF59E0B)),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Use Lápis, Borracha, Conta-gotas, Balde, Linha, Retângulo, Elipse e Mover. Ative Simetria (SimH/SimV/4x) para espelhar traços em tempo real e "+Borda" para contorno automático de 1px.',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  '4. Animação Frame a Frame e Compatibilidade PC ↔ Celular',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFF59E0B)),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Adicione quadros na Timeline, ative o Onion Skin para ver o frame anterior/posterior, gere ciclos automáticos (Walk, Idle, Run, Jump) e use o botão Importar/Exportar .pxforge para transferir seus projetos entre PC e Celular.',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
           FilledButton(
-            onPressed: () {
-              c.importPxForgeJson(jsonCtrl.text);
-              Navigator.of(ctx).pop();
-            },
-            child: const Text('Carregar JSON'),
+            key: const Key('btn-close-mobile-help'),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Entendi'),
           ),
         ],
       ),
@@ -1671,12 +1858,16 @@ class _PixelCanvasPainter extends CustomPainter {
       ..color = isDark ? const Color(0xFF202534) : const Color(0xFFCBD5E1);
     final pxPaint = Paint()..style = PaintingStyle.fill;
 
-    // 1. Fundo quadriculado alinhado 1:1 com cada pixel real do sprite
-    for (int y = 0; y < h; y++) {
-      for (int x = 0; x < w; x++) {
-        final rect = Rect.fromLTWH(x * scale, y * scale, scale, scale);
-        canvas.drawRect(rect, ((x + y) & 1) == 0 ? checkerA : checkerB);
+    // 1. Fundo quadriculado alinhado 1:1 com cada pixel real do sprite (com LOD para grades grandes)
+    if (scale >= 2.0 && w * h <= 16384) {
+      for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+          final rect = Rect.fromLTWH(x * scale, y * scale, scale, scale);
+          canvas.drawRect(rect, ((x + y) & 1) == 0 ? checkerA : checkerB);
+        }
       }
+    } else {
+      canvas.drawRect(Rect.fromLTWH(0, 0, w * scale, h * scale), checkerA);
     }
 
     // 1.5. Imagem de Referência POR BAIXO do Quadro de Pixel (Tracing / Desenhar por Cima)
