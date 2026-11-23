@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { CheckCircle2, Cpu, Loader2 } from 'lucide-react';
 import { getAppConfig } from '../../config/appConfig';
 
 export interface PixelBootScreenProps {
@@ -8,8 +8,8 @@ export interface PixelBootScreenProps {
 }
 
 /**
- * Constrói a matriz 32x32 RGBA oficial do emblema PixelForge Studio
- * (Escudo Obsidiana + Bigorna de Forja + Espada Pixel Ciano/Ouro + Faíscas).
+ * Constrói a imagem estática oficial 32x32 em alta definição do emblema PixelForge Studio
+ * (Escudo Obsidiana + Bigorna de Forja + Espada Pixel Ciano/Ouro + Brilhos).
  */
 export function buildMasterEmblem32(): Uint8ClampedArray {
   const W = 32;
@@ -83,7 +83,7 @@ export function buildMasterEmblem32(): Uint8ClampedArray {
   setPx(15, 22, 251, 191, 36);
   setPx(16, 22, 245, 158, 11);
 
-  // 4. Faíscas de pixel art
+  // 4. Estrelas / Faíscas estáticas da arte
   const sparks: readonly [number, number, number, number, number][] = [
     [7, 8, 245, 158, 11],
     [8, 8, 251, 191, 36],
@@ -105,58 +105,30 @@ export function buildMasterEmblem32(): Uint8ClampedArray {
 }
 
 /**
- * Renderiza o emblema em resolução progressiva (4x4 -> 8x8 -> 16x16 -> 32x32)
- * revelando os blocos de pixel conforme o progresso (0..100%).
+ * Renderiza a imagem estática em resolução máxima 32x32 diretamente no canvas,
+ * sem alterar ou animar os pixels da imagem durante o carregamento.
  */
-function renderProgressiveLogoToCanvas(
+function renderStaticEmblemToCanvas(
   canvas: HTMLCanvasElement | null,
-  master32: Uint8ClampedArray,
-  progressPercent: number
-): { currentRes: number; stageLabel: string } {
-  let currentRes = 4;
-  let stageLabel = 'FASE 1/4 — Forjando Macro-Blocos (4×4 px)...';
-
-  if (progressPercent >= 80) {
-    currentRes = 32;
-    stageLabel = 'FASE 4/4 — Emblema Pixel-Perfect Definido (32×32 px)!';
-  } else if (progressPercent >= 50) {
-    currentRes = 16;
-    stageLabel = 'FASE 3/4 — Refinando Sub-Pixels, Luz & Sombra (16×16 px)...';
-  } else if (progressPercent >= 22) {
-    currentRes = 8;
-    stageLabel = 'FASE 2/4 — Estruturando Silhueta & Bigorna (8×8 px)...';
-  }
-
-  if (!canvas) return { currentRes, stageLabel };
+  master32: Uint8ClampedArray
+): void {
+  if (!canvas) return;
   let ctx: CanvasRenderingContext2D | null = null;
   try {
     ctx = canvas.getContext('2d');
   } catch {
     ctx = null;
   }
-  if (!ctx) return { currentRes, stageLabel };
+  if (!ctx) return;
 
   const size = canvas.width;
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, size, size);
 
-  const step = 32 / currentRes; // 8, 4, 2 ou 1
-  const cellPx = size / currentRes;
-  const totalCells = currentRes * currentRes;
-  // Quantidade de células reveladas dentro do estágio atual
-  const revealRatio = Math.min(1, (progressPercent + 15) / 95);
-  const maxRevealedCells = Math.ceil(totalCells * revealRatio);
-
-  let cellCounter = 0;
-  for (let gy = 0; gy < currentRes; gy++) {
-    for (let gx = 0; gx < currentRes; gx++) {
-      cellCounter++;
-      if (cellCounter > maxRevealedCells) continue;
-
-      // Amostra o centro do bloco correspondente na matriz 32x32
-      const sx = Math.min(31, Math.floor((gx + 0.5) * step));
-      const sy = Math.min(31, Math.floor((gy + 0.5) * step));
-      const idx = (sy * 32 + sx) * 4;
+  const cellPx = size / 32;
+  for (let gy = 0; gy < 32; gy++) {
+    for (let gx = 0; gx < 32; gx++) {
+      const idx = (gy * 32 + gx) * 4;
       const r = master32[idx] ?? 0;
       const g = master32[idx + 1] ?? 0;
       const b = master32[idx + 2] ?? 0;
@@ -164,19 +136,38 @@ function renderProgressiveLogoToCanvas(
       if (a === 0) continue;
 
       ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${a / 255})`;
-      // Em resoluções baixas (4x4, 8x8, 16x16), deixa 1px de espaçamento entre os blocos para efeito visual de construção em pixels
-      const gap = currentRes < 32 ? 1.5 : 0.4;
       ctx.fillRect(
         Math.floor(gx * cellPx),
         Math.floor(gy * cellPx),
-        Math.ceil(cellPx - gap),
-        Math.ceil(cellPx - gap)
+        Math.ceil(cellPx),
+        Math.ceil(cellPx)
       );
     }
   }
-
-  return { currentRes, stageLabel };
 }
+
+function getLoadingStageMessage(progressPercent: number): string {
+  if (progressPercent >= 100) {
+    return 'Sistema carregado com sucesso (100%) — Estúdio pronto!';
+  }
+  if (progressPercent >= 75) {
+    return 'Sincronizando Linha do Tempo, Onion Skin e Central de Ajuda...';
+  }
+  if (progressPercent >= 50) {
+    return 'Ativando Conversor Imagem Real → Pixel Art & Recorte Proporcional...';
+  }
+  if (progressPercent >= 25) {
+    return 'Carregando ferramentas raster, camadas e paletas de cores...';
+  }
+  return 'Inicializando motor gráfico 2D e buffers RGBA...';
+}
+
+const LOADING_MODULES = [
+  { id: 'engine', label: 'Motor Gráfico 2D & Grades HD', threshold: 20 },
+  { id: 'tools', label: 'Ferramentas, Camadas & Paletas', threshold: 45 },
+  { id: 'img2px', label: 'Imagem Real → Pixel Art & Recorte', threshold: 70 },
+  { id: 'anim', label: 'Timeline 2D, Exportação & Ajuda', threshold: 92 },
+] as const;
 
 export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComplete }) => {
   const appConfig = getAppConfig();
@@ -185,6 +176,12 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
 
   const master32 = useMemo(() => buildMasterEmblem32(), []);
 
+  // Renderiza a imagem estática uma única vez ao abrir a splash screen
+  useEffect(() => {
+    if (!isOpen) return;
+    renderStaticEmblemToCanvas(canvasRef.current, master32);
+  }, [isOpen, master32]);
+
   useEffect(() => {
     if (!isOpen) {
       setProgress(0);
@@ -192,7 +189,7 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
     }
 
     const startTime = Date.now();
-    const durationMs = 2300;
+    const durationMs = 2100;
 
     const timer = window.setInterval(() => {
       const elapsed = Date.now() - startTime;
@@ -202,25 +199,16 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
         window.clearInterval(timer);
         window.setTimeout(() => {
           onComplete();
-        }, 320);
+        }, 280);
       }
     }, 35);
 
     return () => window.clearInterval(timer);
   }, [isOpen, onComplete]);
 
-  const { currentRes, stageLabel } = useMemo(() => {
-    return renderProgressiveLogoToCanvas(canvasRef.current, master32, progress);
-  }, [master32, progress]);
-
-  useEffect(() => {
-    renderProgressiveLogoToCanvas(canvasRef.current, master32, progress);
-  }, [master32, progress, isOpen]);
-
   if (!isOpen) return null;
 
-  const totalBlocks = 20;
-  const filledBlocks = Math.round((progress / 100) * totalBlocks);
+  const stageLabel = getLoadingStageMessage(progress);
 
   return (
     <div
@@ -230,43 +218,116 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
       aria-label="Tela de carregamento do PixelForge Studio"
       onClick={onComplete}
     >
-      <div className="pf-boot-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="pf-boot-card"
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: '480px', maxWidth: '94vw', padding: '24px 26px', gap: '14px' }}
+      >
         <div className="pf-boot-res-pill" data-testid="boot-resolution-badge">
-          <Sparkles size={12} />
-          <span>
-            RESOLUÇÃO DA LOGO: {currentRes}×{currentRes} PIXELS
-          </span>
+          <Cpu size={12} />
+          <span>PIXELFORGE STUDIO ENGINE • v{appConfig.version}</span>
         </div>
 
-        <div className="pf-boot-logo-stage">
+        {/* Imagem Estática Oficial do Sistema */}
+        <div
+          className="pf-boot-logo-stage"
+          style={{
+            width: '156px',
+            height: '156px',
+            padding: '12px',
+            borderRadius: '16px',
+            background: 'radial-gradient(circle, rgba(56, 189, 248, 0.14) 0%, #090b10 75%)',
+            border: '1px solid rgba(245, 158, 11, 0.45)',
+            boxShadow: '0 8px 28px rgba(0, 0, 0, 0.55)',
+          }}
+        >
           <canvas
             ref={canvasRef}
-            width={192}
-            height={192}
+            width={160}
+            height={160}
             data-testid="boot-logo-canvas"
             className="pf-boot-logo-canvas"
+            style={{ width: '132px', height: '132px', display: 'block' }}
           />
         </div>
 
-        <h1 className="pf-boot-title">{appConfig.appName}</h1>
-        <p className="pf-boot-subtitle">
-          Estúdio Desktop & Mobile para Criação e Animação 2D em Pixel Art • v{appConfig.version}
-        </p>
+        <div style={{ textAlign: 'center' }}>
+          <h1 className="pf-boot-title" style={{ margin: '0 0 4px 0', fontSize: '21px' }}>
+            {appConfig.appName}
+          </h1>
+          <p className="pf-boot-subtitle" style={{ margin: 0 }}>
+            Criação de Pixel Art, Conversão de Imagens Reais & Animação 2D
+          </p>
+        </div>
 
-        {/* Barra de Carregamento Segmentada Estilo Jogos Retrô */}
-        <div className="pf-boot-progress-track" aria-label="Progresso de carregamento">
-          {Array.from({ length: totalBlocks }).map((_, idx) => {
-            const active = idx < filledBlocks;
+        {/* Checklist de Sub-sistemas Carregados */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px',
+            width: '100%',
+          }}
+        >
+          {LOADING_MODULES.map((mod) => {
+            const loaded = progress >= mod.threshold;
             return (
               <div
-                key={idx}
-                className={`pf-boot-progress-cell ${active ? 'pf-boot-progress-cell--filled' : ''}`}
-              />
+                key={mod.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 8px',
+                  borderRadius: '6px',
+                  backgroundColor: loaded
+                    ? 'rgba(16, 185, 129, 0.10)'
+                    : 'rgba(255, 255, 255, 0.03)',
+                  border: `1px solid ${
+                    loaded ? 'rgba(16, 185, 129, 0.35)' : 'var(--pf-border)'
+                  }`,
+                  fontSize: '10.5px',
+                  color: loaded ? 'var(--pf-text-primary)' : 'var(--pf-text-secondary)',
+                }}
+              >
+                {loaded ? (
+                  <CheckCircle2 size={12} style={{ color: '#10b981', flexShrink: 0 }} />
+                ) : (
+                  <Loader2 size={12} style={{ color: 'var(--pf-accent)', flexShrink: 0 }} />
+                )}
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {mod.label}
+                </span>
+              </div>
             );
           })}
         </div>
 
-        <div className="pf-boot-telemetry">
+        {/* Barra Contínua de Progresso de Carregamento do Sistema */}
+        <div
+          aria-label="Progresso de carregamento do sistema"
+          style={{
+            width: '100%',
+            height: '12px',
+            backgroundColor: '#141926',
+            borderRadius: '999px',
+            border: '1px solid var(--pf-border-strong)',
+            overflow: 'hidden',
+            padding: '2px',
+          }}
+        >
+          <div
+            style={{
+              width: `${progress}%`,
+              height: '100%',
+              borderRadius: '999px',
+              background: 'linear-gradient(90deg, #f59e0b 0%, #38bdf8 100%)',
+              transition: 'width 60ms linear',
+            }}
+          />
+        </div>
+
+        <div className="pf-boot-telemetry" style={{ width: '100%' }}>
           <span className="pf-boot-stage-label" data-testid="boot-stage-label">
             {stageLabel}
           </span>
@@ -278,7 +339,7 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
           className="pf-mini-btn"
           onClick={onComplete}
           data-testid="skip-boot-screen-btn"
-          style={{ alignSelf: 'center', marginTop: '4px', padding: '4px 12px' }}
+          style={{ alignSelf: 'center', marginTop: '2px', padding: '5px 14px' }}
         >
           Entrar no Estúdio Agora →
         </button>
