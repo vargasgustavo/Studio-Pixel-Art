@@ -929,13 +929,85 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
 
   Widget _buildBottomInspector(BuildContext context) {
     return Container(
-      height: 158,
+      height: 178,
       decoration: BoxDecoration(
         color: widget.bgPanel,
         border: Border(top: BorderSide(color: widget.borderCol)),
       ),
       child: Column(
         children: [
+          // 1. DESTAQUE EM PRIMEIRO LUGAR: Barra Rápida Imagem Real -> Pixel Art & Referência
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: const BoxDecoration(
+              color: Color(0x1AF59E0B),
+              border: Border(
+                bottom: BorderSide(color: Color(0x55F59E0B)),
+              ),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  const Icon(Icons.auto_awesome,
+                      size: 13, color: Color(0xFFF59E0B)),
+                  const SizedBox(width: 4),
+                  const Text(
+                    'DESTAQUE • Imagem Real → Pixel Art:',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFF59E0B),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _actionChip(
+                    label: 'Ex: Retrato',
+                    icon: Icons.image_outlined,
+                    active: c.hasReferenceImage,
+                    onTap: () => c.loadSampleRealImage('portrait',
+                        displayMode: ReferenceDisplayMode.both),
+                  ),
+                  _actionChip(
+                    label: 'Ex: Paisagem',
+                    icon: Icons.landscape_outlined,
+                    onTap: () => c.loadSampleRealImage('landscape',
+                        displayMode: ReferenceDisplayMode.both),
+                  ),
+                  if (c.hasReferenceImage) ...[
+                    _actionChip(
+                      label: 'Enquadrar',
+                      icon: Icons.crop,
+                      active: true,
+                      onTap: () => _showMobileImageCropDialog(context),
+                    ),
+                    _actionChip(
+                      label: 'Do Lado',
+                      icon: Icons.view_sidebar_outlined,
+                      active: c.referenceDisplayMode ==
+                          ReferenceDisplayMode.sideBySide,
+                      onTap: () => c.setReferenceDisplayMode(
+                          ReferenceDisplayMode.sideBySide),
+                    ),
+                    _actionChip(
+                      label: 'Por Baixo',
+                      icon: Icons.flip_to_back,
+                      active: c.referenceDisplayMode ==
+                          ReferenceDisplayMode.underlay,
+                      onTap: () => c.setReferenceDisplayMode(
+                          ReferenceDisplayMode.underlay),
+                    ),
+                    _actionChip(
+                      label: '+ Camada',
+                      icon: Icons.layers,
+                      active: true,
+                      onTap: c.applyReferenceAsEditableLayer,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
           // Inspector Tab Bar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -953,7 +1025,7 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
                     Icons.palette_outlined),
                 const SizedBox(width: 6),
                 _inspectorTabBtn(
-                    2, 'Assistentes Offline v1', Icons.auto_awesome),
+                    2, 'Assistentes Inteligentes', Icons.auto_awesome),
               ],
             ),
           ),
@@ -2063,23 +2135,22 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
           animation: _animCtrl,
           builder: (context, _) {
             final pct = (_animCtrl.value * 100).round();
-            int res = 4;
-            String stageText = 'FASE 1/4 — Forjando Macro-Blocos (4×4 px)...';
-            if (pct >= 80) {
-              res = 32;
-              stageText = 'FASE 4/4 — Emblema Pixel-Perfect Definido (32×32)!';
+            String stageText = 'Inicializando motor gráfico 2D e buffers RGBA...';
+            if (pct >= 100) {
+              stageText = 'Sistema carregado com sucesso (100%) — Pronto!';
+            } else if (pct >= 75) {
+              stageText =
+                  'Sincronizando Linha do Tempo, Onion Skin e Central de Ajuda...';
             } else if (pct >= 50) {
-              res = 16;
-              stageText = 'FASE 3/4 — Refinando Sub-Pixels & Luz (16×16)...';
-            } else if (pct >= 22) {
-              res = 8;
-              stageText = 'FASE 2/4 — Estruturando Silhueta (8×8 px)...';
+              stageText =
+                  'Ativando Conversor Imagem Real → Pixel Art & Recorte...';
+            } else if (pct >= 25) {
+              stageText =
+                  'Carregando ferramentas raster, camadas e paletas...';
             }
 
-            final filledCells = ((pct / 100.0) * 16).round();
-
             return Container(
-              width: 340,
+              width: 350,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: const Color(0xFF11151F),
@@ -2103,9 +2174,9 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                       borderRadius: BorderRadius.circular(99),
                       border: Border.all(color: const Color(0xFF38BDF8)),
                     ),
-                    child: Text(
-                      'RESOLUÇÃO DA LOGO: $res×$res PIXELS',
-                      style: const TextStyle(
+                    child: const Text(
+                      'PIXELFORGE STUDIO ENGINE • v1.0.0',
+                      style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
@@ -2114,21 +2185,20 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                     ),
                   ),
                   const SizedBox(height: 12),
+                  // Imagem Estática Oficial em Alta Definição (32x32 estática, sem animação de blocos)
                   Container(
                     width: 148,
                     height: 148,
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: const Color(0xFF090B10),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF2B354D)),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0x77F59E0B)),
                     ),
                     child: CustomPaint(
                       size: const Size(132, 132),
-                      painter: _ProgressiveLogoPainter(
+                      painter: _StaticEmblemPainter(
                         master32: _master32,
-                        resolution: res,
-                        progressPercent: pct,
                       ),
                     ),
                   ),
@@ -2143,29 +2213,25 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Edição & Animação 2D em Pixel Art • v1.0.0',
+                    'Pixel Art, Conversão de Imagem Real & Animação 2D',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 10.5,
                       color: Color(0xFF94A3B8),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: List.generate(16, (idx) {
-                      final active = idx < filledCells;
-                      return Expanded(
-                        child: Container(
-                          height: 10,
-                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? const Color(0xFFF59E0B)
-                                : const Color(0xFF1A2030),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      );
-                    }),
+                  // Barra Contínua de Progresso de Carregamento do Sistema
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: _animCtrl.value,
+                      minHeight: 10,
+                      backgroundColor: const Color(0xFF1A2030),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        Color(0xFFF59E0B),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -2210,36 +2276,21 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
   }
 }
 
-class _ProgressiveLogoPainter extends CustomPainter {
+class _StaticEmblemPainter extends CustomPainter {
   final PixelBuffer master32;
-  final int resolution;
-  final int progressPercent;
 
-  _ProgressiveLogoPainter({
+  _StaticEmblemPainter({
     required this.master32,
-    required this.resolution,
-    required this.progressPercent,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final step = 32 / resolution;
-    final cellPx = size.width / resolution;
-    final totalCells = resolution * resolution;
-    final revealRatio = math.min(1.0, (progressPercent + 15) / 95.0);
-    final maxRevealed = (totalCells * revealRatio).ceil();
+    final cellPx = size.width / 32.0;
     final paint = Paint()..style = PaintingStyle.fill;
-    final gap = resolution < 32 ? 1.5 : 0.3;
 
-    int counter = 0;
-    for (int gy = 0; gy < resolution; gy++) {
-      for (int gx = 0; gx < resolution; gx++) {
-        counter++;
-        if (counter > maxRevealed) continue;
-
-        final sx = math.min(31, ((gx + 0.5) * step).floor());
-        final sy = math.min(31, ((gy + 0.5) * step).floor());
-        final px = master32.getPixel(sx, sy);
+    for (int gy = 0; gy < 32; gy++) {
+      for (int gx = 0; gx < 32; gx++) {
+        final px = master32.getPixel(gx, gy);
         if (px.a == 0) continue;
 
         paint.color = px.toColor();
@@ -2247,8 +2298,8 @@ class _ProgressiveLogoPainter extends CustomPainter {
           Rect.fromLTWH(
             gx * cellPx,
             gy * cellPx,
-            math.max(1.0, cellPx - gap),
-            math.max(1.0, cellPx - gap),
+            cellPx.ceilToDouble(),
+            cellPx.ceilToDouble(),
           ),
           paint,
         );
@@ -2257,7 +2308,5 @@ class _ProgressiveLogoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ProgressiveLogoPainter oldDelegate) =>
-      oldDelegate.resolution != resolution ||
-      oldDelegate.progressPercent != progressPercent;
+  bool shouldRepaint(covariant _StaticEmblemPainter oldDelegate) => false;
 }

@@ -5,6 +5,7 @@ import { AnimationPreviewPanel } from '../canvas/AnimationPreviewPanel';
 import { LayerPanel } from '../layers/LayerPanel';
 import { PalettePanel } from '../palette/PalettePanel';
 import { AssistantPanel } from '../assistants/AssistantPanel';
+import { ImageReferenceCard } from '../assistants/ImageReferenceCard';
 
 type DockFilter = 'all' | 'studio' | 'assist';
 
@@ -37,7 +38,7 @@ export const RightDock: React.FC = () => {
           type="button"
           className={`pf-dock-filter-btn ${dockFilter === 'all' ? 'pf-dock-filter-btn--active' : ''}`}
           onClick={() => handleSelectFilter('all')}
-          title="Exibir todos os painéis do inspetor"
+          title="Exibir todos os painéis do inspetor com Imagem Real -> Pixel Art em destaque no topo"
         >
           Completo
         </button>
@@ -53,7 +54,7 @@ export const RightDock: React.FC = () => {
           type="button"
           className={`pf-dock-filter-btn ${dockFilter === 'assist' ? 'pf-dock-filter-btn--active' : ''}`}
           onClick={() => handleSelectFilter('assist')}
-          title="Focar nos Assistentes Inteligentes, Conversão de Imagem e IA"
+          title="Focar em Conversão de Imagem Real, Assistentes Inteligentes e IA"
         >
           Assistentes
         </button>
@@ -79,6 +80,14 @@ export const RightDock: React.FC = () => {
         >
           <PanelRightClose size={12} />
         </button>
+      </div>
+
+      {/* 1. DESTAQUE EM PRIMEIRO LUGAR na aba Completo (e Assistentes): Imagem Real -> Pixel Art & Referência */}
+      <div
+        className="pf-right-dock__section"
+        style={{ display: showAssist ? 'block' : 'none' }}
+      >
+        <ImageReferenceCard />
       </div>
 
       <div
