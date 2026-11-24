@@ -451,5 +451,29 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
     fireEvent.click(screen.getByTestId('extract-reference-palette-btn'));
     expect(useEditorStore.getState().palettes.length).toBe(paletteCountBefore + 1);
     expect(useEditorStore.getState().palettes[0]?.name).toContain('Ref: Heroi_Fundo_Branco');
+
+    // 3. Criar um Novo Projeto limpa integralmente a imagem de referência, camadas extras, frames e pixels (novo projeto 100% cru)
+    await act(async () => {
+      await useEditorStore.getState().createNewProject({
+        name: 'Projeto_Cru_Limpo',
+        width: 32,
+        height: 32,
+      });
+    });
+
+    const cleanState = useEditorStore.getState();
+    expect(cleanState.referenceImage.hasReference).toBe(false);
+    expect(cleanState.referenceImage.originalBuffer).toBeNull();
+    expect(cleanState.referenceImage.pixelatedBuffer).toBeNull();
+    expect(cleanState.layers).toHaveLength(1);
+    expect(cleanState.frames).toHaveLength(1);
+    expect(cleanState.tags).toHaveLength(0);
+
+    const rawBuf = getActivePixelBuffer();
+    let opaqueCount = 0;
+    for (let i = 3; i < rawBuf.data.length; i += 4) {
+      if ((rawBuf.data[i] ?? 0) > 0) opaqueCount++;
+    }
+    expect(opaqueCount).toBe(0);
   });
 });

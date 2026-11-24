@@ -962,16 +962,10 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
                   ),
                   const SizedBox(width: 6),
                   _actionChip(
-                    label: 'Ex: Retrato',
-                    icon: Icons.image_outlined,
+                    label: 'Importar Imagem',
+                    icon: Icons.add_photo_alternate_outlined,
                     active: c.hasReferenceImage,
                     onTap: () => c.loadSampleRealImage('portrait',
-                        displayMode: ReferenceDisplayMode.both),
-                  ),
-                  _actionChip(
-                    label: 'Ex: Paisagem',
-                    icon: Icons.landscape_outlined,
-                    onTap: () => c.loadSampleRealImage('landscape',
                         displayMode: ReferenceDisplayMode.both),
                   ),
                   if (c.hasReferenceImage) ...[
@@ -1299,16 +1293,10 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
             child: Row(
               children: [
                 _actionChip(
-                  label: 'Foto → Pixel Art (Retrato)',
-                  icon: Icons.image_outlined,
+                  label: 'Importar Imagem → Pixel Art',
+                  icon: Icons.add_photo_alternate_outlined,
                   active: c.hasReferenceImage,
                   onTap: () => c.loadSampleRealImage('portrait',
-                      displayMode: ReferenceDisplayMode.both),
-                ),
-                _actionChip(
-                  label: 'Foto → Pixel Art (Paisagem)',
-                  icon: Icons.landscape_outlined,
-                  onTap: () => c.loadSampleRealImage('landscape',
                       displayMode: ReferenceDisplayMode.both),
                 ),
                 if (c.hasReferenceImage) ...[

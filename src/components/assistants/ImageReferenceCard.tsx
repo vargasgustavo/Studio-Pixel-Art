@@ -26,7 +26,6 @@ export const ImageReferenceCard: React.FC = () => {
   const height = useEditorStore((s) => s.height);
   const referenceImage = useEditorStore((s) => s.referenceImage);
   const loadReferenceImageBuffer = useEditorStore((s) => s.loadReferenceImageBuffer);
-  const loadSampleReferenceImage = useEditorStore((s) => s.loadSampleReferenceImage);
   const updateReferenceImageOptions = useEditorStore((s) => s.updateReferenceImageOptions);
   const applyReferenceConversionPreset = useEditorStore((s) => s.applyReferenceConversionPreset);
   const extractReferencePaletteToStudio = useEditorStore((s) => s.extractReferencePaletteToStudio);
@@ -163,32 +162,17 @@ export const ImageReferenceCard: React.FC = () => {
           />
         </label>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px' }}>
-          <button
-            type="button"
-            className="pf-mini-btn"
-            onClick={() => loadSampleReferenceImage('portrait', 'both')}
-            title="Carregar foto sintética de Retrato de Cavaleiro"
+        {!referenceImage.hasReference && (
+          <span
+            style={{
+              fontSize: '10.5px',
+              color: 'var(--pf-text-secondary)',
+              lineHeight: 1.35,
+            }}
           >
-            <span>Ex: Retrato</span>
-          </button>
-          <button
-            type="button"
-            className="pf-mini-btn"
-            onClick={() => loadSampleReferenceImage('landscape', 'both')}
-            title="Carregar foto sintética de Paisagem Pôr do Sol"
-          >
-            <span>Ex: Paisagem</span>
-          </button>
-          <button
-            type="button"
-            className="pf-mini-btn"
-            onClick={() => loadSampleReferenceImage('crystal', 'both')}
-            title="Carregar foto sintética de Cristal 3D"
-          >
-            <span>Ex: Cristal</span>
-          </button>
-        </div>
+            Importe uma imagem do seu dispositivo para converter em Pixel Art ou posicionar como referência Do Lado / Por Baixo.
+          </span>
+        )}
 
         {referenceImage.hasReference && (
           <>

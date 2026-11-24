@@ -204,41 +204,22 @@ function saveRecentProjectsToStorage(entries: RecentProjectEntry[]): void {
 const initialLayers: LayerSummary[] = [
   {
     id: 'layer-1',
-    name: 'Personagem Principal',
+    name: 'Camada 1',
     visible: true,
     locked: false,
     opacity: 100,
-    blendMode: 'normal',
-  },
-  {
-    id: 'layer-2',
-    name: 'Sombras & Detalhes',
-    visible: true,
-    locked: false,
-    opacity: 100,
-    blendMode: 'normal',
-  },
-  {
-    id: 'layer-3',
-    name: 'Fundo / Referência',
-    visible: true,
-    locked: true,
-    opacity: 85,
     blendMode: 'normal',
   },
 ];
 
 const initialFrames: FrameSummary[] = [
-  { id: 'frame-1', index: 0, durationMs: 100, tag: 'idle' },
-  { id: 'frame-2', index: 1, durationMs: 100, tag: 'idle' },
-  { id: 'frame-3', index: 2, durationMs: 120, tag: 'idle' },
-  { id: 'frame-4', index: 3, durationMs: 100, tag: 'idle' },
+  { id: 'frame-1', index: 0, durationMs: 100 },
 ];
 
 const defaultPalette = DEFAULT_PALETTES[0]!;
 
 let currentDocument: SpriteDocument = createSpriteDocument({
-  name: 'Guerreiro_Medieval_01',
+  name: 'Novo_Projeto_01',
   width: 32,
   height: 32,
   paletteId: defaultPalette.id,
@@ -246,9 +227,7 @@ let currentDocument: SpriteDocument = createSpriteDocument({
   initialFrames,
 });
 
-currentDocument.tags = [
-  { id: 'tag-idle', name: 'idle', fromFrameIndex: 0, toFrameIndex: 3, direction: 'forward' },
-];
+currentDocument.tags = [];
 
 let compositedFrameBuffer: PixelBuffer = createPixelBuffer(32, 32);
 let onionSkinBuffer: PixelBuffer = createPixelBuffer(32, 32);
@@ -261,29 +240,7 @@ const commandHistory = new CommandHistory({ maxEntries: 100, maxBytes: 64 * 1024
 let strokeBeforeBuffer: PixelBuffer | null = null;
 let strokeAccumulatedDirty: DirtyRect | null = null;
 
-function seedInitialSprite(buffer: PixelBuffer): void {
-  clearPixelBuffer(buffer);
-  const { width, height } = buffer;
-  if (width < 16 || height < 16) return;
-
-  const cx = Math.floor(width / 2);
-  const cy = Math.floor(height / 2);
-
-  for (let i = -5; i <= 4; i++) {
-    setPixel(buffer, cx, cy + i, { r: 56, g: 189, b: 248, a: 255 });
-    setPixel(buffer, cx - 1, cy + i, { r: 29, g: 78, b: 216, a: 255 });
-    setPixel(buffer, cx + 1, cy + i, { r: 237, g: 242, b: 250, a: 255 });
-  }
-  setPixel(buffer, cx, cy - 6, { r: 237, g: 242, b: 250, a: 255 });
-  for (let dx = -4; dx <= 4; dx++) {
-    setPixel(buffer, cx + dx, cy + 5, { r: 245, g: 158, b: 11, a: 255 });
-  }
-  setPixel(buffer, cx, cy + 6, { r: 140, g: 110, b: 99, a: 255 });
-  setPixel(buffer, cx, cy + 7, { r: 140, g: 110, b: 99, a: 255 });
-  setPixel(buffer, cx, cy + 8, { r: 251, g: 191, b: 36, a: 255 });
-}
-
-seedInitialSprite(getOrCreateCel(currentDocument, 'layer-1', 'frame-1').buffer);
+getOrCreateCel(currentDocument, 'layer-1', 'frame-1');
 compositeFrameLayers(currentDocument, 'frame-1', compositedFrameBuffer);
 
 export function getCurrentDocument(): SpriteDocument {
@@ -963,6 +920,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     overlayPixelBuffer = createPixelBuffer(width, height);
     strokeBeforeBuffer = null;
     strokeAccumulatedDirty = null;
+    assistantPreviewBuffer = null;
+    copiedCelClipboard = null;
+    selectionPixelClipboard = null;
     commandHistory.clear();
     recompositeCurrentFrame(baseFrameId, get().onionSkinConfig);
 
@@ -978,6 +938,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       overlayRevision: state.overlayRevision + 1,
       lastDirtyRect: { x: 0, y: 0, width, height },
       selectionRect: null,
+      hasSelectionClipboard: false,
+      hasCelClipboard: false,
       historyStats: commandHistory.getStats(),
       interactionStart: null,
       lastStrokePoint: null,
@@ -994,8 +956,26 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       isPlaying: false,
       pingPongSign: 1,
       isNewProjectDialogOpen: false,
+      assistantAnalysisReport: null,
+      stabilityReport: null,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
+      aiCandidates: [],
+      referenceImage: {
+        hasReference: false,
+        name: '',
+        originalBuffer: null,
+        pixelatedBuffer: null,
+        effectiveCropRect: null,
+        hasAspectMismatch: false,
+        isCropDialogOpen: false,
+        displayMode: 'both',
+        sourceMode: 'pixelated',
+        opacity: 45,
+        options: { ...DEFAULT_IMAGE_TO_PIXEL_OPTIONS },
+      },
       validationInfo: validation,
-      statusMessage: `Projeto "${sanitized.value}" (${width}×${height}) criado com sucesso.`,
+      statusMessage: `Projeto em branco "${sanitized.value}" (${width}×${height}) criado com sucesso.`,
     }));
 
     return { ok: true };
