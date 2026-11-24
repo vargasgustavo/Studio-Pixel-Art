@@ -4,11 +4,17 @@ import {
   Crop,
   Layers,
   Move,
+  Palette,
   RotateCcw,
   X,
   ZoomIn,
 } from 'lucide-react';
-import type { ImageDownsampleMethod } from '../../core/raster/imageReference';
+import {
+  IMAGE_CONVERSION_PRESETS,
+  type BackgroundRemovalMode,
+  type ImageDitherMode,
+  type ImageDownsampleMethod,
+} from '../../core/raster/imageReference';
 import { useEditorStore } from '../../store/editorStore';
 
 function renderPixelBufferToCanvas(
@@ -58,6 +64,8 @@ export const ImageCropDialog: React.FC = () => {
   const height = useEditorStore((s) => s.height);
   const referenceImage = useEditorStore((s) => s.referenceImage);
   const updateReferenceImageOptions = useEditorStore((s) => s.updateReferenceImageOptions);
+  const applyReferenceConversionPreset = useEditorStore((s) => s.applyReferenceConversionPreset);
+  const extractReferencePaletteToStudio = useEditorStore((s) => s.extractReferencePaletteToStudio);
   const setReferenceCropDialogOpen = useEditorStore((s) => s.setReferenceCropDialogOpen);
   const resetReferenceCrop = useEditorStore((s) => s.resetReferenceCrop);
   const applyReferenceAsEditableLayer = useEditorStore((s) => s.applyReferenceAsEditableLayer);
@@ -602,31 +610,134 @@ export const ImageCropDialog: React.FC = () => {
                 </div>
               </div>
 
-              {/* Opções de Amostragem e Paleta dentro do Modal */}
+              {/* Opções de Amostragem, Perfis de Estilo, Dithering, Remoção de Fundo e Paleta dentro do Modal */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label
-                  htmlFor="pf-modal-downsample-method"
-                  style={{ fontSize: '10.5px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
-                >
-                  Algoritmo de Redução para Grade:
-                </label>
-                <select
-                  id="pf-modal-downsample-method"
-                  className="pf-select"
-                  value={referenceImage.options.downsampleMethod}
-                  onChange={(e) =>
-                    updateReferenceImageOptions({
-                      downsampleMethod: e.target.value as ImageDownsampleMethod,
-                    })
-                  }
-                >
-                  <option value="area_average">Média de Área (Suaviza Ruído / Anti-Aliasing)</option>
-                  <option value="dominant">Cor Dominante (Preserva Silhuetas e Contornos)</option>
-                  <option value="nearest">Nearest-Neighbor (Amostragem Direta de Centro)</option>
-                </select>
+                <span style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
+                  Perfis Rápidos de Pixelização (1 Clique):
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                  {IMAGE_CONVERSION_PRESETS.map((preset) => {
+                    const active = referenceImage.options.presetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={`pf-mini-btn ${active ? 'pf-mini-btn--active' : ''}`}
+                        onClick={() => applyReferenceConversionPreset(preset.id)}
+                        title={preset.description}
+                        style={{ flex: '1 1 auto', fontSize: '10px' }}
+                      >
+                        <span>{preset.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <label
+                      htmlFor="pf-modal-max-colors"
+                      style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                    >
+                      Limite de Cores:
+                    </label>
+                    <select
+                      id="pf-modal-max-colors"
+                      className="pf-select"
+                      value={referenceImage.options.maxColors}
+                      disabled={referenceImage.options.quantizeToActivePalette}
+                      onChange={(e) =>
+                        updateReferenceImageOptions({ maxColors: Number(e.target.value) })
+                      }
+                    >
+                      <option value={4}>4 Cores (Game Boy)</option>
+                      <option value={8}>8 Cores (8-Bit)</option>
+                      <option value={12}>12 Cores (Compacto)</option>
+                      <option value={16}>16 Cores (Sprite Padrão)</option>
+                      <option value={24}>24 Cores (16-Bit)</option>
+                      <option value={32}>32 Cores (Detalhado)</option>
+                      <option value={64}>64 Cores (Alta Cor)</option>
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <label
+                      htmlFor="pf-modal-dither-mode"
+                      style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                    >
+                      Textura / Dithering:
+                    </label>
+                    <select
+                      id="pf-modal-dither-mode"
+                      className="pf-select"
+                      value={referenceImage.options.ditherMode}
+                      onChange={(e) => {
+                        const nextMode = e.target.value as ImageDitherMode;
+                        updateReferenceImageOptions({
+                          ditherMode: nextMode,
+                          dithering: nextMode !== 'none',
+                        });
+                      }}
+                    >
+                      <option value="none">Sem Dither (Clusters Limpos)</option>
+                      <option value="atkinson">Atkinson (Difusão Suave)</option>
+                      <option value="bayer_4x4">Bayer 4×4 (Gradiente Retrô)</option>
+                      <option value="bayer_2x2">Bayer 2×2 (Xadrez Clássico)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <label
+                      htmlFor="pf-modal-downsample-method"
+                      style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                    >
+                      Amostragem de Célula:
+                    </label>
+                    <select
+                      id="pf-modal-downsample-method"
+                      className="pf-select"
+                      value={referenceImage.options.downsampleMethod}
+                      onChange={(e) =>
+                        updateReferenceImageOptions({
+                          downsampleMethod: e.target.value as ImageDownsampleMethod,
+                        })
+                      }
+                    >
+                      <option value="edge_aware">Realce de Traço & Bordas</option>
+                      <option value="area_average">Média de Área (Suave)</option>
+                      <option value="dominant">Cor Dominante (Contornos)</option>
+                      <option value="nearest">Nearest-Neighbor (Direto)</option>
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <label
+                      htmlFor="pf-modal-remove-bg"
+                      style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                    >
+                      Fundo da Imagem:
+                    </label>
+                    <select
+                      id="pf-modal-remove-bg"
+                      className="pf-select"
+                      value={referenceImage.options.removeBackground}
+                      onChange={(e) =>
+                        updateReferenceImageOptions({
+                          removeBackground: e.target.value as BackgroundRemovalMode,
+                        })
+                      }
+                    >
+                      <option value="none">Manter Fundo Original</option>
+                      <option value="flood_corners">Recortar Fundo (Bordas)</option>
+                      <option value="chroma_key">Chroma-Key Global</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '6px' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
                     <input
                       type="checkbox"
                       checked={referenceImage.options.quantizeToActivePalette}
@@ -634,18 +745,29 @@ export const ImageCropDialog: React.FC = () => {
                         updateReferenceImageOptions({ quantizeToActivePalette: e.target.checked })
                       }
                     />
-                    <span>Quantizar na Paleta Ativa</span>
+                    <span>Paleta Ativa</span>
                   </label>
 
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
                     <input
                       type="checkbox"
-                      checked={referenceImage.options.dithering}
+                      checked={referenceImage.options.cleanupOrphans}
                       onChange={(e) =>
-                        updateReferenceImageOptions({ dithering: e.target.checked })
+                        updateReferenceImageOptions({ cleanupOrphans: e.target.checked })
                       }
                     />
-                    <span>Dithering 2×2</span>
+                    <span>Limpar Ruído</span>
+                  </label>
+
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
+                    <input
+                      type="checkbox"
+                      checked={referenceImage.options.autoOutline}
+                      onChange={(e) =>
+                        updateReferenceImageOptions({ autoOutline: e.target.checked })
+                      }
+                    />
+                    <span>Contorno 1px</span>
                   </label>
                 </div>
               </div>
@@ -653,15 +775,27 @@ export const ImageCropDialog: React.FC = () => {
           </div>
 
           <div className="pf-modal__footer" style={{ justifyContent: 'space-between' }}>
-            <button
-              type="button"
-              className="pf-btn pf-btn--ghost"
-              onClick={resetReferenceCrop}
-              aria-label="Resetar enquadramento para o centro"
-            >
-              <RotateCcw size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-              Resetar Centro (1.0x)
-            </button>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                type="button"
+                className="pf-btn pf-btn--ghost"
+                onClick={resetReferenceCrop}
+                aria-label="Resetar enquadramento para o centro"
+              >
+                <RotateCcw size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                Resetar Centro (1.0x)
+              </button>
+              <button
+                type="button"
+                className="pf-btn pf-btn--ghost"
+                onClick={() => extractReferencePaletteToStudio()}
+                title="Extrair cores da imagem convertida para uma nova paleta do estúdio"
+                aria-label="Extrair paleta no modal de recorte"
+              >
+                <Palette size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                Extrair Paleta
+              </button>
+            </div>
 
             <div style={{ display: 'flex', gap: '8px' }}>
               <button

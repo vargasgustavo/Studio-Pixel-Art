@@ -1,7 +1,23 @@
-import React from 'react';
-import { Crop, HelpCircle, ImagePlus, Layers, Sparkles, X } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Crop,
+  HelpCircle,
+  ImagePlus,
+  Layers,
+  Palette,
+  Sliders,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { decodePng } from '../../core/io/pngCodec';
-import type { ImageDownsampleMethod } from '../../core/raster/imageReference';
+import {
+  IMAGE_CONVERSION_PRESETS,
+  type BackgroundRemovalMode,
+  type ImageDitherMode,
+  type ImageDownsampleMethod,
+} from '../../core/raster/imageReference';
 import { createPixelBuffer } from '../../core/raster/pixelBuffer';
 import { useEditorStore } from '../../store/editorStore';
 
@@ -12,6 +28,8 @@ export const ImageReferenceCard: React.FC = () => {
   const loadReferenceImageBuffer = useEditorStore((s) => s.loadReferenceImageBuffer);
   const loadSampleReferenceImage = useEditorStore((s) => s.loadSampleReferenceImage);
   const updateReferenceImageOptions = useEditorStore((s) => s.updateReferenceImageOptions);
+  const applyReferenceConversionPreset = useEditorStore((s) => s.applyReferenceConversionPreset);
+  const extractReferencePaletteToStudio = useEditorStore((s) => s.extractReferencePaletteToStudio);
   const setReferenceDisplayMode = useEditorStore((s) => s.setReferenceDisplayMode);
   const setReferenceSourceMode = useEditorStore((s) => s.setReferenceSourceMode);
   const setReferenceOpacity = useEditorStore((s) => s.setReferenceOpacity);
@@ -19,6 +37,8 @@ export const ImageReferenceCard: React.FC = () => {
   const applyReferenceAsEditableLayer = useEditorStore((s) => s.applyReferenceAsEditableLayer);
   const clearReferenceImage = useEditorStore((s) => s.clearReferenceImage);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
+
+  const [showAdvancedPdi, setShowAdvancedPdi] = useState(false);
 
   const handleUploadRealImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -57,6 +77,8 @@ export const ImageReferenceCard: React.FC = () => {
     };
     img.src = url;
   };
+
+  const opts = referenceImage.options;
 
   return (
     <div
@@ -170,7 +192,36 @@ export const ImageReferenceCard: React.FC = () => {
 
         {referenceImage.hasReference && (
           <>
-            {/* Resumo de Proporção, Enquadramento e Recorte Não Distorcido (PF-IMG-001 / PF-IMG-002) */}
+            {/* 1. Perfis Rápidos de Estilo em 1 Clique (PDI Presets) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <span style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
+                Perfis Rápidos de Pixelização (1 Clique):
+              </span>
+              <div
+                style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}
+                role="group"
+                aria-label="Perfis rápidos de conversão para Pixel Art"
+              >
+                {IMAGE_CONVERSION_PRESETS.map((preset) => {
+                  const active = opts.presetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`pf-mini-btn ${active ? 'pf-mini-btn--active' : ''}`}
+                      onClick={() => applyReferenceConversionPreset(preset.id)}
+                      title={preset.description}
+                      data-testid={`conversion-preset-${preset.id}`}
+                      style={{ flex: '1 1 auto', fontSize: '10px' }}
+                    >
+                      <span>{preset.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Resumo de Proporção, Enquadramento e Recorte Não Distorcido */}
             <div
               style={{
                 display: 'flex',
@@ -231,7 +282,7 @@ export const ImageReferenceCard: React.FC = () => {
               </button>
             </div>
 
-            {/* Posição da Referência: Do Lado, Por Baixo ou Ambos */}
+            {/* 3. Posição da Referência: Do Lado, Por Baixo ou Ambos */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <span style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
                 Posição da Referência para Desenhar:
@@ -270,7 +321,7 @@ export const ImageReferenceCard: React.FC = () => {
               </div>
             </div>
 
-            {/* Alternar entre Imagem Transformada em Pixel Art vs Imagem Original */}
+            {/* 4. Alternar entre Imagem Transformada em Pixel Art vs Imagem Original */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
               <button
                 type="button"
@@ -294,29 +345,112 @@ export const ImageReferenceCard: React.FC = () => {
               </button>
             </div>
 
-            {/* Algoritmo de Redução (Downsampling) */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-              <label
-                htmlFor="pf-ref-downsample-method"
-                style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
-              >
-                Algoritmo de Amostragem:
-              </label>
-              <select
-                id="pf-ref-downsample-method"
-                className="pf-select"
-                aria-label="Algoritmo de amostragem para conversão em pixel art"
-                value={referenceImage.options.downsampleMethod}
-                onChange={(e) =>
-                  updateReferenceImageOptions({
-                    downsampleMethod: e.target.value as ImageDownsampleMethod,
-                  })
-                }
-              >
-                <option value="area_average">Média de Área (Box Filter Anti-Aliasing)</option>
-                <option value="dominant">Cor Dominante (Preserva Contornos Nítidos)</option>
-                <option value="nearest">Nearest-Neighbor (Amostragem Direta)</option>
-              </select>
+            {/* 5. Controles Rápidos de Cores, Dithering e Remoção de Fundo */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <label
+                  htmlFor="pf-ref-max-colors"
+                  style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                >
+                  Limite de Cores:
+                </label>
+                <select
+                  id="pf-ref-max-colors"
+                  className="pf-select"
+                  aria-label="Limite máximo de cores na conversão"
+                  value={opts.maxColors}
+                  disabled={opts.quantizeToActivePalette}
+                  onChange={(e) =>
+                    updateReferenceImageOptions({ maxColors: Number(e.target.value) })
+                  }
+                >
+                  <option value={4}>4 Cores (Game Boy)</option>
+                  <option value={8}>8 Cores (8-Bit)</option>
+                  <option value={12}>12 Cores (Compacto)</option>
+                  <option value={16}>16 Cores (Sprite Padrão)</option>
+                  <option value={24}>24 Cores (16-Bit)</option>
+                  <option value={32}>32 Cores (Detalhado)</option>
+                  <option value={64}>64 Cores (Alta Cor)</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <label
+                  htmlFor="pf-ref-dither-mode"
+                  style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                >
+                  Textura / Dithering:
+                </label>
+                <select
+                  id="pf-ref-dither-mode"
+                  className="pf-select"
+                  aria-label="Modo de dithering para conversão em pixel art"
+                  value={opts.ditherMode}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as ImageDitherMode;
+                    updateReferenceImageOptions({
+                      ditherMode: nextMode,
+                      dithering: nextMode !== 'none',
+                    });
+                  }}
+                >
+                  <option value="none">Sem Dither (Clusters Limpos)</option>
+                  <option value="atkinson">Atkinson (Difusão Suave)</option>
+                  <option value="bayer_4x4">Bayer 4×4 (Gradiente Retrô)</option>
+                  <option value="bayer_2x2">Bayer 2×2 (Xadrez Clássico)</option>
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <label
+                  htmlFor="pf-ref-downsample-method"
+                  style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                >
+                  Amostragem de Célula:
+                </label>
+                <select
+                  id="pf-ref-downsample-method"
+                  className="pf-select"
+                  aria-label="Algoritmo de amostragem para conversão em pixel art"
+                  value={opts.downsampleMethod}
+                  onChange={(e) =>
+                    updateReferenceImageOptions({
+                      downsampleMethod: e.target.value as ImageDownsampleMethod,
+                    })
+                  }
+                >
+                  <option value="edge_aware">Realce de Traço & Bordas</option>
+                  <option value="area_average">Média de Área (Suave)</option>
+                  <option value="dominant">Cor Dominante (Sólido)</option>
+                  <option value="nearest">Nearest-Neighbor (Direto)</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <label
+                  htmlFor="pf-ref-remove-bg"
+                  style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}
+                >
+                  Fundo da Imagem:
+                </label>
+                <select
+                  id="pf-ref-remove-bg"
+                  className="pf-select"
+                  aria-label="Modo de remoção automática de fundo"
+                  value={opts.removeBackground}
+                  onChange={(e) =>
+                    updateReferenceImageOptions({
+                      removeBackground: e.target.value as BackgroundRemovalMode,
+                    })
+                  }
+                >
+                  <option value="none">Manter Fundo Original</option>
+                  <option value="flood_corners">Recortar Fundo (Bordas)</option>
+                  <option value="chroma_key">Chroma-Key Global</option>
+                </select>
+              </div>
             </div>
 
             {/* Opacidade do Modo Por Baixo (Tracing) */}
@@ -335,12 +469,12 @@ export const ImageReferenceCard: React.FC = () => {
               />
             </div>
 
-            {/* Opções de Pixelização */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+            {/* Toggles rápidos de Qualidade de Pixel Art */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
                 <input
                   type="checkbox"
-                  checked={referenceImage.options.quantizeToActivePalette}
+                  checked={opts.quantizeToActivePalette}
                   onChange={(e) =>
                     updateReferenceImageOptions({ quantizeToActivePalette: e.target.checked })
                   }
@@ -351,23 +485,131 @@ export const ImageReferenceCard: React.FC = () => {
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
                 <input
                   type="checkbox"
-                  checked={referenceImage.options.dithering}
-                  onChange={(e) => updateReferenceImageOptions({ dithering: e.target.checked })}
+                  checked={opts.cleanupOrphans}
+                  onChange={(e) =>
+                    updateReferenceImageOptions({ cleanupOrphans: e.target.checked })
+                  }
                 />
-                <span>Dithering</span>
+                <span>Limpar Ruído</span>
+              </label>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
+                <input
+                  type="checkbox"
+                  checked={opts.autoOutline}
+                  onChange={(e) => updateReferenceImageOptions({ autoOutline: e.target.checked })}
+                />
+                <span>Contorno 1px</span>
               </label>
             </div>
 
+            {/* Seção Expansível de Ajustes Finos de PDI */}
             <button
               type="button"
-              className="pf-btn pf-btn--primary"
-              style={{ width: '100%', padding: '5px 10px' }}
-              onClick={applyReferenceAsEditableLayer}
-              aria-label="Transformar imagem em camada editável"
+              className="pf-mini-btn"
+              style={{ width: '100%', justifyContent: 'space-between', padding: '4px 8px' }}
+              onClick={() => setShowAdvancedPdi(!showAdvancedPdi)}
+              aria-expanded={showAdvancedPdi}
+              data-testid="toggle-advanced-pdi-btn"
             >
-              <Layers size={13} style={{ marginRight: 5 }} />
-              <span>Transformar em Camada Editável</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <Sliders size={11} />
+                <span>Ajustes Finos (Contraste, Saturação, Nitidez)</span>
+              </span>
+              {showAdvancedPdi ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
             </button>
+
+            {showAdvancedPdi && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                  padding: '6px 8px',
+                  borderRadius: '6px',
+                  backgroundColor: 'rgba(0, 0, 0, 0.22)',
+                  border: '1px solid var(--pf-border)',
+                }}
+              >
+                <div className="pf-layer-opacity-bar">
+                  <label htmlFor="pf-ref-contrast" style={{ fontSize: '10px' }}>
+                    Contraste: <strong>+{opts.contrastBoost}</strong>
+                  </label>
+                  <input
+                    id="pf-ref-contrast"
+                    type="range"
+                    min={0}
+                    max={50}
+                    value={opts.contrastBoost}
+                    onChange={(e) =>
+                      updateReferenceImageOptions({ contrastBoost: Number(e.target.value) })
+                    }
+                    className="pf-slider"
+                  />
+                </div>
+
+                <div className="pf-layer-opacity-bar">
+                  <label htmlFor="pf-ref-saturation" style={{ fontSize: '10px' }}>
+                    Saturação: <strong>{opts.saturationBoost > 0 ? `+${opts.saturationBoost}` : opts.saturationBoost}%</strong>
+                  </label>
+                  <input
+                    id="pf-ref-saturation"
+                    type="range"
+                    min={-50}
+                    max={60}
+                    value={opts.saturationBoost}
+                    onChange={(e) =>
+                      updateReferenceImageOptions({ saturationBoost: Number(e.target.value) })
+                    }
+                    className="pf-slider"
+                  />
+                </div>
+
+                <div className="pf-layer-opacity-bar">
+                  <label htmlFor="pf-ref-edge-sharpness" style={{ fontSize: '10px' }}>
+                    Nitidez de Traço / Bordas: <strong>{opts.edgeSharpness}%</strong>
+                  </label>
+                  <input
+                    id="pf-ref-edge-sharpness"
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={opts.edgeSharpness}
+                    onChange={(e) =>
+                      updateReferenceImageOptions({ edgeSharpness: Number(e.target.value) })
+                    }
+                    className="pf-slider"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Ações Finais: Extrair Paleta para o Estúdio + Transformar em Camada Editável */}
+            <div style={{ display: 'flex', gap: '5px' }}>
+              <button
+                type="button"
+                className="pf-btn pf-btn--ghost"
+                style={{ flex: 1, padding: '5px 8px', fontSize: '10.5px' }}
+                onClick={() => extractReferencePaletteToStudio()}
+                title="Extrair as cores desta imagem convertida e criar uma nova paleta ativa no estúdio"
+                aria-label="Extrair paleta de cores da imagem"
+                data-testid="extract-reference-palette-btn"
+              >
+                <Palette size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                <span>Extrair Paleta</span>
+              </button>
+
+              <button
+                type="button"
+                className="pf-btn pf-btn--primary"
+                style={{ flex: 1.4, padding: '5px 10px', fontSize: '10.5px' }}
+                onClick={applyReferenceAsEditableLayer}
+                aria-label="Transformar imagem em camada editável"
+              >
+                <Layers size={13} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                <span>+ Camada Editável</span>
+              </button>
+            </div>
           </>
         )}
       </div>

@@ -73,8 +73,12 @@ class EditorController extends ChangeNotifier {
   ReferenceDisplayMode referenceDisplayMode = ReferenceDisplayMode.both;
   ReferenceSourceMode referenceSourceMode = ReferenceSourceMode.pixelated;
   double referenceOpacity = 0.45;
-  bool referenceUsePalette = true;
-  bool referenceDithering = true;
+  bool referenceUsePalette = false;
+  bool referenceDithering = false;
+  bool referenceRemoveBg = false;
+  bool referenceCleanupOrphans = true;
+  bool referenceAutoOutline = false;
+  String referencePresetId = 'clean_sprite';
   double referenceCropCenterX = 0.5;
   double referenceCropCenterY = 0.5;
   double referenceCropZoom = 1.0;
@@ -943,7 +947,63 @@ class EditorController extends ChangeNotifier {
       cropCenterX: referenceCropCenterX,
       cropCenterY: referenceCropCenterY,
       cropZoom: referenceCropZoom,
+      removeBackground: referenceRemoveBg,
+      cleanupOrphans: referenceCleanupOrphans,
+      autoOutline: referenceAutoOutline,
     );
+  }
+
+  void applyReferencePreset(String presetId) {
+    referencePresetId = presetId;
+    if (presetId == 'clean_sprite') {
+      referenceDithering = false;
+      referenceRemoveBg = false;
+      referenceCleanupOrphans = true;
+      referenceAutoOutline = false;
+      statusMessage = 'Perfil aplicado: Sprite Limpo (Cel-Shaded).';
+    } else if (presetId == 'cutout_sprite') {
+      referenceDithering = false;
+      referenceRemoveBg = true;
+      referenceCleanupOrphans = true;
+      referenceAutoOutline = true;
+      statusMessage = 'Perfil aplicado: Recortar Fundo + Contorno 1px.';
+    } else if (presetId == 'retro_16bit') {
+      referenceDithering = true;
+      referenceRemoveBg = false;
+      referenceCleanupOrphans = false;
+      referenceAutoOutline = false;
+      statusMessage = 'Perfil aplicado: Retrô 16-Bit (Dither).';
+    }
+    _recomputeReferencePixelArt();
+    notifyListeners();
+  }
+
+  void extractReferencePaletteToStudio() {
+    final pix = referencePixelatedBuffer;
+    if (pix == null) return;
+    final extracted = <RGBA>[];
+    for (int y = 0; y < pix.height; y++) {
+      for (int x = 0; x < pix.width; x++) {
+        final px = pix.getPixel(x, y);
+        if (px.a < 16) continue;
+        final opaque = RGBA(px.r, px.g, px.b, 255);
+        if (!extracted.contains(opaque) && extracted.length < 24) {
+          extracted.add(opaque);
+        }
+      }
+    }
+    if (extracted.isEmpty) return;
+    final newPal = PalettePreset(
+      id: 'pal-ref-${DateTime.now().millisecondsSinceEpoch}',
+      name: 'Ref: $referenceImageName',
+      colors: extracted,
+    );
+    palettes.insert(0, newPal);
+    document.activePaletteId = newPal.id;
+    primaryColor = extracted.first;
+    statusMessage =
+        'Paleta "${newPal.name}" (${extracted.length} cores) extraída da imagem!';
+    notifyListeners();
   }
 
   void setReferenceCrop({

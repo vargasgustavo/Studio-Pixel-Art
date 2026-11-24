@@ -490,17 +490,21 @@ class AssistantsEngine {
 
   /// Converte qualquer imagem real (PixelBuffer de qualquer resolução) em Pixel Art
   /// nas dimensões (targetWidth x targetHeight), respeitando rigorosamente a proporção
-  /// da grade selecionada via janela de recorte (cropRect) sem deformar os pixels.
+  /// da grade selecionada via janela de recorte (cropRect) sem deformar os pixels,
+  /// com suporte a remoção automática de fundo pelas bordas, limpeza de ruído e contorno 1px.
   static PixelBuffer convertImageBufferToPixelArt({
     required PixelBuffer source,
     required int targetWidth,
     required int targetHeight,
     required List<RGBA> palette,
     bool quantizeToPalette = true,
-    bool dithering = true,
+    bool dithering = false,
     double cropCenterX = 0.5,
     double cropCenterY = 0.5,
     double cropZoom = 1.0,
+    bool removeBackground = false,
+    bool cleanupOrphans = true,
+    bool autoOutline = false,
   }) {
     final out = PixelBuffer(targetWidth, targetHeight);
     final crop = computeAspectLockedCropRect(
@@ -519,15 +523,19 @@ class AssistantsEngine {
       [20, -20],
     ];
 
+    int colorDistSq(RGBA a, RGBA b) {
+      final dr = a.r - b.r;
+      final dg = a.g - b.g;
+      final db = a.b - b.b;
+      return dr * dr * 2 + dg * dg * 4 + db * db * 3;
+    }
+
     RGBA nearestInPalette(RGBA c) {
       if (palette.isEmpty) return c;
       RGBA best = palette.first;
       int bestDist = 0x7FFFFFFF;
       for (final sw in palette) {
-        final dr = c.r - sw.r;
-        final dg = c.g - sw.g;
-        final db = c.b - sw.b;
-        final dist = dr * dr * 2 + dg * dg * 4 + db * db * 3;
+        final dist = colorDistSq(c, sw);
         if (dist < bestDist) {
           bestDist = dist;
           best = sw;
@@ -543,7 +551,7 @@ class AssistantsEngine {
         final x0 = crop.x + tx * scaleX;
         final x1 = crop.x + (tx + 1) * scaleX;
 
-        // Amostragem por média de área (2x2 sub-samples na sub-região)
+        // Amostragem por média de área (2x2 sub-samples na sub-região) + realce de contraste
         int sumR = 0, sumG = 0, sumB = 0, sumA = 0, count = 0;
         for (int syIdx = 0; syIdx < 2; syIdx++) {
           final sy = (y0 + ((syIdx + 0.5) / 2.0) * (y1 - y0))
@@ -564,7 +572,7 @@ class AssistantsEngine {
           }
         }
         final avgA = (sumA / 4.0).round();
-        if (avgA < 16 || count == 0) continue;
+        if (avgA < 96 || count == 0) continue;
 
         int r = (sumR / count).round();
         int g = (sumG / count).round();
@@ -576,7 +584,7 @@ class AssistantsEngine {
           b = (b + d).clamp(0, 255);
         }
 
-        final candidate = RGBA(r, g, b, avgA);
+        final candidate = RGBA(r, g, b, 255);
         out.setPixel(
           tx,
           ty,
@@ -584,6 +592,62 @@ class AssistantsEngine {
         );
       }
     }
+
+    // Remoção automática de fundo conectado às bordas (Flood-Matte)
+    if (removeBackground && targetWidth >= 2 && targetHeight >= 2) {
+      final bgKey = out.getPixel(0, 0);
+      if (bgKey.a > 0) {
+        final visited = List<bool>.filled(targetWidth * targetHeight, false);
+        final qX = <int>[];
+        final qY = <int>[];
+
+        void tryPush(int x, int y) {
+          if (x < 0 || y < 0 || x >= targetWidth || y >= targetHeight) return;
+          final idx = y * targetWidth + x;
+          if (visited[idx]) return;
+          visited[idx] = true;
+          final px = out.getPixel(x, y);
+          if (px.a == 0 || colorDistSq(px, bgKey) <= 18000) {
+            qX.add(x);
+            qY.add(y);
+          }
+        }
+
+        for (int x = 0; x < targetWidth; x++) {
+          tryPush(x, 0);
+          tryPush(x, targetHeight - 1);
+        }
+        for (int y = 1; y < targetHeight - 1; y++) {
+          tryPush(0, y);
+          tryPush(targetWidth - 1, y);
+        }
+
+        int head = 0;
+        while (head < qX.length) {
+          final cx = qX[head];
+          final cy = qY[head];
+          head++;
+          out.setPixel(cx, cy, const RGBA(0, 0, 0, 0));
+          tryPush(cx + 1, cy);
+          tryPush(cx - 1, cy);
+          tryPush(cx, cy + 1);
+          tryPush(cx, cy - 1);
+        }
+      }
+    }
+
+    // Limpeza de pixels órfãos isolados (quando sem dithering)
+    if (cleanupOrphans && !dithering && targetWidth >= 3 && targetHeight >= 3) {
+      autoFixIssues(out);
+    }
+
+    // Contorno automático de 1px ao redor da silhueta
+    if (autoOutline) {
+      final outlineCol =
+          palette.isNotEmpty ? palette.first : const RGBA(18, 19, 26, 255);
+      out.applyAutoOutline(outlineCol);
+    }
+
     return out;
   }
 
