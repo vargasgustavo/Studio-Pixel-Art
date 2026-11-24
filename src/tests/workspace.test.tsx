@@ -404,4 +404,52 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
     fireEvent.click(screen.getByTestId('toggle-right-dock-btn'));
     expect(workspace).toHaveAttribute('data-right-dock-collapsed', 'false');
   });
+
+  it('aplica PDI avançado na conversão: remoção de fundo pelas bordas preservando cores internas, presets 1-clique e extração de paleta', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_PDI_Conversao',
+      width: 32,
+      height: 32,
+    });
+
+    // Cria imagem 32×32 com fundo branco externo, um bloco azul (8..23, 8..23) e um "olho" branco interno em (15,15)
+    const charImg = createPixelBuffer(32, 32);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        setPixel(charImg, x, y, { r: 250, g: 250, b: 250, a: 255 });
+      }
+    }
+    for (let y = 8; y <= 23; y++) {
+      for (let x = 8; x <= 23; x++) {
+        setPixel(charImg, x, y, { r: 30, g: 120, b: 230, a: 255 });
+      }
+    }
+    // Olho branco interno (cercado pelo bloco azul, não conectado às bordas externas)
+    setPixel(charImg, 15, 15, { r: 250, g: 250, b: 250, a: 255 });
+    setPixel(charImg, 16, 15, { r: 250, g: 250, b: 250, a: 255 });
+    setPixel(charImg, 15, 16, { r: 250, g: 250, b: 250, a: 255 });
+    setPixel(charImg, 16, 16, { r: 250, g: 250, b: 250, a: 255 });
+
+    render(<App />);
+
+    act(() => {
+      useEditorStore.getState().loadReferenceImageBuffer(charImg, 'Heroi_Fundo_Branco', 'both');
+    });
+
+    // 1. Aplica o preset "Sem Fundo + Borda" (cutout_sprite: flood_corners + autoOutline)
+    fireEvent.click(screen.getByTestId('conversion-preset-cutout_sprite'));
+
+    const pixBuf = useEditorStore.getState().referenceImage.pixelatedBuffer!;
+    // O canto externo (0,0) deve ter tido o fundo branco removido (alpha === 0)
+    expect(getPixel(pixBuf, 0, 0).a).toBe(0);
+    // O olho branco interno em (15,15) NÃO está conectado às bordas, portanto deve permanecer 100% opaco!
+    expect(getPixel(pixBuf, 15, 15).a).toBe(255);
+    expect(getPixel(pixBuf, 15, 15).r).toBeGreaterThan(200);
+
+    // 2. Testa extração de paleta da imagem convertida para o estúdio
+    const paletteCountBefore = useEditorStore.getState().palettes.length;
+    fireEvent.click(screen.getByTestId('extract-reference-palette-btn'));
+    expect(useEditorStore.getState().palettes.length).toBe(paletteCountBefore + 1);
+    expect(useEditorStore.getState().palettes[0]?.name).toContain('Ref: Heroi_Fundo_Branco');
+  });
 });

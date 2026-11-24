@@ -122,8 +122,11 @@ import {
   computeAspectLockedCropRect,
   convertImageBufferToPixelArt,
   DEFAULT_IMAGE_TO_PIXEL_OPTIONS,
+  extractPaletteFromReferenceBuffer,
   generateSampleRealImage,
   hasAspectRatioMismatch,
+  IMAGE_CONVERSION_PRESETS,
+  type ImageConversionPresetId,
   type ImageToPixelArtOptions,
   type ReferenceDisplayMode,
   type ReferenceImageSourceMode,
@@ -691,6 +694,8 @@ export interface EditorState {
     displayMode?: ReferenceDisplayMode
   ) => void;
   updateReferenceImageOptions: (partial: Partial<ImageToPixelArtOptions>) => void;
+  applyReferenceConversionPreset: (presetId: ImageConversionPresetId) => void;
+  extractReferencePaletteToStudio: () => PalettePreset | null;
   setReferenceCropDialogOpen: (open: boolean) => void;
   resetReferenceCrop: () => void;
   setReferenceDisplayMode: (mode: ReferenceDisplayMode) => void;
@@ -4617,6 +4622,46 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       cropCenterX: 0.5,
       cropCenterY: 0.5,
     });
+  },
+
+  applyReferenceConversionPreset: (presetId) => {
+    const preset = IMAGE_CONVERSION_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    get().updateReferenceImageOptions(preset.options);
+    set({
+      statusMessage: `Perfil de conversão aplicado: ${preset.label}.`,
+    });
+  },
+
+  extractReferencePaletteToStudio: () => {
+    const state = get();
+    const pixBuf = state.referenceImage.pixelatedBuffer;
+    if (!pixBuf) return null;
+
+    const extractedColors = extractPaletteFromReferenceBuffer(
+      pixBuf,
+      state.referenceImage.options.maxColors
+    );
+    if (extractedColors.length === 0) return null;
+
+    const cleanName = state.referenceImage.name || 'Imagem';
+    const newPalette: PalettePreset = {
+      id: `pal-ref-${Date.now()}`,
+      name: `Ref: ${cleanName}`,
+      author: 'PixelForge PDI',
+      license: 'Custom',
+      colors: extractedColors,
+    };
+
+    currentDocument.activePaletteId = newPalette.id;
+    set((prev) => ({
+      palettes: [newPalette, ...prev.palettes],
+      activePaletteId: newPalette.id,
+      primaryColor: extractedColors[Math.floor(extractedColors.length / 2)] ?? prev.primaryColor,
+      statusMessage: `Paleta "${newPalette.name}" (${extractedColors.length} cores) extraída da imagem e ativada no estúdio!`,
+    }));
+
+    return newPalette;
   },
 
   setReferenceDisplayMode: (mode) =>

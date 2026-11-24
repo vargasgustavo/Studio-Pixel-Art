@@ -982,6 +982,29 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
                       onTap: () => _showMobileImageCropDialog(context),
                     ),
                     _actionChip(
+                      label: 'Sprite Limpo',
+                      icon: Icons.cleaning_services_outlined,
+                      active: c.referencePresetId == 'clean_sprite',
+                      onTap: () => c.applyReferencePreset('clean_sprite'),
+                    ),
+                    _actionChip(
+                      label: 'Sem Fundo + Borda',
+                      icon: Icons.content_cut,
+                      active: c.referencePresetId == 'cutout_sprite',
+                      onTap: () => c.applyReferencePreset('cutout_sprite'),
+                    ),
+                    _actionChip(
+                      label: '16-Bit Dither',
+                      icon: Icons.blur_on,
+                      active: c.referencePresetId == 'retro_16bit',
+                      onTap: () => c.applyReferencePreset('retro_16bit'),
+                    ),
+                    _actionChip(
+                      label: 'Extrair Paleta',
+                      icon: Icons.palette_outlined,
+                      onTap: c.extractReferencePaletteToStudio,
+                    ),
+                    _actionChip(
                       label: 'Do Lado',
                       icon: Icons.view_sidebar_outlined,
                       active: c.referenceDisplayMode ==
