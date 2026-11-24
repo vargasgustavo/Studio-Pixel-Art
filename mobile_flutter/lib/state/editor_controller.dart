@@ -110,57 +110,22 @@ class EditorController extends ChangeNotifier {
   }
 
   void _initDefaultProject() {
-    final l1 = LayerModel(id: 'layer-1', name: 'Personagem Principal');
-    final l2 = LayerModel(id: 'layer-2', name: 'Sombras & Detalhes');
-    final f1 = FrameModel(id: 'frame-1', index: 0, durationMs: 120, tag: 'idle');
-    final f2 = FrameModel(id: 'frame-2', index: 1, durationMs: 120, tag: 'idle');
+    final l1 = LayerModel(id: 'layer-1', name: 'Camada 1');
+    final f1 = FrameModel(id: 'frame-1', index: 0, durationMs: 100);
 
     document = SpriteDocument(
       id: 'doc-mobile-init',
-      name: 'Guerreiro_Mobile_01',
+      name: 'Novo_Projeto_01',
       width: 32,
       height: 32,
       activePaletteId: palettes.first.id,
-      layers: [l1, l2],
-      frames: [f1, f2],
+      layers: [l1],
+      frames: [f1],
       cels: {},
-      tags: [
-        AnimationTagModel(
-          id: 'tag-idle',
-          name: 'idle',
-          fromFrameIndex: 0,
-          toFrameIndex: 1,
-        ),
-      ],
+      tags: [],
     );
 
-    for (final l in document.layers) {
-      for (final f in document.frames) {
-        document.getOrCreateCel(l.id, f.id);
-      }
-    }
-
-    _seedInitialSword(document.getOrCreateCel('layer-1', 'frame-1').buffer);
-    _seedInitialSword(document.getOrCreateCel('layer-1', 'frame-2').buffer,
-        dyOffset: -1);
-  }
-
-  void _seedInitialSword(PixelBuffer buf, {int dyOffset = 0}) {
-    buf.clear();
-    final cx = buf.width ~/ 2;
-    final cy = (buf.height ~/ 2) + dyOffset;
-    for (int i = -5; i <= 4; i++) {
-      buf.setPixel(cx, cy + i, const RGBA(56, 189, 248));
-      buf.setPixel(cx - 1, cy + i, const RGBA(29, 78, 216));
-      buf.setPixel(cx + 1, cy + i, const RGBA(237, 242, 250));
-    }
-    buf.setPixel(cx, cy - 6, const RGBA(237, 242, 250));
-    for (int dx = -4; dx <= 4; dx++) {
-      buf.setPixel(cx + dx, cy + 5, const RGBA(245, 158, 11));
-    }
-    buf.setPixel(cx, cy + 6, const RGBA(140, 110, 99));
-    buf.setPixel(cx, cy + 7, const RGBA(140, 110, 99));
-    buf.setPixel(cx, cy + 8, const RGBA(251, 191, 36));
+    document.getOrCreateCel('layer-1', 'frame-1');
   }
 
   int get width => document.width;
@@ -257,6 +222,15 @@ class EditorController extends ChangeNotifier {
     activeFrameId = fId;
     _undoStack.clear();
     _redoStack.clear();
+    lastIssues = [];
+    previewOverlayBuffer = null;
+    hasReferenceImage = false;
+    referenceImageName = '';
+    referenceOriginalBuffer = null;
+    referencePixelatedBuffer = null;
+    referenceCropCenterX = 0.5;
+    referenceCropCenterY = 0.5;
+    referenceCropZoom = 1.0;
     panOffset = Offset.zero;
     zoomScale = w <= 16
         ? 16.0

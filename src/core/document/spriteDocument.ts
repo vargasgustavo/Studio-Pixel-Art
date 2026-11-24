@@ -120,7 +120,7 @@ export function createSpriteDocument(params: {
     layers,
     frames,
     cels: {},
-    tags: [{ id: 'tag-idle', name: 'idle', fromFrameIndex: 0, toFrameIndex: 0, direction: 'forward' }],
+    tags: [],
   };
 
   for (const layer of layers) {
