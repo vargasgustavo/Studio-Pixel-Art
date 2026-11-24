@@ -1243,40 +1243,56 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
           ),
         ),
         const SizedBox(height: 4),
-        Row(
-          children: [
-            for (final preset in c.palettes)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: InkWell(
-                  onTap: () => c.selectPalette(preset.id),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: c.document.activePaletteId == preset.id
-                          ? const Color(0x28F59E0B)
-                          : widget.bgElevated,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: widget.borderCol),
-                    ),
-                    child: Text(
-                      preset.name.split(' ').first,
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        color: widget.textSecondary,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _actionChip(
+                label: 'Círculo Cromático',
+                icon: Icons.color_lens_outlined,
+                active: true,
+                onTap: () => _showChromaticWheelDialog(context),
+              ),
+              const SizedBox(width: 4),
+              for (final preset in c.palettes)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: InkWell(
+                    onTap: () => c.selectPalette(preset.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: c.document.activePaletteId == preset.id
+                            ? const Color(0x28F59E0B)
+                            : widget.bgElevated,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: c.document.activePaletteId == preset.id
+                              ? const Color(0xFFF59E0B)
+                              : widget.borderCol,
+                        ),
+                      ),
+                      child: Text(
+                        preset.name,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          color: c.document.activePaletteId == preset.id
+                              ? const Color(0xFFF59E0B)
+                              : widget.textSecondary,
+                        ),
                       ),
                     ),
                   ),
                 ),
+              const SizedBox(width: 4),
+              _actionChip(
+                label: 'Trocar Cor Global',
+                icon: Icons.find_replace,
+                onTap: c.replaceColorGlobal,
               ),
-            const Spacer(),
-            _actionChip(
-              label: 'Trocar Cor Global',
-              icon: Icons.find_replace,
-              onTap: c.replaceColorGlobal,
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -1907,6 +1923,229 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
       ),
     );
   }
+
+  Future<void> _showChromaticWheelDialog(BuildContext context) async {
+    HSVColor currentHsv = HSVColor.fromColor(c.primaryColor.toColor());
+    bool editPrimary = true;
+
+    void applyHsvToTarget(HSVColor hsv) {
+      final col = hsv.toColor();
+      final rgba = RGBA(
+        (col.r * 255.0).round().clamp(0, 255),
+        (col.g * 255.0).round().clamp(0, 255),
+        (col.b * 255.0).round().clamp(0, 255),
+        255,
+      );
+      if (editPrimary) {
+        c.setPrimaryColor(rgba);
+      } else {
+        c.setSecondaryColor(rgba);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final activeColor = currentHsv.toColor();
+          final activeRgba = RGBA(
+            (activeColor.r * 255.0).round().clamp(0, 255),
+            (activeColor.g * 255.0).round().clamp(0, 255),
+            (activeColor.b * 255.0).round().clamp(0, 255),
+            255,
+          );
+
+          void handleWheelTouch(Offset localPos, double wheelDiameter) {
+            final radius = wheelDiameter / 2.0;
+            final dx = localPos.dx - radius;
+            final dy = localPos.dy - radius;
+            final dist = math.sqrt(dx * dx + dy * dy);
+            final sat = (dist / radius).clamp(0.0, 1.0);
+            var hue = (math.atan2(dy, dx) * 180.0) / math.pi;
+            if (hue < 0) hue += 360.0;
+            final nextVal = currentHsv.value < 0.08 ? 1.0 : currentHsv.value;
+            currentHsv = HSVColor.fromAHSV(1.0, hue, sat, nextVal);
+            applyHsvToTarget(currentHsv);
+            setDialogState(() {});
+          }
+
+          return AlertDialog(
+            title: const Text(
+              'Círculo Cromático & Cor Personalizada',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            ),
+            content: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Cor Primária',
+                            style: TextStyle(fontSize: 11)),
+                        selected: editPrimary,
+                        onSelected: (_) {
+                          setDialogState(() {
+                            editPrimary = true;
+                            currentHsv =
+                                HSVColor.fromColor(c.primaryColor.toColor());
+                          });
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Cor Secundária',
+                            style: TextStyle(fontSize: 11)),
+                        selected: !editPrimary,
+                        onSelected: (_) {
+                          setDialogState(() {
+                            editPrimary = false;
+                            currentHsv =
+                                HSVColor.fromColor(c.secondaryColor.toColor());
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  GestureDetector(
+                    onPanDown: (d) => handleWheelTouch(d.localPosition, 160.0),
+                    onPanUpdate: (d) =>
+                        handleWheelTouch(d.localPosition, 160.0),
+                    child: SizedBox(
+                      width: 160,
+                      height: 160,
+                      child: CustomPaint(
+                        size: const Size(160, 160),
+                        painter: _ChromaticWheelPainter(hsv: currentHsv),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: activeColor,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${activeRgba.toHex()} (RGB: ${activeRgba.r}, ${activeRgba.g}, ${activeRgba.b})',
+                        style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Text('Brilho:', style: TextStyle(fontSize: 11)),
+                      Expanded(
+                        child: Slider(
+                          value: currentHsv.value.clamp(0.05, 1.0),
+                          min: 0.05,
+                          max: 1.0,
+                          onChanged: (v) {
+                            currentHsv = currentHsv.withValue(v);
+                            applyHsvToTarget(currentHsv);
+                            setDialogState(() {});
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  c.addCustomHexColor(activeRgba.toHex());
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('+ Salvar na Paleta'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Confirmar Cor'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ChromaticWheelPainter extends CustomPainter {
+  final HSVColor hsv;
+
+  _ChromaticWheelPainter({required this.hsv});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 4;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // 1. Espectro de Matiz (SweepGradient 0..360 graus)
+    const sweepColors = [
+      Color(0xFFFF0000),
+      Color(0xFFFFFF00),
+      Color(0xFF00FF00),
+      Color(0xFF00FFFF),
+      Color(0xFF0000FF),
+      Color(0xFFFF00FF),
+      Color(0xFFFF0000),
+    ];
+    final huePaint = Paint()
+      ..shader = const SweepGradient(colors: sweepColors).createShader(rect);
+    canvas.drawCircle(center, radius, huePaint);
+
+    // 2. Gradiente Radial Branco no Centro (Saturação 0 no centro -> 1 na borda)
+    final satPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [Colors.white, Colors.white.withValues(alpha: 0.0)],
+      ).createShader(rect);
+    canvas.drawCircle(center, radius, satPaint);
+
+    // 3. Escurecimento pelo Brilho (Value)
+    if (hsv.value < 0.99) {
+      final valPaint = Paint()
+        ..color = Colors.black.withValues(alpha: (1.0 - hsv.value).clamp(0.0, 0.95));
+      canvas.drawCircle(center, radius, valPaint);
+    }
+
+    // 4. Cursor da cor selecionada
+    final angleRad = (hsv.hue * math.pi) / 180.0;
+    final dist = hsv.saturation * radius;
+    final cursorOffset = Offset(
+      center.dx + math.cos(angleRad) * dist,
+      center.dy + math.sin(angleRad) * dist,
+    );
+
+    final cursorFill = Paint()..color = hsv.toColor();
+    final cursorBorder = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+    canvas.drawCircle(cursorOffset, 7, cursorFill);
+    canvas.drawCircle(cursorOffset, 7, cursorBorder);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChromaticWheelPainter oldDelegate) =>
+      oldDelegate.hsv != hsv;
 }
 
 class _PixelCanvasPainter extends CustomPainter {
