@@ -478,10 +478,13 @@ export const ImageCropDialog: React.FC = () => {
               </div>
 
               {/* Sliders finos de Posição X, Posição Y e Zoom de Recorte */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-                <div className="pf-layer-opacity-bar">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
+                <div
+                  className="pf-layer-opacity-bar"
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px', padding: '5px 7px' }}
+                >
                   <label htmlFor="pf-crop-center-x" style={{ fontSize: '10px' }}>
-                    Enquadramento X: <strong>{Math.round(referenceImage.options.cropCenterX * 100)}%</strong>
+                    Posição X: <strong>{Math.round(referenceImage.options.cropCenterX * 100)}%</strong>
                   </label>
                   <input
                     id="pf-crop-center-x"
@@ -497,9 +500,12 @@ export const ImageCropDialog: React.FC = () => {
                   />
                 </div>
 
-                <div className="pf-layer-opacity-bar">
+                <div
+                  className="pf-layer-opacity-bar"
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px', padding: '5px 7px' }}
+                >
                   <label htmlFor="pf-crop-center-y" style={{ fontSize: '10px' }}>
-                    Enquadramento Y: <strong>{Math.round(referenceImage.options.cropCenterY * 100)}%</strong>
+                    Posição Y: <strong>{Math.round(referenceImage.options.cropCenterY * 100)}%</strong>
                   </label>
                   <input
                     id="pf-crop-center-y"
@@ -515,10 +521,13 @@ export const ImageCropDialog: React.FC = () => {
                   />
                 </div>
 
-                <div className="pf-layer-opacity-bar">
+                <div
+                  className="pf-layer-opacity-bar"
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px', padding: '5px 7px' }}
+                >
                   <label htmlFor="pf-crop-zoom" style={{ fontSize: '10px' }}>
                     <ZoomIn size={10} style={{ marginRight: 3, verticalAlign: 'middle' }} />
-                    Zoom Recorte: <strong>{referenceImage.options.cropZoom.toFixed(2)}x</strong>
+                    Zoom: <strong>{referenceImage.options.cropZoom.toFixed(2)}x</strong>
                   </label>
                   <input
                     id="pf-crop-zoom"
@@ -774,7 +783,7 @@ export const ImageCropDialog: React.FC = () => {
             </div>
           </div>
 
-          <div className="pf-modal__footer" style={{ justifyContent: 'space-between' }}>
+          <div className="pf-modal__footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
                 type="button"

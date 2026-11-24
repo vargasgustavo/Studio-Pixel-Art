@@ -97,7 +97,10 @@ export const ImageReferenceCard: React.FC = () => {
         }}
         data-testid="image-to-pixel-assistant-card"
       >
-        <div className="pf-assistant-card__title" style={{ justifyContent: 'space-between' }}>
+        <div
+          className="pf-assistant-card__title"
+          style={{ justifyContent: 'space-between', gap: '4px', minWidth: 0 }}
+        >
           <span
             style={{
               display: 'inline-flex',
@@ -105,12 +108,18 @@ export const ImageReferenceCard: React.FC = () => {
               gap: '5px',
               color: 'var(--pf-accent)',
               fontWeight: 700,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
             }}
           >
-            <ImagePlus size={14} />
-            <span>Imagem Real → Pixel Art & Referência</span>
+            <ImagePlus size={14} style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Imagem Real → Pixel Art
+            </span>
           </span>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
             <span
               className="pf-badge pf-badge--warn"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
