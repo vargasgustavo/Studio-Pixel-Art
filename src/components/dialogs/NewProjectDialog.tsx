@@ -41,7 +41,7 @@ export const NewProjectDialog: React.FC = () => {
       aria-modal="true"
       aria-labelledby="pf-new-project-title"
     >
-      <div className="pf-modal" style={{ width: '500px' }}>
+      <div className="pf-modal" style={{ width: '540px' }}>
         <div className="pf-modal__header">
           <div className="pf-modal__title-wrap">
             <FilePlus2 size={16} />

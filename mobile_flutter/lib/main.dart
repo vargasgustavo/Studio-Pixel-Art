@@ -1976,9 +1976,10 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
             ),
             content: SizedBox(
               width: 340,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -2065,6 +2066,7 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
                     ],
                   ),
                 ],
+                ),
               ),
             ),
             actions: [

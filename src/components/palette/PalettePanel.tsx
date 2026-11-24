@@ -21,7 +21,7 @@ import { detectSimilarColorsInPalette } from '../../core/palettes/paletteFormats
 import type { RGBA } from '../../core/types';
 import { useEditorStore } from '../../store/editorStore';
 
-const WHEEL_SIZE = 132;
+const WHEEL_SIZE = 116;
 const WHEEL_RADIUS = WHEEL_SIZE / 2 - 4;
 
 function renderColorWheelToCanvas(
@@ -196,12 +196,29 @@ export const PalettePanel: React.FC = () => {
     const v = Math.max(0.25, activeHsv.v);
     const s = Math.max(0.35, activeHsv.s);
     return [
-      { label: 'Complementar', color: hsvToRgba((activeHsv.h + 180) % 360, s, v) },
-      { label: 'Análoga -30°', color: hsvToRgba((activeHsv.h + 330) % 360, s, v) },
-      { label: 'Análoga +30°', color: hsvToRgba((activeHsv.h + 30) % 360, s, v) },
+      {
+        label: 'Complementar (+180°)',
+        shortLabel: 'Compl.',
+        color: hsvToRgba((activeHsv.h + 180) % 360, s, v),
+      },
+      {
+        label: 'Análoga (-30°)',
+        shortLabel: 'Anál. -',
+        color: hsvToRgba((activeHsv.h + 330) % 360, s, v),
+      },
+      {
+        label: 'Análoga (+30°)',
+        shortLabel: 'Anál. +',
+        color: hsvToRgba((activeHsv.h + 30) % 360, s, v),
+      },
       {
         label: 'Luz / Sombra',
-        color: hsvToRgba(activeHsv.h, s * 0.85, v > 0.6 ? Math.max(0.15, v - 0.3) : Math.min(1, v + 0.3)),
+        shortLabel: 'Luz/Som.',
+        color: hsvToRgba(
+          activeHsv.h,
+          s * 0.85,
+          v > 0.6 ? Math.max(0.15, v - 0.3) : Math.min(1, v + 0.3)
+        ),
       },
     ];
   }, [activeHsv]);
@@ -317,12 +334,13 @@ export const PalettePanel: React.FC = () => {
           }}
         >
           {/* Seletor de Alvo: Cor Primária vs Cor Secundária */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '4px' }}>
             <button
               type="button"
               className={`pf-mini-btn ${wheelTarget === 'primary' ? 'pf-mini-btn--active' : ''}`}
               onClick={() => setWheelTarget('primary')}
               aria-label="Editar Cor Primária no círculo cromático"
+              style={{ minWidth: 0, overflow: 'hidden', padding: '4px 5px', fontSize: '10px' }}
             >
               <span
                 style={{
@@ -332,15 +350,19 @@ export const PalettePanel: React.FC = () => {
                   backgroundColor: rgbaToCss(primaryColor),
                   border: '1px solid #fff',
                   display: 'inline-block',
+                  flexShrink: 0,
                 }}
               />
-              <span>Primária ({rgbaToHex(primaryColor)})</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                Primária ({rgbaToHex(primaryColor)})
+              </span>
             </button>
             <button
               type="button"
               className={`pf-mini-btn ${wheelTarget === 'secondary' ? 'pf-mini-btn--active' : ''}`}
               onClick={() => setWheelTarget('secondary')}
               aria-label="Editar Cor Secundária no círculo cromático"
+              style={{ minWidth: 0, overflow: 'hidden', padding: '4px 5px', fontSize: '10px' }}
             >
               <span
                 style={{
@@ -350,14 +372,17 @@ export const PalettePanel: React.FC = () => {
                   backgroundColor: rgbaToCss(secondaryColor),
                   border: '1px solid #38bdf8',
                   display: 'inline-block',
+                  flexShrink: 0,
                 }}
               />
-              <span>Secundária ({rgbaToHex(secondaryColor)})</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                Secundária ({rgbaToHex(secondaryColor)})
+              </span>
             </button>
           </div>
 
-          {/* Palco do Círculo Cromático + Controles Laterais de Brilho e RGB */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          {/* Palco do Círculo Cromático + Resumo de Cor e Botão Salvar ao lado */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <div
               style={{
                 position: 'relative',
@@ -401,14 +426,14 @@ export const PalettePanel: React.FC = () => {
               />
             </div>
 
-            {/* Coluna direita do Círculo: Preview da Cor, Brilho (V), Saturação (S) e Botão Salvar */}
+            {/* Coluna direita do Círculo: Preview da Cor, Leituras HEX/RGB/HSV e Botão Salvar */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
                 <label
                   title="Clique para abrir também o seletor nativo do sistema operacional"
                   style={{
-                    width: '28px',
-                    height: '28px',
+                    width: '32px',
+                    height: '32px',
                     borderRadius: '6px',
                     backgroundColor: rgbaToCss(activeTargetColor),
                     border: '2px solid var(--pf-text-primary)',
@@ -416,6 +441,7 @@ export const PalettePanel: React.FC = () => {
                     flexShrink: 0,
                     position: 'relative',
                     overflow: 'hidden',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.4)',
                   }}
                 >
                   <input
@@ -436,61 +462,44 @@ export const PalettePanel: React.FC = () => {
                     }}
                   />
                 </label>
-                <div style={{ fontSize: '10px', lineHeight: 1.25 }}>
-                  <div>
+                <div style={{ fontSize: '10px', lineHeight: 1.3, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'JetBrains Mono, Consolas, monospace', fontSize: '11px' }}>
                     <strong>{rgbaToHex(activeTargetColor)}</strong>
                   </div>
-                  <div style={{ color: 'var(--pf-text-secondary)' }}>
+                  <div
+                    style={{
+                      color: 'var(--pf-text-secondary)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
                     RGB: {activeTargetColor.r}, {activeTargetColor.g}, {activeTargetColor.b}
                   </div>
                 </div>
               </div>
 
-              <div className="pf-layer-opacity-bar">
-                <label htmlFor="pf-wheel-value-slider" style={{ fontSize: '9.5px' }}>
-                  Brilho / Luz: <strong>{Math.round(activeHsv.v * 100)}%</strong>
-                </label>
-                <input
-                  id="pf-wheel-value-slider"
-                  type="range"
-                  min={5}
-                  max={100}
-                  value={Math.max(5, Math.round(activeHsv.v * 100))}
-                  data-testid="color-wheel-value-slider"
-                  aria-label="Brilho da cor no círculo cromático"
-                  onChange={(e) => {
-                    const nextV = Number(e.target.value) / 100;
-                    applyWheelTargetColor(hsvToRgba(activeHsv.h, activeHsv.s, nextV, 255));
-                  }}
-                  className="pf-slider"
-                />
-              </div>
-
-              <div className="pf-layer-opacity-bar">
-                <label htmlFor="pf-wheel-sat-slider" style={{ fontSize: '9.5px' }}>
-                  Saturação: <strong>{Math.round(activeHsv.s * 100)}%</strong>
-                </label>
-                <input
-                  id="pf-wheel-sat-slider"
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(activeHsv.s * 100)}
-                  aria-label="Saturação da cor no círculo cromático"
-                  onChange={(e) => {
-                    const nextS = Number(e.target.value) / 100;
-                    applyWheelTargetColor(
-                      hsvToRgba(activeHsv.h, nextS, Math.max(0.05, activeHsv.v), 255)
-                    );
-                  }}
-                  className="pf-slider"
-                />
+              <div
+                style={{
+                  padding: '3px 6px',
+                  borderRadius: '4px',
+                  backgroundColor: 'var(--pf-bg-app)',
+                  border: '1px solid var(--pf-border-subtle)',
+                  fontFamily: 'JetBrains Mono, Consolas, monospace',
+                  fontSize: '9.5px',
+                  color: 'var(--pf-text-secondary)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                H:{Math.round(activeHsv.h)}° S:{Math.round(activeHsv.s * 100)}% V:{Math.round(activeHsv.v * 100)}%
               </div>
 
               <button
                 type="button"
                 className="pf-btn pf-btn--primary"
-                style={{ width: '100%', padding: '4px 6px', fontSize: '10.5px' }}
+                style={{ width: '100%', padding: '5px 6px', fontSize: '10.5px' }}
                 onClick={() => addColorToActivePalette(activeTargetColor)}
                 data-testid="add-wheel-color-btn"
                 title="Salvar a cor escolhida no círculo cromático dentro da paleta ativa"
@@ -501,12 +510,56 @@ export const PalettePanel: React.FC = () => {
             </div>
           </div>
 
-          {/* Sugestões de Harmonia Cromática Automática (Complementar, Análogas, Luz/Sombra) */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+          {/* Sliders de Brilho e Saturação em largura total (sem compressão lateral) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
+            <div className="pf-layer-opacity-bar">
+              <label htmlFor="pf-wheel-value-slider" style={{ fontSize: '10px', minWidth: '88px' }}>
+                Brilho / Luz: <strong>{Math.round(activeHsv.v * 100)}%</strong>
+              </label>
+              <input
+                id="pf-wheel-value-slider"
+                type="range"
+                min={5}
+                max={100}
+                value={Math.max(5, Math.round(activeHsv.v * 100))}
+                data-testid="color-wheel-value-slider"
+                aria-label="Brilho da cor no círculo cromático"
+                onChange={(e) => {
+                  const nextV = Number(e.target.value) / 100;
+                  applyWheelTargetColor(hsvToRgba(activeHsv.h, activeHsv.s, nextV, 255));
+                }}
+                className="pf-slider"
+              />
+            </div>
+
+            <div className="pf-layer-opacity-bar">
+              <label htmlFor="pf-wheel-sat-slider" style={{ fontSize: '10px', minWidth: '88px' }}>
+                Saturação: <strong>{Math.round(activeHsv.s * 100)}%</strong>
+              </label>
+              <input
+                id="pf-wheel-sat-slider"
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(activeHsv.s * 100)}
+                aria-label="Saturação da cor no círculo cromático"
+                onChange={(e) => {
+                  const nextS = Number(e.target.value) / 100;
+                  applyWheelTargetColor(
+                    hsvToRgba(activeHsv.h, nextS, Math.max(0.05, activeHsv.v), 255)
+                  );
+                }}
+                className="pf-slider"
+              />
+            </div>
+          </div>
+
+          {/* Sugestões de Harmonia Cromática Automática em Grade 4 Colunas Simétrica */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
             <span style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
-              Harmonias:
+              Harmonias Cromáticas (1 Clique):
             </span>
-            <div style={{ display: 'flex', gap: '4px', flex: 1 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '4px' }}>
               {harmonyColors.map((hItem) => {
                 const hex = rgbaToHex(hItem.color);
                 return (
@@ -515,29 +568,29 @@ export const PalettePanel: React.FC = () => {
                     type="button"
                     className="pf-mini-btn"
                     style={{
-                      flex: 1,
-                      padding: '2px 4px',
+                      minWidth: 0,
+                      padding: '3px 4px',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '3px',
-                      fontSize: '9px',
+                      gap: '4px',
+                      fontSize: '9.5px',
                     }}
                     onClick={() => applyWheelTargetColor(hItem.color)}
-                    title={`${hItem.label}: ${hex} (Clique para usar)`}
+                    title={`${hItem.label}: ${hex} (Clique para aplicar)`}
                   >
                     <span
                       style={{
-                        width: 9,
-                        height: 9,
+                        width: 10,
+                        height: 10,
                         borderRadius: 2,
                         backgroundColor: rgbaToCss(hItem.color),
-                        border: '1px solid rgba(255,255,255,0.4)',
+                        border: '1px solid rgba(255,255,255,0.45)',
                         flexShrink: 0,
                       }}
                     />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {hItem.label.split(' ')[0]}
+                      {hItem.shortLabel}
                     </span>
                   </button>
                 );
