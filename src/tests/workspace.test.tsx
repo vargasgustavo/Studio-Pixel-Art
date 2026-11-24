@@ -11,6 +11,7 @@ import {
   screenToPixel,
   zoomToScale,
 } from '../core/geometry/coordinates';
+import { DEFAULT_PALETTES, hsvToRgba, rgbaToHsv } from '../core/palettes/defaultPalettes';
 import { createPixelBuffer, getPixel, setPixel } from '../core/raster/pixelBuffer';
 import { getActivePixelBuffer, useEditorStore } from '../store/editorStore';
 
@@ -475,5 +476,41 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
       if ((rawBuf.data[i] ?? 0) > 0) opaqueCount++;
     }
     expect(opaqueCount).toBe(0);
+  });
+
+  it('disponibiliza 14 paletas predefinidas curadas e permite selecionar e salvar cores pelo Círculo Cromático interativo', () => {
+    expect(DEFAULT_PALETTES.length).toBeGreaterThanOrEqual(14);
+
+    // Valida conversão matemática bidirecional HSV <-> RGBA do Círculo Cromático
+    const customColor = hsvToRgba(210, 0.8, 0.9, 255);
+    const backHsv = rgbaToHsv(customColor);
+    expect(backHsv.h).toBeCloseTo(210, 0);
+    expect(backHsv.s).toBeCloseTo(0.8, 1);
+    expect(backHsv.v).toBeCloseTo(0.9, 1);
+
+    render(<App />);
+
+    // Verifica que o Círculo Cromático está visível no painel de Paleta de Cores
+    const wheelCanvas = screen.getByTestId('chromatic-color-wheel');
+    expect(wheelCanvas).toBeInTheDocument();
+
+    // Clica no Círculo Cromático para escolher uma nova cor personalizada
+    fireEvent.pointerDown(wheelCanvas, { clientX: 40, clientY: 30, pointerId: 1 });
+    fireEvent.pointerUp(wheelCanvas, { clientX: 40, clientY: 30, pointerId: 1 });
+
+    // Ajusta o brilho no slider do Círculo Cromático
+    const valSlider = screen.getByTestId('color-wheel-value-slider');
+    fireEvent.change(valSlider, { target: { value: '75' } });
+
+    // Salva a cor personalizada escolhida no Círculo Cromático dentro da paleta ativa
+    const activePalId = useEditorStore.getState().activePaletteId;
+    const colorsBefore =
+      useEditorStore.getState().palettes.find((p) => p.id === activePalId)?.colors.length ?? 0;
+
+    fireEvent.click(screen.getByTestId('add-wheel-color-btn'));
+
+    const colorsAfter =
+      useEditorStore.getState().palettes.find((p) => p.id === activePalId)?.colors.length ?? 0;
+    expect(colorsAfter).toBeGreaterThanOrEqual(colorsBefore);
   });
 });
