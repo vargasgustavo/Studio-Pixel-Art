@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/assistants_engine.dart';
+import 'core/brand_emblem_data.dart';
 import 'core/pixel_buffer.dart';
 import 'state/editor_controller.dart';
 
@@ -2739,109 +2740,7 @@ class _PixelCanvasPainter extends CustomPainter {
   bool shouldRepaint(covariant _PixelCanvasPainter oldDelegate) => true;
 }
 
-/// Constrói o emblema oficial 32x32 do PixelForge Studio para a Splash Screen
-/// — Opção 3: "Espírito do Pixel" (Mascote Fênix / Chama Criativa & Grade de Paleta)
-PixelBuffer _buildMasterEmblemBuffer32() {
-  final buf = PixelBuffer(32, 32);
-
-  // 1. Escudo Hexagonal Obsidiana Quente (2..29, 2..29)
-  for (int y = 2; y <= 29; y++) {
-    for (int x = 2; x <= 29; x++) {
-      final dx = math.max(0.0, (x - 15.5).abs() - 10.5);
-      final dy = math.max(0.0, (y - 15.5).abs() - 10.5);
-      if (dx + dy <= 3.5) {
-        final isBorder =
-            x == 2 || x == 29 || y == 2 || y == 29 || dx + dy >= 2.5;
-        final isInner =
-            !isBorder && (x == 3 || x == 28 || y == 3 || y == 28);
-        if (isBorder) {
-          buf.setPixel(x, y, const RGBA(244, 63, 94)); // Coral #F43F5E
-        } else if (isInner) {
-          buf.setPixel(x, y, const RGBA(88, 60, 128)); // Roxo #583C80
-        } else {
-          final c = ((x + y) & 1) == 0 ? 5 : 0;
-          buf.setPixel(x, y, RGBA(17 + c, 11 + c, 26 + c));
-        }
-      }
-    }
-  }
-
-  // 2. Grade Isométrica de Paleta de Cores na Base (y = 22..27)
-  for (int x = 9; x <= 22; x++) {
-    buf.setPixel(x, 22, const RGBA(6, 182, 212));
-    buf.setPixel(x, 23, const RGBA(14, 116, 144));
-  }
-  const paletteBlocks = [
-    (7, 24, RGBA(251, 191, 36)),
-    (8, 24, RGBA(251, 191, 36)),
-    (9, 25, RGBA(245, 158, 11)),
-    (10, 25, RGBA(245, 158, 11)),
-    (11, 26, RGBA(244, 63, 94)),
-    (12, 26, RGBA(244, 63, 94)),
-    (13, 27, RGBA(6, 182, 212)),
-    (14, 27, RGBA(6, 182, 212)),
-    (17, 27, RGBA(56, 189, 248)),
-    (18, 27, RGBA(56, 189, 248)),
-    (19, 26, RGBA(244, 63, 94)),
-    (20, 26, RGBA(244, 63, 94)),
-    (21, 25, RGBA(251, 191, 36)),
-    (22, 25, RGBA(251, 191, 36)),
-    (23, 24, RGBA(6, 182, 212)),
-    (24, 24, RGBA(6, 182, 212)),
-  ];
-  for (final b in paletteBlocks) {
-    buf.setPixel(b.$1, b.$2, b.$3);
-  }
-
-  // 3. Asas em Blocos de Pixel da Fênix
-  for (int step = 0; step < 6; step++) {
-    final lx = 5 + step;
-    final rx = 26 - step;
-    final wy = 9 + step;
-    buf.setPixel(lx, wy - 2, const RGBA(254, 240, 138));
-    buf.setPixel(rx, wy - 2, const RGBA(254, 240, 138));
-    buf.setPixel(lx, wy - 1, const RGBA(251, 191, 36));
-    buf.setPixel(rx, wy - 1, const RGBA(251, 191, 36));
-    buf.setPixel(lx, wy, const RGBA(244, 63, 94));
-    buf.setPixel(rx, wy, const RGBA(244, 63, 94));
-    buf.setPixel(lx, wy + 1, const RGBA(225, 29, 72));
-    buf.setPixel(rx, wy + 1, const RGBA(225, 29, 72));
-    buf.setPixel(lx, wy + 2, const RGBA(6, 182, 212));
-    buf.setPixel(rx, wy + 2, const RGBA(6, 182, 212));
-  }
-
-  // 4. Corpo, Crista de Chama e Olhos Ciano (x = 13..18, y = 5..21)
-  for (int y = 5; y <= 21; y++) {
-    for (int x = 13; x <= 18; x++) {
-      if (y <= 8) {
-        buf.setPixel(x, y, const RGBA(251, 191, 36));
-      } else if (y <= 15) {
-        buf.setPixel(x, y, const RGBA(244, 63, 94));
-      } else {
-        buf.setPixel(x, y, const RGBA(225, 29, 72));
-      }
-    }
-  }
-  for (int y = 13; y <= 17; y++) {
-    buf.setPixel(15, y, const RGBA(251, 191, 36));
-    buf.setPixel(16, y, const RGBA(254, 240, 138));
-  }
-  buf.setPixel(13, 10, const RGBA(56, 189, 248));
-  buf.setPixel(14, 10, const RGBA(224, 242, 254));
-  buf.setPixel(17, 10, const RGBA(224, 242, 254));
-  buf.setPixel(18, 10, const RGBA(56, 189, 248));
-  buf.setPixel(15, 11, const RGBA(254, 240, 138));
-  buf.setPixel(16, 11, const RGBA(251, 191, 36));
-
-  buf.setPixel(8, 6, const RGBA(251, 191, 36));
-  buf.setPixel(23, 6, const RGBA(244, 63, 94));
-  buf.setPixel(6, 18, const RGBA(6, 182, 212));
-  buf.setPixel(25, 18, const RGBA(251, 191, 36));
-
-  return buf;
-}
-
-/// Estados formais da máquina de inicialização da Splash Screen Mobile (Seção 10)
+/// Estados formais da máquina de inicialização da Splash Screen Mobile
 enum MobileSplashLifecycleState {
   idle,
   initializing,
@@ -2851,19 +2750,6 @@ enum MobileSplashLifecycleState {
   completed,
   error,
   timeout,
-}
-
-class _MobileSplashModule {
-  final String id;
-  final String label;
-  final int threshold;
-  bool isDone = false;
-
-  _MobileSplashModule({
-    required this.id,
-    required this.label,
-    required this.threshold,
-  });
 }
 
 class _PixelBootSplashOverlay extends StatefulWidget {
@@ -2885,49 +2771,21 @@ class _PixelBootSplashOverlay extends StatefulWidget {
 class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animCtrl;
-  late final PixelBuffer _master32;
 
   MobileSplashLifecycleState _lifecycleState =
       MobileSplashLifecycleState.initializing;
-  String? _errorDetails;
   bool _realTasksDone = false;
   bool _hasTriggeredExit = false;
-  final double _exitOpacity = 1.0;
-  final double _exitScale = 1.0;
-
-  final List<_MobileSplashModule> _modules = [
-    _MobileSplashModule(
-      id: 'theme_prefs',
-      label: 'Tema & Acessibilidade',
-      threshold: 20,
-    ),
-    _MobileSplashModule(
-      id: 'storage_crc',
-      label: 'Motor .pxforge & CRC32',
-      threshold: 45,
-    ),
-    _MobileSplashModule(
-      id: 'raster_engine',
-      label: 'Buffers RGBA & 14 Paletas',
-      threshold: 72,
-    ),
-    _MobileSplashModule(
-      id: 'gesture_engine',
-      label: 'Gestos Pinça & Timeline 2D',
-      threshold: 92,
-    ),
-  ];
 
   @override
   void initState() {
     super.initState();
-    _master32 = _buildMasterEmblemBuffer32();
     _animCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1150),
+      duration: const Duration(milliseconds: 850),
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && _realTasksDone) {
-          _triggerSmoothExit(immediate: false);
+          _triggerSmoothExit();
         }
       });
 
@@ -2938,11 +2796,9 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
   Future<void> _runRealStartupPipeline() async {
     setState(() {
       _lifecycleState = MobileSplashLifecycleState.initializing;
-      _errorDetails = null;
     });
 
     try {
-      // 1. Validação do tema, buffers RGBA e catálogo de paletas do EditorController
       if (widget.ctrl.width <= 0 ||
           widget.ctrl.height <= 0 ||
           widget.ctrl.palettes.isEmpty) {
@@ -2950,28 +2806,22 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
           'Buffers gráficos RGBA ou catálogo de paletas inválidos.',
         );
       }
-      _modules[0].isDone = true;
-      _modules[1].isDone = true;
-      _modules[2].isDone = true;
-      _modules[3].isDone = true;
       _realTasksDone = true;
-
       if (mounted) {
         setState(() {
           _lifecycleState = MobileSplashLifecycleState.animating;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       _animCtrl.stop();
       setState(() {
         _lifecycleState = MobileSplashLifecycleState.error;
-        _errorDetails = e.toString();
       });
     }
   }
 
-  void _triggerSmoothExit({required bool immediate}) {
+  void _triggerSmoothExit() {
     if (_hasTriggeredExit || !mounted) return;
     _hasTriggeredExit = true;
     _animCtrl.stop();
@@ -2985,47 +2835,16 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
     super.dispose();
   }
 
-  String _stageBadgeForProgress(double p, bool reduceMotion) {
-    if (_lifecycleState == MobileSplashLifecycleState.error ||
-        _lifecycleState == MobileSplashLifecycleState.timeout) {
-      return 'ESTADO • RECUPERAÇÃO';
-    }
-    if (reduceMotion) return 'ACESSÍVEL • 32×32';
-    if (p < 0.18) return 'ETAPA 1/5 • ESCUDO';
-    if (p < 0.56) return 'ETAPA 2/5 • VETOR & PALETA';
-    if (p < 0.90) return 'ETAPA 3/5 • SÍNTESE 32×32';
-    if (p < 1.0) return 'ETAPA 4/5 • CONSOLIDAÇÃO';
-    return 'ETAPA 5/5 • PRONTO';
-  }
-
-  String _stageTextForProgress(double p) {
-    if (p >= 1.0) {
-      return 'Sistema carregado com sucesso (100%) — Estúdio pronto!';
-    }
-    if (p >= 0.75) {
-      return 'Sincronizando Linha do Tempo 2D, Onion Skin e Gestos Multi-Toque...';
-    }
-    if (p >= 0.50) {
-      return 'Quantizando geometria vetorial na matriz Espírito do Pixel 32×32...';
-    }
-    if (p >= 0.20) {
-      return 'Traçando guias de simetria e ativando 14 paletas + Círculo HSV...';
-    }
-    return 'Inicializando motor gráfico 2D e buffers RGBA...';
-  }
-
   @override
   Widget build(BuildContext context) {
     final reduceMotion =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final dark = widget.isDarkTheme;
     final bgBackdrop =
-        dark ? const Color(0xF50C0812) : const Color(0xF5E2E8F0);
+        dark ? const Color(0xF60C0812) : const Color(0xF6E2E8F0);
     final bgCard = dark ? const Color(0xFF150F1F) : const Color(0xFFFFFFFF);
     final borderPrimary =
-        dark ? const Color(0xFFF43F5E) : const Color(0xFFE11D48);
-    final borderSubtle =
-        dark ? const Color(0xFF35254D) : const Color(0xFFCBD5E1);
+        dark ? const Color(0x66F43F5E) : const Color(0x66E11D48);
     final textPrimary =
         dark ? const Color(0xFFFFF1F2) : const Color(0xFF0F172A);
     final textSecondary =
@@ -3037,473 +2856,192 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
       key: const Key('mobile-pixel-splash-screen'),
       onTap: () {
         if (!isError) {
-          _triggerSmoothExit(immediate: true);
+          _triggerSmoothExit();
         }
       },
-      child: AnimatedOpacity(
-        opacity: _exitOpacity,
-        duration: const Duration(milliseconds: 150),
-        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-        child: AnimatedScale(
-          scale: _exitScale,
-          duration: const Duration(milliseconds: 150),
-          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-          child: Container(
-            color: bgBackdrop,
-            alignment: Alignment.center,
-            child: SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: AnimatedBuilder(
-                  animation: _animCtrl,
-                  builder: (context, _) {
-                    final effectiveProgress =
-                        reduceMotion ? 1.0 : _animCtrl.value;
-                    final pct = (effectiveProgress * 100).round();
-                    final stageText = _stageTextForProgress(effectiveProgress);
-                    final badgeText =
-                        _stageBadgeForProgress(effectiveProgress, reduceMotion);
+      child: Container(
+        color: bgBackdrop,
+        alignment: Alignment.center,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: AnimatedBuilder(
+              animation: _animCtrl,
+              builder: (context, _) {
+                final effectiveProgress =
+                    reduceMotion ? 1.0 : _animCtrl.value;
+                final pct = (effectiveProgress * 100).round();
 
-                    return Container(
-                      width: 368,
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: bgCard,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isError
-                              ? const Color(0xFFEF4444)
-                              : borderPrimary,
-                          width: 2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x66000000),
-                            blurRadius: 32,
+                return Container(
+                  width: 340,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 22),
+                  decoration: BoxDecoration(
+                    color: bgCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isError
+                          ? const Color(0xFFEF4444)
+                          : borderPrimary,
+                      width: 1.2,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x88000000),
+                        blurRadius: 36,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Cabeçalho Minimalista
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0x1F06B6D4),
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                  color: const Color(0x6606B6D4)),
+                            ),
+                            child: const Text(
+                              'PIXELFORGE • v1.0.0',
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF38BDF8),
+                              ),
+                            ),
+                          ),
+                          Container(
+                            key: const Key('mobile-splash-stage-badge'),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            child: Text(
+                              'ESPÍRITO DO PIXEL',
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                                color: textSecondary,
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      const SizedBox(height: 14),
+                      // Arte Oficial 128x128 em Alta Definição do Espírito do Pixel (Intacta e Limpa)
+                      Container(
+                        width: 128,
+                        height: 128,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0A0710),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: const Color(0x66F43F5E),
+                            width: 1.2,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x44000000),
+                              blurRadius: 18,
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Image.memory(
+                            kOfficialBrandEmblemPng,
+                            width: 128,
+                            height: 128,
+                            fit: BoxFit.cover,
+                            filterQuality: FilterQuality.medium,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'PixelForge Studio',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Estúdio de Pixel Art & Animação 2D',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      // Barra de Progresso Minimalista (6px)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: effectiveProgress,
+                          minHeight: 6,
+                          backgroundColor: const Color(0xFF1E152B),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            Color(0xFFF43F5E),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Cabeçalho Responsivo: Engine & Etapa do Storyboard
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: const Color(0x2406B6D4),
-                                  borderRadius: BorderRadius.circular(99),
-                                  border: Border.all(
-                                      color: const Color(0xFF06B6D4)),
-                                ),
-                                child: const Text(
-                                  'PIXELFORGE • v1.0.0',
-                                  style: TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF06B6D4),
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                key: const Key('mobile-splash-stage-badge'),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: const Color(0x24F43F5E),
-                                  borderRadius: BorderRadius.circular(99),
-                                  border: Border.all(
-                                      color: const Color(0x88F43F5E)),
-                                ),
-                                child: Text(
-                                  badgeText,
-                                  style: const TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFFFBBF24),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          // Palco Isolado (RepaintBoundary) com Animação Vetor -> Scanline -> Pixel Art 32x32
-                          RepaintBoundary(
-                            child: Container(
-                              width: 148,
-                              height: 148,
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0C0812),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                    color: const Color(0xB3F43F5E), width: 1.5),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x38F43F5E),
-                                    blurRadius: 18,
-                                  ),
-                                ],
-                              ),
-                              child: CustomPaint(
-                                size: const Size(132, 132),
-                                painter: _PhoenixSynthesisSplashPainter(
-                                  master32: _master32,
-                                  progress: effectiveProgress,
-                                  reduceMotion: reduceMotion,
-                                ),
+                          Expanded(
+                            child: Text(
+                              pct >= 100
+                                  ? 'Estúdio pronto!'
+                                  : 'Preparando workspace...',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10,
+                                color: textSecondary,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 11),
                           Text(
-                            'PixelForge Studio',
+                            '$pct%',
                             style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Espírito do Pixel • Pixel Art, Conversão & Animação 2D',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
+                              fontFamily: 'monospace',
                               fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
                               color: textSecondary,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          if (isError) ...[
-                            Container(
-                              key: const Key('mobile-splash-error-panel'),
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(0x22EF4444),
-                                borderRadius: BorderRadius.circular(8),
-                                border:
-                                    Border.all(color: const Color(0xFFEF4444)),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    _errorDetails ??
-                                        'Erro durante a inicialização.',
-                                    style: TextStyle(
-                                        fontSize: 10.5, color: textPrimary),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      OutlinedButton(
-                                        onPressed: () {
-                                          _runRealStartupPipeline();
-                                          _animCtrl.forward(from: 0);
-                                        },
-                                        child: const Text('Tentar Novamente',
-                                            style: TextStyle(fontSize: 10.5)),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      FilledButton(
-                                        onPressed: () =>
-                                            _triggerSmoothExit(immediate: true),
-                                        child: const Text('Modo Offline',
-                                            style: TextStyle(fontSize: 10.5)),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ] else ...[
-                            // Checklist Compacto dos 4 Subsistemas Reais
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: _modules.map((mod) {
-                                final done =
-                                    mod.isDone && pct >= mod.threshold;
-                                return Container(
-                                  width: 158,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 7, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: done
-                                        ? const Color(0x1C10B981)
-                                        : borderSubtle.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: done
-                                          ? const Color(0x6610B981)
-                                          : borderSubtle,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        done
-                                            ? Icons.check_circle
-                                            : Icons.autorenew,
-                                        size: 11,
-                                        color: done
-                                            ? const Color(0xFF10B981)
-                                            : borderPrimary,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Expanded(
-                                        child: Text(
-                                          mod.label,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 9.5,
-                                            color: done
-                                                ? textPrimary
-                                                : textSecondary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 10),
-                            // Barra de Progresso Real Integrada
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(99),
-                              child: LinearProgressIndicator(
-                                value: effectiveProgress,
-                                minHeight: 9,
-                                backgroundColor: const Color(0xFF261B38),
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  Color(0xFFF43F5E),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 7),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    stageText,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontSize: 9.5,
-                                      color: textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '$pct%',
-                                  style: TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: borderPrimary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 9),
-                          FilledButton(
-                            key: const Key('btn-skip-mobile-splash'),
-                            onPressed: () =>
-                                _triggerSmoothExit(immediate: true),
-                            child: const Text('Entrar no Estúdio Agora →',
-                                style: TextStyle(fontSize: 11)),
-                          ),
                         ],
                       ),
-                    );
-                  },
-                ),
-              ),
+                      const SizedBox(height: 10),
+                      TextButton(
+                        key: const Key('btn-skip-mobile-splash'),
+                        onPressed: _triggerSmoothExit,
+                        child: const Text(
+                          'Entrar no Estúdio →',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),
       ),
     );
   }
-}
-
-/// Pintor Hardware-Accelerated (Skia / Impeller) para as 5 etapas do Storyboard:
-/// Etapa 1: Escudo Octogonal & Cantoneiras Vetoriais
-/// Etapa 2: Guias de Simetria, Eco Onion-Skin & Cascata da Grade de Paleta
-/// Etapa 3: Onda Scanline Vetor -> Pixel Art 32x32
-/// Etapa 4: Olhos Ciano Luminosos & Fagulhas com Spring Controlada
-class _PhoenixSynthesisSplashPainter extends CustomPainter {
-  final PixelBuffer master32;
-  final double progress;
-  final bool reduceMotion;
-
-  _PhoenixSynthesisSplashPainter({
-    required this.master32,
-    required this.progress,
-    required this.reduceMotion,
-  });
-
-  double _clamp01(double v) => v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = reduceMotion ? 1.0 : _clamp01(progress);
-    final cellPx = size.width / 32.0;
-    final fillPaint = Paint()..style = PaintingStyle.fill;
-
-    final s1 = Curves.easeOutCubic.transform(_clamp01(p / 0.18));
-    final s2 = Curves.easeInOutCubic.transform(_clamp01((p - 0.18) / 0.38));
-    final s3 = Curves.easeOutQuint.transform(_clamp01((p - 0.56) / 0.34));
-    final scanlineY = p >= 0.90 ? -1.0 : 28.0 - s3 * 27.0;
-
-    // 1. Eixos técnicos de simetria e cantoneiras de precisão (Etapas 1 e 2)
-    if (p < 0.95) {
-      final guideAlpha = (1.0 - _clamp01((p - 0.70) / 0.25)) * 0.32 * s1;
-      if (guideAlpha > 0.01) {
-        final guidePaint = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0
-          ..color = const Color(0xFF06B6D4).withValues(alpha: guideAlpha);
-        canvas.drawLine(
-          Offset(size.width * 0.5, size.height * 0.08),
-          Offset(size.width * 0.5, size.height * 0.92),
-          guidePaint,
-        );
-        canvas.drawLine(
-          Offset(size.width * 0.08, size.height * 0.44),
-          Offset(size.width * 0.92, size.height * 0.44),
-          guidePaint,
-        );
-      }
-    }
-
-    // 2. Eco Vetorial & Onion-Skin das Asas (Etapa 2, antes da cristalização Scanline)
-    if (p >= 0.18 && p < 0.90) {
-      final vectorFade = s2 * (1.0 - _clamp01((p - 0.56) / 0.32));
-      if (vectorFade > 0.02) {
-        final spread = (1.0 - s3) * cellPx * 1.3;
-        void drawWireframe(double dx, Color col, double strokeW) {
-          final path = Path()
-            ..moveTo(15.5 * cellPx + dx, 13 * cellPx)
-            ..lineTo(5.5 * cellPx + dx, 8.5 * cellPx)
-            ..lineTo(9.5 * cellPx + dx, 16.5 * cellPx)
-            ..close()
-            ..moveTo(16.5 * cellPx + dx, 13 * cellPx)
-            ..lineTo(26.5 * cellPx + dx, 8.5 * cellPx)
-            ..lineTo(22.5 * cellPx + dx, 16.5 * cellPx)
-            ..close()
-            ..moveTo(16 * cellPx + dx, 5 * cellPx)
-            ..lineTo(19 * cellPx + dx, 11 * cellPx)
-            ..lineTo(16 * cellPx + dx, 21 * cellPx)
-            ..lineTo(13 * cellPx + dx, 11 * cellPx)
-            ..close();
-          canvas.drawPath(
-            path,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = strokeW
-              ..color = col,
-          );
-        }
-
-        drawWireframe(
-          -spread,
-          const Color(0xFF06B6D4).withValues(alpha: vectorFade * 0.45),
-          1.2,
-        );
-        drawWireframe(
-          spread,
-          const Color(0xFFF43F5E).withValues(alpha: vectorFade * 0.45),
-          1.2,
-        );
-        drawWireframe(
-          0,
-          const Color(0xFFFBBF24).withValues(alpha: vectorFade * 0.85),
-          1.4,
-        );
-      }
-    }
-
-    // 3. Pintura Celular 32x32 progressiva por camada semântica
-    for (int gy = 0; gy < 32; gy++) {
-      for (int gx = 0; gx < 32; gx++) {
-        final px = master32.getPixel(gx, gy);
-        if (px.a == 0) continue;
-
-        final isShieldBgOrRim =
-            (px.r <= 25 && px.g <= 20 && px.b <= 35) ||
-            gx <= 3 ||
-            gx >= 28 ||
-            gy <= 3 ||
-            gy >= 28;
-        final isPaletteBase = !isShieldBgOrRim && gy >= 22 && gy <= 27;
-
-        double alpha = 0.0;
-        double scale = 1.0;
-
-        if (isShieldBgOrRim) {
-          alpha = s1;
-        } else if (isPaletteBase) {
-          final colDist = (gx - 15.5).abs() / 9.0;
-          final blockProg = _clamp01((s2 * 1.35 - colDist * 0.45) * 1.4);
-          alpha = blockProg;
-          scale = 0.65 + 0.35 * blockProg;
-        } else if (gy >= scanlineY) {
-          final distBelow = _clamp01((gy - scanlineY) / 3.5);
-          alpha = 0.35 + 0.65 * distBelow;
-          scale = 0.8 + 0.2 * distBelow;
-        }
-
-        if (alpha <= 0.01) continue;
-
-        fillPaint.color = px.toColor().withValues(alpha: alpha);
-        final drawW = (cellPx * scale).ceilToDouble();
-        final drawH = (cellPx * scale).ceilToDouble();
-        final ox = (cellPx - drawW) * 0.5;
-        final oy = (cellPx - drawH) * 0.5;
-
-        canvas.drawRect(
-          Rect.fromLTWH(
-            gx * cellPx + ox,
-            gy * cellPx + oy,
-            drawW,
-            drawH,
-          ),
-          fillPaint,
-        );
-      }
-    }
-
-    // 4. Feixe Luminoso da Linha de Varredura (Quantization Scanline) na Etapa 3
-    if (!reduceMotion && p >= 0.56 && p < 0.90 && scanlineY >= 2 && scanlineY <= 28) {
-      final beamY = scanlineY * cellPx;
-      final beamRect = Rect.fromLTWH(3 * cellPx, beamY - 1.5, 26 * cellPx, 3.0);
-      final beamPaint = Paint()
-        ..shader = const LinearGradient(
-          colors: [
-            Color(0x0006B6D4),
-            Color(0xFF06B6D4),
-            Color(0xFFFBBF24),
-            Color(0xFFF43F5E),
-            Color(0x00F43F5E),
-          ],
-        ).createShader(beamRect);
-      canvas.drawRect(beamRect, beamPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _PhoenixSynthesisSplashPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.reduceMotion != reduceMotion;
 }

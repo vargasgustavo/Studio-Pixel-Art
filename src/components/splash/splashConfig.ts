@@ -85,9 +85,9 @@ export const DEFAULT_SPLASH_TIMING: SplashTimingConfig = {
   stage2VectorEnd: 0.56,
   stage3SynthesisEnd: 0.90,
   stage4ConsolidationEnd: 1.0,
-  coldStartNominalDurationMs: 1100,
-  warmStartNominalDurationMs: 650,
-  exitTransitionDurationMs: 160,
+  coldStartNominalDurationMs: 850,
+  warmStartNominalDurationMs: 480,
+  exitTransitionDurationMs: 140,
   watchdogTimeoutMs: 8000,
 };
 
