@@ -34,11 +34,38 @@ const WORKSPACE_MODES: {
   { id: 'assist', label: 'Assist', shortcut: '3', icon: <Sparkles size={14} /> },
 ];
 
+export type VisualIdentityId = 'default' | 'prismatic' | 'cyber' | 'spirit';
+
 export interface TopMenuBarProps {
   onReplayBoot?: () => void;
+  visualIdentity?: VisualIdentityId;
 }
 
-export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
+const IDENTITY_BADGE_META: Record<
+  Exclude<VisualIdentityId, 'default'>,
+  { img: string; title: string; tag: string }
+> = {
+  prismatic: {
+    img: '/identities/concept_1_prismatic.jpg',
+    title: 'PixelForge Studio',
+    tag: 'OPÇÃO 1 • FORJA PRISMÁTICA',
+  },
+  cyber: {
+    img: '/identities/concept_2_cyber.jpg',
+    title: 'PixelForge Studio',
+    tag: 'OPÇÃO 2 • CYBER-ARTISAN',
+  },
+  spirit: {
+    img: '/identities/concept_3_spirit.jpg',
+    title: 'PixelForge Studio',
+    tag: 'OPÇÃO 3 • ESPÍRITO DO PIXEL',
+  },
+};
+
+export const TopMenuBar: React.FC<TopMenuBarProps> = ({
+  onReplayBoot,
+  visualIdentity = 'default',
+}) => {
   const appConfig = getAppConfig();
   const projectName = useEditorStore((s) => s.projectName);
   const width = useEditorStore((s) => s.width);
@@ -78,7 +105,21 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({ onReplayBoot }) => {
           style={{ cursor: onReplayBoot ? 'pointer' : 'default' }}
           data-testid="brand-replay-boot-btn"
         >
-          <span className="pf-brand-badge__gem" aria-hidden="true" />
+          {visualIdentity !== 'default' ? (
+            <img
+              src={IDENTITY_BADGE_META[visualIdentity].img}
+              alt={IDENTITY_BADGE_META[visualIdentity].title}
+              style={{
+                width: '22px',
+                height: '22px',
+                borderRadius: '5px',
+                border: '1px solid var(--pf-accent)',
+                objectFit: 'cover',
+              }}
+            />
+          ) : (
+            <span className="pf-brand-badge__gem" aria-hidden="true" />
+          )}
           <span className="pf-brand-badge__title">{appConfig.appName}</span>
         </div>
 

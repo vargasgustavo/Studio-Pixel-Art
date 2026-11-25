@@ -9,7 +9,8 @@ export interface PixelBootScreenProps {
 
 /**
  * Constrói a imagem estática oficial 32x32 em alta definição do emblema PixelForge Studio
- * (Escudo Obsidiana + Bigorna de Forja + Espada Pixel Ciano/Ouro + Brilhos).
+ * — Opção 3: "Espírito do Pixel" (Mascote Fênix / Chama Criativa com olhos ciano
+ * emergindo de uma grade isométrica de paleta de cores em Coral #F43F5E, Ouro #FBBF24 e Turquesa #06B6D4).
  */
 export function buildMasterEmblem32(): Uint8ClampedArray {
   const W = 32;
@@ -25,7 +26,7 @@ export function buildMasterEmblem32(): Uint8ClampedArray {
     grid[i + 3] = a;
   };
 
-  // 1. Escudo chanfrado (2..29, 2..29)
+  // 1. Escudo Hexagonal Obsidiana Quente (2..29, 2..29)
   for (let y = 2; y <= 29; y++) {
     for (let x = 2; x <= 29; x++) {
       const dx = Math.max(0, Math.abs(x - 15.5) - 10.5);
@@ -34,68 +35,98 @@ export function buildMasterEmblem32(): Uint8ClampedArray {
         const isBorder = x === 2 || x === 29 || y === 2 || y === 29 || dx + dy >= 2.5;
         const isInnerRim = !isBorder && (x === 3 || x === 28 || y === 3 || y === 28);
         if (isBorder) {
-          setPx(x, y, 245, 158, 11);
+          setPx(x, y, 244, 63, 94); // Coral Carmesim #F43F5E
         } else if (isInnerRim) {
-          setPx(x, y, 53, 64, 90);
+          setPx(x, y, 88, 60, 128); // Roxo Borda #583C80
         } else {
           const checker = ((x + y) & 1) === 0 ? 5 : 0;
-          setPx(x, y, 13 + checker, 17 + checker, 27 + checker);
+          setPx(x, y, 17 + checker, 11 + checker, 26 + checker);
         }
       }
     }
   }
 
-  // 2. Bigorna na base (y = 22..26)
-  for (let x = 8; x <= 23; x++) setPx(x, 22, 148, 163, 184);
-  for (let x = 6; x <= 25; x++) setPx(x, 23, 100, 116, 139);
-  for (let x = 11; x <= 20; x++) setPx(x, 24, 71, 85, 105);
+  // 2. Grade Isométrica de Paleta de Cores na Base (y = 22..27)
   for (let x = 9; x <= 22; x++) {
-    setPx(x, 25, 100, 116, 139);
-    setPx(x, 26, 51, 65, 85);
+    setPx(x, 22, 6, 182, 212); // Turquesa #06B6D4
+    setPx(x, 23, 14, 116, 144);
+  }
+  const paletteBlocks: readonly [number, number, number, number, number][] = [
+    [7, 24, 251, 191, 36],
+    [8, 24, 251, 191, 36],
+    [9, 25, 245, 158, 11],
+    [10, 25, 245, 158, 11],
+    [11, 26, 244, 63, 94],
+    [12, 26, 244, 63, 94],
+    [13, 27, 6, 182, 212],
+    [14, 27, 6, 182, 212],
+    [17, 27, 56, 189, 248],
+    [18, 27, 56, 189, 248],
+    [19, 26, 244, 63, 94],
+    [20, 26, 244, 63, 94],
+    [21, 25, 251, 191, 36],
+    [22, 25, 251, 191, 36],
+    [23, 24, 6, 182, 212],
+    [24, 24, 6, 182, 212],
+  ];
+  for (const [bx, by, br, bg, bb] of paletteBlocks) {
+    setPx(bx, by, br, bg, bb);
   }
 
-  // 3. Lâmina da Espada (x = 13..18, y = 5..17)
-  setPx(15, 5, 248, 250, 252);
-  setPx(16, 5, 224, 242, 254);
-  for (let y = 6; y <= 17; y++) {
-    setPx(13, y, 15, 23, 42);
-    setPx(14, y, 29, 78, 216);
-    setPx(15, y, 56, 189, 248);
-    setPx(16, y, 125, 211, 252);
-    setPx(17, y, 248, 250, 252);
-    setPx(18, y, 15, 23, 42);
+  // 3. Asas em Blocos de Pixel da Fênix (Espírito do Pixel)
+  for (let step = 0; step < 6; step++) {
+    const lx = 5 + step;
+    const rx = 26 - step;
+    const wy = 9 + step;
+    // Penas superiores Ouro Solar (#FBBF24)
+    setPx(lx, wy - 2, 254, 240, 138);
+    setPx(rx, wy - 2, 254, 240, 138);
+    setPx(lx, wy - 1, 251, 191, 36);
+    setPx(rx, wy - 1, 251, 191, 36);
+    // Penas centrais Coral Carmesim (#F43F5E)
+    setPx(lx, wy, 244, 63, 94);
+    setPx(rx, wy, 244, 63, 94);
+    setPx(lx, wy + 1, 225, 29, 72);
+    setPx(rx, wy + 1, 225, 29, 72);
+    // Penas inferiores Turquesa Elétrico (#06B6D4)
+    setPx(lx, wy + 2, 6, 182, 212);
+    setPx(rx, wy + 2, 6, 182, 212);
   }
 
-  // Guarda dourada (x = 9..22, y = 17..19)
-  for (let x = 9; x <= 22; x++) {
-    setPx(x, 17, 251, 191, 36);
-    setPx(x, 18, 245, 158, 11);
-    if (x >= 11 && x <= 20) setPx(x, 19, 180, 83, 9);
+  // 4. Corpo, Crista de Chama e Olhos Ciano da Fênix (x = 12..19, y = 5..21)
+  for (let y = 5; y <= 21; y++) {
+    for (let x = 13; x <= 18; x++) {
+      if (y <= 8) {
+        setPx(x, y, 251, 191, 36); // Crista Ouro Solar
+      } else if (y <= 15) {
+        setPx(x, y, 244, 63, 94); // Corpo Coral
+      } else {
+        setPx(x, y, 225, 29, 72); // Cauda Carmesim
+      }
+    }
   }
-  setPx(15, 18, 56, 189, 248);
-  setPx(16, 18, 248, 250, 252);
-
-  // Punho e Pomo (y = 20..22)
-  for (let y = 20; y <= 21; y++) {
-    setPx(15, y, 140, 110, 99);
-    setPx(16, y, 109, 76, 65);
+  // Núcleo dourado do peito
+  for (let y = 13; y <= 17; y++) {
+    setPx(15, y, 251, 191, 36);
+    setPx(16, y, 254, 240, 138);
   }
-  setPx(15, 22, 251, 191, 36);
-  setPx(16, 22, 245, 158, 11);
+  // Olhos Ciano Luminosos (#38BDF8 / #E0F2FE)
+  setPx(13, 10, 56, 189, 248);
+  setPx(14, 10, 224, 242, 254);
+  setPx(17, 10, 224, 242, 254);
+  setPx(18, 10, 56, 189, 248);
+  // Bico dourado
+  setPx(15, 11, 254, 240, 138);
+  setPx(16, 11, 251, 191, 36);
 
-  // 4. Estrelas / Faíscas estáticas da arte
+  // 5. Partículas de Pixels Flutuantes
   const sparks: readonly [number, number, number, number, number][] = [
-    [7, 8, 245, 158, 11],
-    [8, 8, 251, 191, 36],
-    [7, 9, 251, 191, 36],
-    [23, 7, 56, 189, 248],
-    [24, 7, 248, 250, 252],
-    [24, 8, 56, 189, 248],
-    [6, 14, 56, 189, 248],
-    [25, 13, 245, 158, 11],
-    [24, 14, 251, 191, 36],
-    [10, 11, 251, 191, 36],
-    [21, 10, 56, 189, 248],
+    [8, 6, 251, 191, 36],
+    [23, 6, 244, 63, 94],
+    [6, 18, 6, 182, 212],
+    [25, 18, 251, 191, 36],
+    [11, 5, 244, 63, 94],
+    [20, 5, 6, 182, 212],
   ];
   for (const [sx, sy, sr, sg, sb] of sparks) {
     setPx(sx, sy, sr, sg, sb);
@@ -228,17 +259,19 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
           <span>PIXELFORGE STUDIO ENGINE • v{appConfig.version}</span>
         </div>
 
-        {/* Imagem Estática Oficial do Sistema */}
+        {/* Imagem Estática Oficial do Sistema — Opção 3: Espírito do Pixel */}
         <div
           className="pf-boot-logo-stage"
           style={{
-            width: '156px',
-            height: '156px',
-            padding: '12px',
-            borderRadius: '16px',
-            background: 'radial-gradient(circle, rgba(56, 189, 248, 0.14) 0%, #090b10 75%)',
-            border: '1px solid rgba(245, 158, 11, 0.45)',
-            boxShadow: '0 8px 28px rgba(0, 0, 0, 0.55)',
+            position: 'relative',
+            width: '164px',
+            height: '164px',
+            padding: '8px',
+            borderRadius: '18px',
+            background: 'radial-gradient(circle, rgba(244, 63, 94, 0.22) 0%, #0c0812 75%)',
+            border: '2px solid rgba(244, 63, 94, 0.65)',
+            boxShadow: '0 8px 32px rgba(244, 63, 94, 0.25), 0 8px 28px rgba(0, 0, 0, 0.65)',
+            overflow: 'hidden',
           }}
         >
           <canvas
@@ -247,7 +280,23 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
             height={160}
             data-testid="boot-logo-canvas"
             className="pf-boot-logo-canvas"
-            style={{ width: '132px', height: '132px', display: 'block' }}
+            style={{ width: '144px', height: '144px', display: 'block', borderRadius: '12px' }}
+          />
+          <img
+            src="/identities/concept_3_spirit.jpg"
+            alt="Emblema Espírito do Pixel — PixelForge Studio"
+            style={{
+              position: 'absolute',
+              inset: '6px',
+              width: 'calc(100% - 12px)',
+              height: 'calc(100% - 12px)',
+              objectFit: 'cover',
+              borderRadius: '12px',
+              pointerEvents: 'none',
+            }}
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
           />
         </div>
 
@@ -321,7 +370,7 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({ isOpen, onComp
               width: `${progress}%`,
               height: '100%',
               borderRadius: '999px',
-              background: 'linear-gradient(90deg, #f59e0b 0%, #38bdf8 100%)',
+              background: 'linear-gradient(90deg, #f43f5e 0%, #fbbf24 55%, #06b6d4 100%)',
               transition: 'width 60ms linear',
             }}
           />

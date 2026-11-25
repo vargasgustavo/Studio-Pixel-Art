@@ -1,46 +1,145 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --pf-bg-app: #090b10;
-  --pf-bg-panel: #11151f;
-  --pf-bg-panel-header: #151a27;
-  --pf-bg-hud: rgba(17, 21, 31, 0.94);
-  --pf-bg-elevated: #1a2030;
-  --pf-bg-hover: #232b40;
-  --pf-bg-active: #2b3550;
-  --pf-bg-viewport: #07090e;
-  --pf-bg-canvas: #0b0e16;
-  --pf-border: #22293a;
-  --pf-border-subtle: #1a202e;
-  --pf-border-strong: #35405a;
-  --pf-text-primary: #f1f5f9;
-  --pf-text-secondary: #94a3b8;
-  --pf-text-muted: #64748b;
-  --pf-accent: #f59e0b;
-  --pf-accent-hover: #fbbf24;
-  --pf-accent-soft: rgba(245, 158, 11, 0.15);
-  --pf-accent-glow: rgba(245, 158, 11, 0.28);
-  --pf-cyan: #38bdf8;
-  --pf-cyan-soft: rgba(56, 189, 248, 0.14);
-  --pf-indigo: #818cf8;
-  --pf-indigo-soft: rgba(129, 140, 248, 0.15);
+  --pf-bg-app: #0c0812;
+  --pf-bg-panel: #150f1f;
+  --pf-bg-panel-header: #1d142b;
+  --pf-bg-hud: rgba(21, 15, 31, 0.94);
+  --pf-bg-elevated: #261b38;
+  --pf-bg-hover: #33244b;
+  --pf-bg-active: #422e61;
+  --pf-bg-viewport: #08050c;
+  --pf-bg-canvas: #110b1a;
+  --pf-border: #35254d;
+  --pf-border-subtle: #251a36;
+  --pf-border-strong: #583c80;
+  --pf-text-primary: #fff1f2;
+  --pf-text-secondary: #cbd5e1;
+  --pf-text-muted: #94a3b8;
+  --pf-accent: #f43f5e;
+  --pf-accent-hover: #fb7185;
+  --pf-accent-soft: rgba(244, 63, 94, 0.18);
+  --pf-accent-glow: rgba(244, 63, 94, 0.35);
+  --pf-cyan: #fbbf24;
+  --pf-cyan-soft: rgba(251, 191, 36, 0.16);
+  --pf-indigo: #06b6d4;
+  --pf-indigo-soft: rgba(6, 182, 212, 0.16);
   --pf-danger: #f43f5e;
-  --pf-danger-soft: rgba(244, 63, 94, 0.15);
+  --pf-danger-soft: rgba(244, 63, 94, 0.16);
   --pf-success: #10b981;
   --pf-success-soft: rgba(16, 185, 129, 0.15);
-  --pf-checker-a: #161924;
-  --pf-checker-b: #202534;
-  --pf-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
-  --pf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
-  --pf-shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.7);
-  --pf-inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --pf-stage-dot: rgba(255, 255, 255, 0.055);
-  --pf-stage-vignette: inset 0 0 42px rgba(0, 0, 0, 0.55);
-  --pf-swatch-border: rgba(255, 255, 255, 0.18);
+  --pf-checker-a: #1a1228;
+  --pf-checker-b: #261b3a;
+  --pf-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.4);
+  --pf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --pf-shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.75);
+  --pf-inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --pf-stage-dot: rgba(244, 63, 94, 0.07);
+  --pf-stage-vignette: inset 0 0 42px rgba(0, 0, 0, 0.6);
+  --pf-swatch-border: rgba(255, 255, 255, 0.2);
   --pf-canvas-frame-shadow:
-    0 0 0 1px var(--pf-border-strong),
-    0 0 0 4px rgba(0, 0, 0, 0.35),
-    0 18px 42px rgba(0, 0, 0, 0.65);
+    0 0 0 1px #f43f5e,
+    0 0 24px rgba(244, 63, 94, 0.28),
+    0 18px 42px rgba(0, 0, 0, 0.75);
+}
+
+/* ==========================================================================
+   3 NOVAS IDENTIDADES VISUAIS (PRISMATIC FORGE, CYBER-ARTISAN, PIXEL SPIRIT)
+   ========================================================================== */
+.pf-workspace[data-identity='prismatic'] {
+  --pf-bg-app: #070812;
+  --pf-bg-panel: #0e1122;
+  --pf-bg-panel-header: #131830;
+  --pf-bg-hud: rgba(14, 17, 34, 0.94);
+  --pf-bg-elevated: #19203d;
+  --pf-bg-hover: #232c52;
+  --pf-bg-active: #2e3a6b;
+  --pf-bg-viewport: #05060d;
+  --pf-bg-canvas: #0a0d1c;
+  --pf-border: #252e54;
+  --pf-border-subtle: #1b2240;
+  --pf-border-strong: #435391;
+  --pf-text-primary: #f8fafc;
+  --pf-text-secondary: #a5b4fc;
+  --pf-text-muted: #6366f1;
+  --pf-accent: #38bdf8;
+  --pf-accent-hover: #7dd3fc;
+  --pf-accent-soft: rgba(56, 189, 248, 0.16);
+  --pf-accent-glow: rgba(56, 189, 248, 0.34);
+  --pf-cyan: #e879f9;
+  --pf-cyan-soft: rgba(232, 121, 249, 0.16);
+  --pf-indigo: #a855f7;
+  --pf-indigo-soft: rgba(168, 85, 247, 0.18);
+  --pf-checker-a: #12162b;
+  --pf-checker-b: #1c2240;
+  --pf-canvas-frame-shadow:
+    0 0 0 1px #38bdf8,
+    0 0 24px rgba(168, 85, 247, 0.28),
+    0 18px 42px rgba(0, 0, 0, 0.75);
+}
+
+.pf-workspace[data-identity='cyber'] {
+  --pf-bg-app: #050a10;
+  --pf-bg-panel: #0a131e;
+  --pf-bg-panel-header: #0e1b2a;
+  --pf-bg-hud: rgba(10, 19, 30, 0.94);
+  --pf-bg-elevated: #132438;
+  --pf-bg-hover: #1b314b;
+  --pf-bg-active: #234060;
+  --pf-bg-viewport: #03070b;
+  --pf-bg-canvas: #08101a;
+  --pf-border: #1c334d;
+  --pf-border-subtle: #132336;
+  --pf-border-strong: #2b547e;
+  --pf-text-primary: #ecfeff;
+  --pf-text-secondary: #94a3b8;
+  --pf-text-muted: #64748b;
+  --pf-accent: #06b6d4;
+  --pf-accent-hover: #22d3ee;
+  --pf-accent-soft: rgba(6, 182, 212, 0.17);
+  --pf-accent-glow: rgba(6, 182, 212, 0.35);
+  --pf-cyan: #f97316;
+  --pf-cyan-soft: rgba(249, 115, 22, 0.16);
+  --pf-indigo: #10b981;
+  --pf-indigo-soft: rgba(16, 185, 129, 0.16);
+  --pf-checker-a: #0d1926;
+  --pf-checker-b: #15273a;
+  --pf-canvas-frame-shadow:
+    0 0 0 1px #06b6d4,
+    0 0 22px rgba(6, 182, 212, 0.25),
+    0 18px 42px rgba(0, 0, 0, 0.75);
+}
+
+.pf-workspace[data-identity='spirit'] {
+  --pf-bg-app: #0c0812;
+  --pf-bg-panel: #150f1f;
+  --pf-bg-panel-header: #1d142b;
+  --pf-bg-hud: rgba(21, 15, 31, 0.94);
+  --pf-bg-elevated: #261b38;
+  --pf-bg-hover: #33244b;
+  --pf-bg-active: #422e61;
+  --pf-bg-viewport: #08050c;
+  --pf-bg-canvas: #110b1a;
+  --pf-border: #35254d;
+  --pf-border-subtle: #251a36;
+  --pf-border-strong: #583c80;
+  --pf-text-primary: #fff1f2;
+  --pf-text-secondary: #cbd5e1;
+  --pf-text-muted: #94a3b8;
+  --pf-accent: #f43f5e;
+  --pf-accent-hover: #fb7185;
+  --pf-accent-soft: rgba(244, 63, 94, 0.18);
+  --pf-accent-glow: rgba(244, 63, 94, 0.35);
+  --pf-cyan: #fbbf24;
+  --pf-cyan-soft: rgba(251, 191, 36, 0.16);
+  --pf-indigo: #06b6d4;
+  --pf-indigo-soft: rgba(6, 182, 212, 0.16);
+  --pf-checker-a: #1a1228;
+  --pf-checker-b: #261b3a;
+  --pf-canvas-frame-shadow:
+    0 0 0 1px #f43f5e,
+    0 0 24px rgba(244, 63, 94, 0.28),
+    0 18px 42px rgba(0, 0, 0, 0.75);
 }
 
 [data-theme='light'] {
