@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Compass,
   Download,
+  HelpCircle,
   Plus,
   Replace,
   Sliders,
@@ -96,6 +97,7 @@ export const PalettePanel: React.FC = () => {
   const quantizeActiveCelColors = useEditorStore((s) => s.quantizeActiveCelColors);
   const importPaletteFromText = useEditorStore((s) => s.importPaletteFromText);
   const exportActivePaletteToText = useEditorStore((s) => s.exportActivePaletteToText);
+  const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const [customHex, setCustomHex] = useState('#F59E0B');
   const [exportedText, setExportedText] = useState<string | null>(null);
@@ -254,21 +256,33 @@ export const PalettePanel: React.FC = () => {
     <div className="pf-panel" aria-label="Painel de Paletas e Cores">
       <div className="pf-panel__header">
         <span className="pf-panel__title">Paleta de Cores ({palettes.length})</span>
-        <select
-          className="pf-select"
-          aria-label="Selecionar paleta predefinida"
-          value={activePaletteId}
-          onChange={(e) => {
-            setActivePalette(e.target.value);
-            setExportedText(null);
-          }}
-        >
-          {palettes.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} ({p.colors.length})
-            </option>
-          ))}
-        </select>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, flex: 1, justifyContent: 'flex-end' }}>
+          <select
+            className="pf-select"
+            aria-label="Selecionar paleta predefinida"
+            value={activePaletteId}
+            onChange={(e) => {
+              setActivePalette(e.target.value);
+              setExportedText(null);
+            }}
+          >
+            {palettes.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.colors.length})
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="pf-mini-btn"
+            onClick={() => openHelpDialog('layers_palette')}
+            title="Ajuda sobre Paletas de Cores e Círculo Cromático (F1)"
+            aria-label="Ajuda sobre Paleta de Cores"
+            style={{ padding: '3px 5px', flexShrink: 0 }}
+          >
+            <HelpCircle size={12} />
+          </button>
+        </div>
       </div>
 
       {activePalette && (

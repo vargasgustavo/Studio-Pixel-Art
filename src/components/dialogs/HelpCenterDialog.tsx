@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -11,6 +12,8 @@ import {
   HelpCircle,
   Keyboard,
   Layers,
+  Lightbulb,
+  ListFilter,
   Paintbrush,
   Search,
   Sparkles,
@@ -32,99 +35,212 @@ export interface HelpTopicEntry {
 const HELP_CATEGORIES: {
   id: HelpCategoryId;
   label: string;
+  shortDesc: string;
   icon: React.ReactNode;
 }[] = [
-  { id: 'overview', label: '1. Visão Geral & Modos', icon: <Sparkles size={14} /> },
-  { id: 'tools', label: '2. Ferramentas de Desenho', icon: <Paintbrush size={14} /> },
-  { id: 'image_conversion', label: '3. Imagem → Pixel Art & Recorte', icon: <Crop size={14} /> },
-  { id: 'grid_zoom', label: '4. Grade, Alta Resolução & Zoom', icon: <Grid size={14} /> },
-  { id: 'layers_palette', label: '5. Camadas & Paleta de Cores', icon: <Layers size={14} /> },
-  { id: 'animation', label: '6. Animação & Onion Skin', icon: <Film size={14} /> },
-  { id: 'export_files', label: '7. Arquivos, PNG & Sprite Sheet', icon: <FolderOpen size={14} /> },
-  { id: 'shortcuts', label: '8. Atalhos & Solução de Problemas', icon: <Keyboard size={14} /> },
+  {
+    id: 'overview',
+    label: '1. Visão Geral & Modos',
+    shortDesc: 'Fluxo de trabalho nos modos Draw, Animate e Assist, feedback HUD e tela inicial.',
+    icon: <Sparkles size={14} />,
+  },
+  {
+    id: 'tools',
+    label: '2. Ferramentas de Desenho',
+    shortDesc: 'Lápis, Borracha, Balde, Conta-Gotas, Formas Geométricas, Simetria e Seleção.',
+    icon: <Paintbrush size={14} />,
+  },
+  {
+    id: 'image_conversion',
+    label: '3. Imagem → Pixel Art & PDI',
+    shortDesc: 'Recorte proporcional sem distorção, remoção de fundo, dithering e extração de paleta.',
+    icon: <Crop size={14} />,
+  },
+  {
+    id: 'grid_zoom',
+    label: '4. Grade, Alta Resolução & Zoom',
+    shortDesc: 'Grades de 16×16 a 1920×1080 células, Zoom Auto-Fit (10% a 6400%) e Expansão W×H.',
+    icon: <Grid size={14} />,
+  },
+  {
+    id: 'layers_palette',
+    label: '5. Camadas & Círculo Cromático',
+    shortDesc: 'Pilha de camadas, opacidade, 14 paletas curadas, Círculo Cromático HSV e harmonias.',
+    icon: <Layers size={14} />,
+  },
+  {
+    id: 'animation',
+    label: '6. Animação & Onion Skin',
+    shortDesc: 'Timeline quadro a quadro, Onion Skinning, tags e geradores de ciclos assistidos.',
+    icon: <Film size={14} />,
+  },
+  {
+    id: 'export_files',
+    label: '7. Arquivos, PNG & Sprite Sheet',
+    shortDesc: 'Formato nativo .pxforge (PC ↔ Mobile), PNG escalonado, GIF e Atlas para Engines.',
+    icon: <FolderOpen size={14} />,
+  },
+  {
+    id: 'shortcuts',
+    label: '8. Mapa de Atalhos & FAQ',
+    shortDesc: 'Tabela visual completa de teclas de atalho no Desktop, gestos Mobile e solução de dúvidas.',
+    icon: <Keyboard size={14} />,
+  },
+];
+
+const SHORTCUT_GROUPS: {
+  title: string;
+  items: { keys: string[]; action: string }[];
+}[] = [
+  {
+    title: 'Ferramentas de Pintura & Cor',
+    items: [
+      { keys: ['B'], action: 'Lápis Pixel (Bresenham)' },
+      { keys: ['E'], action: 'Borracha (Transparência)' },
+      { keys: ['G'], action: 'Balde de Tinta (Flood Fill)' },
+      { keys: ['I'], action: 'Conta-Gotas (ou Alt + Clique)' },
+      { keys: ['L'], action: 'Linha Reta com Preview' },
+      { keys: ['U'], action: 'Retângulo (Contorno / Cheio)' },
+      { keys: ['O'], action: 'Elipse / Círculo' },
+      { keys: ['M'], action: 'Seleção Retangular' },
+      { keys: ['V'], action: 'Mover Pixels / Seleção' },
+      { keys: ['X'], action: 'Inverter Cor Primária ↔ Secundária' },
+      { keys: ['[', ']'], action: 'Diminuir / Aumentar Pincel (1px..16px)' },
+      { keys: ['F'], action: 'Alternar Forma: Contorno ↔ Preenchida' },
+      { keys: ['S'], action: 'Ciclar Simetria (Off → H → V → 4x)' },
+    ],
+  },
+  {
+    title: 'Transformações & Camadas',
+    items: [
+      { keys: ['H'], action: 'Espelhar Horizontalmente (Flip H)' },
+      { keys: ['Shift', 'H'], action: 'Espelhar Verticalmente (Flip V)' },
+      { keys: ['R'], action: 'Rotacionar 90° Horário' },
+      { keys: ['Shift', 'R'], action: 'Rotacionar 90° Anti-Horário' },
+      { keys: ['Setas'], action: 'Mover Seleção 1px (ou navegar Frames/Camadas)' },
+      { keys: ['Shift', 'Setas'], action: 'Mover Seleção Rápido (4px por passo)' },
+      { keys: ['Shift', 'N'], action: 'Criar Nova Camada em Branco' },
+      { keys: ['Ctrl', 'J'], action: 'Duplicar Camada Ativa' },
+      { keys: ['Ctrl', 'E'], action: 'Mesclar Camada com a Inferior (Merge Down)' },
+    ],
+  },
+  {
+    title: 'Zoom, Grade & Layout da Tela',
+    items: [
+      { keys: ['+', '-'], action: 'Ampliar / Reduzir Zoom (10% a 6400%)' },
+      { keys: ['Ctrl', '+ / -'], action: 'Zoom do Canvas pelo Teclado / Numpad' },
+      { keys: ['0'], action: 'Zoom Auto-Fit & Centralizar Quadro (ou Ctrl+0)' },
+      { keys: ['Scroll'], action: 'Zoom Dinâmico com a Roda do Mouse' },
+      { keys: ['Shift', 'Scroll'], action: 'Deslocar Quadro Horizontalmente (Pan X)' },
+      { keys: ['Espaço', 'Arraste'], action: 'Mover o Quadro Livremente (Pan 2D)' },
+      { keys: ['#'], action: 'Mostrar / Ocultar Grade de Pixels' },
+      { keys: ['K'], action: 'Ativar / Desativar Onion Skinning' },
+      { keys: ['Tab'], action: 'Recolher / Expandir Painel Lateral (Tela Cheia)' },
+      { keys: ['~'], action: 'Recolher / Expandir Linha do Tempo' },
+    ],
+  },
+  {
+    title: 'Projeto, Seleção & Animação',
+    items: [
+      { keys: ['Ctrl', 'N'], action: 'Novo Projeto de Pixel Art (Em Branco)' },
+      { keys: ['Ctrl', 'O'], action: 'Central de Arquivos & Exportação' },
+      { keys: ['Ctrl', 'S'], action: 'Salvar Projeto (.pxforge Atômico)' },
+      { keys: ['Ctrl', 'Z'], action: 'Desfazer Última Ação (Undo)' },
+      { keys: ['Ctrl', 'Y'], action: 'Refazer Ação (ou Ctrl+Shift+Z)' },
+      { keys: ['Ctrl', 'A'], action: 'Selecionar Todo o Quadro' },
+      { keys: ['Ctrl', 'D'], action: 'Limpar Seleção Ativa (ou Esc)' },
+      { keys: ['Ctrl', 'C / X / V'], action: 'Copiar / Recortar / Colar Seleção' },
+      { keys: ['Enter'], action: 'Reproduzir / Pausar Animação' },
+      { keys: [',', '.'], action: 'Frame Anterior / Próximo (ou Alt+Setas)' },
+      { keys: ['Alt', 'N'], action: 'Adicionar Novo Frame na Timeline' },
+      { keys: ['Alt', 'D'], action: 'Duplicar Frame Atual' },
+      { keys: ['F1'], action: 'Abrir Central de Ajuda & Tutoriais (ou ?)' },
+    ],
+  },
 ];
 
 export const HELP_TOPICS: readonly HelpTopicEntry[] = [
   {
     id: 'topic-modes',
     categoryId: 'overview',
-    title: 'Modos de Trabalho (Draw, Animate e Assist)',
-    shortcut: '1 / 2 / 3',
+    title: 'Modos de Trabalho (Draw, Animate e Assist) & Feedbacks HUD',
+    shortcut: '1 / 2 / 3 / Tab',
     summary:
-      'O PixelForge Studio organiza o fluxo criativo em três modos sincronizados que operam sobre o mesmo documento em memória, sem perda de dados ao alternar.',
+      'O PixelForge Studio organiza o fluxo criativo em três modos sincronizados que operam sobre o mesmo documento em memória, com notificações visuais em tempo real (Toast HUD) para cada ação.',
     steps: [
-      'Pressione [1] ou clique em "Draw" no topo para focar na pintura pixel a pixel, camadas e paleta.',
-      'Pressione [2] ou clique em "Animate" para focar na Linha do Tempo (Timeline), frames e Onion Skinning.',
-      'Pressione [3] ou clique em "Assist" para abrir o painel de Assistentes Inteligentes e o Conversor de Imagem Real para Pixel Art.',
+      'Pressione [1] ou clique em "Draw" no topo para focar na pintura pixel a pixel, camadas e paleta de cores.',
+      'Pressione [2] ou clique em "Animate" para focar na Linha do Tempo (Timeline), duração de frames e Onion Skinning.',
+      'Pressione [3] ou clique em "Assist" para destacar o Conversor de Imagem Real para Pixel Art e os Assistentes Inteligentes.',
+      'Observe o Toast Flutuante na base do canvas e a pílula da ferramenta ativa no topo do quadro: eles confirmam instantaneamente cada atalho, cor capturada ou alerta de camada bloqueada.',
     ],
     example:
       'Desenhe seu personagem base no modo Draw [1], gere um ciclo de caminhada no modo Assist [3] e ajuste a duração de cada quadro no modo Animate [2].',
-    tips: 'Você pode recolher o Painel Lateral direito ou a Linha do Tempo nos botões de layout do topo para maximizar a área do canvas.',
+    tips: 'Pressione [Tab] a qualquer momento para recolher o Painel Lateral direito e desenhar com o canvas ampliado.',
   },
   {
     id: 'topic-boot-screen',
     categoryId: 'overview',
-    title: 'Tela de Inicialização Estilo Jogos (Logo em Pixels 4×4 → 32×32)',
+    title: 'Tela de Inicialização com Emblema HD Estático e Progresso dos Módulos',
     summary:
-      'Na abertura do sistema, a insígnia da espada e bigorna do PixelForge Studio é construída progressivamente em resoluções 4×4, 8×8, 16×16 até 32×32 HD.',
+      'Na abertura do sistema (Desktop e Mobile), o emblema oficial 32×32 em alta definição do PixelForge Studio é exibido com o checklist e a barra contínua de inicialização dos subsistemas gráficos.',
     steps: [
-      'Aguarde a conclusão automática da construção dos pixels ou clique em "Entrar no Estúdio Agora" para pular imediatamente.',
-      'Para rever a animação a qualquer momento, clique no emblema "PixelForge Studio" no canto superior esquerdo.',
+      'Acompanhe o carregamento dos 4 módulos (Motor Gráfico 2D, Ferramentas & Paletas, Conversor Imagem → Pixel Art e Timeline) ou clique em "Entrar no Estúdio Agora" para acessar imediatamente.',
+      'Para rever a tela de apresentação a qualquer momento, clique no emblema "PixelForge Studio" no canto superior esquerdo da barra superior.',
     ],
     example:
-      'Demonstra visualmente o conceito de blocagem progressiva (do macro-bloco 4×4 ao refinamento 32×32).',
-    tips: 'A animação é 100% determinística e renderizada via Canvas 2D local sem impacto na memória do projeto.',
+      'Ao iniciar um projeto ou clicar em "Novo" (Ctrl+N), o estúdio entrega um quadro 100% limpo e transparente (1 camada e 1 frame cru), pronto para sua arte.',
+    tips: 'A renderização é 100% local e determinística, sem depender de conexão com a internet.',
   },
   {
     id: 'topic-pencil-eraser-fill',
     categoryId: 'tools',
-    title: 'Lápis Pixel, Borracha, Balde (Flood Fill) e Conta-Gotas',
+    title: 'Lápis Pixel, Borracha, Balde (Flood Fill) e Conta-Gotas Rápido',
     shortcut: 'B / E / G / I (ou Alt+Clique)',
     summary:
-      'Ferramentas fundamentais para pintura precisa de pixels na camada e frame ativos, com suporte a cor primária (botão esquerdo) e cor secundária (botão direito).',
+      'Ferramentas fundamentais para pintura precisa de pixels na camada e frame ativos, com suporte a cor primária (botão esquerdo), cor secundária (botão direito) e visualização da pegada exata do pincel no cursor.',
     steps: [
       'Lápis Pixel [B]: Clique ou arraste no canvas para desenhar traços contínuos interpolados por Bresenham.',
-      'Borracha [E]: Restaura pixels para transparência total (RGBA 0,0,0,0).',
+      'Borracha [E]: Restaura pixels para transparência total (RGBA 0,0,0,0), exibindo cursor tracejado ciano.',
       'Balde de Tinta [G]: Preenche áreas contíguas de mesma cor com algoritmo Flood Fill iterativo.',
-      'Conta-Gotas [I] ou [Alt + Clique]: Captura a cor exata do pixel sob o cursor sem precisar trocar de ferramenta.',
+      'Conta-Gotas [I] ou [Alt + Clique] (ou segurar 1 dedo no celular): Captura a cor exata do pixel sob o cursor e exibe o código #HEX no Toast HUD.',
     ],
     example:
-      'Enquanto desenha com o Lápis [B], segure [Alt] e clique sobre qualquer pixel já pintado para capturar sua cor instantaneamente.',
-    tips: 'Use as teclas [ e ] para diminuir ou aumentar o tamanho do pincel (1px a 5px). Pressione [X] para inverter as cores Primária e Secundária.',
+      'Enquanto desenha com o Lápis [B], segure [Alt] e clique sobre qualquer pixel já pintado para capturar sua cor instantaneamente sem trocar de ferramenta.',
+    tips: 'Use as teclas [ e ] para diminuir ou aumentar o tamanho do pincel (1px a 16px). Pressione [X] para inverter as cores Primária e Secundária.',
   },
   {
     id: 'topic-geometry-symmetry',
     categoryId: 'tools',
     title: 'Formas Geométricas (Linha, Retângulo, Elipse), Simetria e Auto-Outline',
-    shortcut: 'L / U / O',
+    shortcut: 'L / U / O / F / S',
     summary:
-      'Desenha primitivas geométricas com preview não destrutivo em camada temporária antes de confirmar o traço, além de espelhamento em tempo real.',
+      'Desenha primitivas geométricas com preview não destrutivo em camada temporária antes de confirmar o traço, além de espelhamento bilateral ou quádruplo em tempo real.',
     steps: [
-      'Selecione Linha [L], Retângulo [U] ou Elipse [O] na barra esquerda.',
-      'Ative "Cheio" na barra esquerda se desejar formas preenchidas em vez de apenas contorno.',
-      'Ative Simetria Horizontal (H), Vertical (V) ou Quádrupla (4x) para espelhar seus traços automaticamente.',
-      'Clique em "+Borda" (Auto-Outline) na barra esquerda para gerar contorno automático de 1px ao redor da silhueta com a cor primária.',
+      'Selecione Linha [L], Retângulo [U] ou Elipse [O] na barra esquerda ou pelo teclado.',
+      'Pressione [F] (ou clique em "Line / Full" na barra esquerda) para alternar entre formas em contorno ou preenchidas.',
+      'Pressione [S] (ou o botão de Simetria na barra esquerda) para alternar entre Simetria Horizontal (SimH), Vertical (SimV) ou Quádrupla (SimHV).',
+      'Clique no ícone de Escudo (Auto-Outline) na barra esquerda para gerar contorno automático de 1px ao redor da silhueta com a cor primária.',
     ],
     example:
-      'Ative a Simetria Horizontal (H) ao desenhar rostos, armaduras, escudos ou poções para garantir proporção bilateral perfeita na metade do tempo.',
+      'Ative a Simetria Horizontal [S] ao desenhar rostos, armaduras, escudos ou poções para garantir proporção bilateral perfeita na metade do tempo.',
     tips: 'Durante o arraste de uma forma geométrica, pressione [Esc] para cancelar o traço antes de soltar o botão do mouse.',
   },
   {
     id: 'topic-selection-move-transform',
     categoryId: 'tools',
-    title: 'Seleção Retangular, Seleção por Cor, Mover e Transformações',
-    shortcut: 'M / V / Ctrl+C / Ctrl+X / Ctrl+V',
+    title: 'Seleção Retangular, Mover e Transformações Rápidas (Flip & Rotação)',
+    shortcut: 'M / V / H / R / Ctrl+A / Ctrl+D',
     summary:
-      'Permite isolar regiões retangulares ou por cor para copiar, recortar, colar, mover com as setas do teclado, espelhar (Flip) ou girar 90°.',
+      'Permite isolar regiões do sprite para copiar, recortar, colar, deslocar com precisão de 1px ou 4px, espelhar (Flip) ou girar 90°.',
     steps: [
-      'Escolha Seleção Retangular [M] e arraste sobre a área desejada, ou clique em "Cor" na barra esquerda para selecionar todos os pixels da cor primária.',
-      'Use [Ctrl+C] para copiar, [Ctrl+X] para recortar e [Ctrl+V] para colar.',
-      'Com a ferramenta Mover [V] ou uma seleção ativa, arraste com o mouse ou use as Setas do Teclado para deslocar 1 pixel por vez.',
-      'Use os botões de Espelhar Horizontal/Vertical e Rotacionar 90° na barra esquerda para transformar a região.',
+      'Escolha Seleção Retangular [M] e arraste sobre a área desejada, ou pressione [Ctrl+A] para selecionar todo o quadro.',
+      'Use [Ctrl+C] para copiar, [Ctrl+X] para recortar, [Ctrl+V] para colar e [Ctrl+D] (ou Esc) para limpar a seleção.',
+      'Com a ferramenta Mover [V] ou uma seleção ativa, use as Setas do Teclado para mover 1px por vez, ou [Shift + Setas] para mover 4px por vez.',
+      'Pressione [H] para Espelhar Horizontalmente, [Shift+H] para Espelhar Verticalmente, [R] para Girar 90° Horário e [Shift+R] para Girar 90° Anti-Horário.',
     ],
     example:
-      'Para ajustar a altura da cabeça de um personagem, selecione-a com [M] e pressione a Seta para Baixo uma vez.',
-    tips: 'Pressione [Esc] para limpar a seleção ativa a qualquer momento.',
+      'Para ajustar a posição da cabeça de um personagem, selecione-a com [M] e pressione a Seta para Baixo uma vez.',
+    tips: 'Quando nenhuma seleção está ativa nas outras ferramentas, as Setas Esquerda/Direita navegam pelos frames e Cima/Baixo trocam a camada ativa!',
   },
   {
     id: 'topic-image-crop-conversion',
@@ -133,15 +249,30 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     summary:
       'Converte qualquer foto ou imagem real (PNG, JPG, WebP) para as dimensões exatas da grade selecionada, impedindo achatamento ou deformação quando as proporções são diferentes.',
     steps: [
-      'No painel lateral direito (aba Assistentes → Criação), clique em "Escolher Imagem Real (PNG / JPG / WebP)..." ou escolha um dos exemplos.',
+      'No topo do painel lateral direito (card em destaque "Imagem Real → Pixel Art"), clique em "Escolher Imagem Real (PNG / JPG / WebP)...".',
       'Se a proporção da imagem original for diferente da grade (ex.: foto horizontal 1920×1080 para uma grade vertical 40×56), a janela "Enquadramento e Recorte Proporcional" abre automaticamente.',
-      'Arraste a moldura azul sobre a imagem original (ou use os botões Esquerda, Centro, Direita, Topo, Base e o controle de Zoom 1.0x a 4.0x) para escolher qual região preservar.',
+      'Arraste a moldura azul sobre a imagem original (ou use os botões Esquerda, Centro, Direita, Topo, Base e os sliders de Posição X, Posição Y e Zoom 1.0x a 4.0x) para escolher qual região preservar.',
       'As áreas escuras fora da moldura são descartadas para manter a proporção 1:1 perfeita, enquanto o preview à direita mostra o resultado exato em Pixel Art.',
-      'Escolha o Algoritmo de Redução: "Média de Área (Box Filter)" para fotos suaves, "Cor Dominante" para preservar contornos nítidos ou "Nearest-Neighbor".',
     ],
     example:
-      'Ao importar uma foto Full HD 1920×1080 em uma grade 40×56, o sistema cria uma janela vertical de 771×1080px. Você posiciona a janela sobre o personagem e obtém um sprite 40×56 sem nenhuma deformação.',
-    tips: 'Você pode reabrir o enquadramento a qualquer momento clicando em "Ajustar Enquadramento / Recorte" no painel lateral ou no botão "Enquadrar" acima da referência.',
+      'Ao importar uma foto Full HD 1920×1080 em uma grade 40×56, o sistema calcula uma janela vertical de 771×1080px. Você posiciona a janela sobre o personagem e obtém um sprite 40×56 sem nenhuma deformação.',
+    tips: 'Você pode reabrir o enquadramento a qualquer momento clicando em "Ajustar Enquadramento / Recorte" no painel lateral ou em "Enquadrar" acima da referência.',
+  },
+  {
+    id: 'topic-pdi-presets-bg-removal',
+    categoryId: 'image_conversion',
+    title: 'Pipeline PDI Avançado: Presets 1-Clique, Remoção de Fundo, Dithering e Extração de Paleta',
+    summary:
+      'Transforma fotos reais em sprites autênticos de jogos usando amostragem com realce de bordas (Sobel), remoção inteligente de fundo pelas bordas, quantização K-Means++ perceptual e matrizes de dithering.',
+    steps: [
+      'Escolha um dos 5 Perfis Rápidos em 1 Clique: "Sprite Limpo", "Sem Fundo + Borda", "16-Bit Dither", "8-Bit Retrô" ou "4 Cores GB".',
+      'Fundo da Imagem: Use "Recortar Fundo (Bordas)" (Flood-Fill BFS nos 4 cantos que remove o fundo externo preservando cores claras internas como olhos ou armaduras) ou "Chroma-Key Global".',
+      'Textura / Dithering e Limite de Cores: Escolha entre 4 e 64 cores com "Sem Dither (Clusters Limpos)", "Atkinson", "Bayer 4×4" ou "Bayer 2×2".',
+      'Ative "Limpar Ruído" (remove pixels órfãos isolados), "Contorno 1px" e clique em "Extrair Paleta" para criar uma paleta no estúdio com as cores exatas da imagem convertida!',
+    ],
+    example:
+      'Importe a foto de um personagem em fundo branco, clique no preset "Sem Fundo + Borda" e depois em "+ Camada Editável" para obter o sprite recortado e contornado em 1 segundo.',
+    tips: 'Abra a seção "Ajustes Finos (Contraste, Saturação, Nitidez)" para realçar os traços antes da pixelização.',
   },
   {
     id: 'topic-reference-modes',
@@ -153,12 +284,11 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
       'Modo "Do Lado": Exibe um quadro sincronizado ao lado esquerdo do seu canvas com o mesmo zoom, ideal para observar e copiar detalhes.',
       'Modo "Por Baixo": Coloca a imagem sob a grade de pixels com opacidade ajustável (10% a 100%), funcionando como mesa de luz (Tracing) para desenhar por cima.',
       'Modo "Ambos": Mantém simultaneamente o painel lateral e a imagem translúcida por baixo.',
-      'Alterne entre "Em Pixel Art" e "Imagem Original" (ambos respeitam o seu recorte proporcional!).',
-      'Clique em "Transformar em Camada Editável" (ou "+ Camada") para gravar a conversão em uma nova camada do projeto (reversível com Ctrl+Z).',
+      'Clique em "+ Camada Editável" para gravar a conversão em uma nova camada do projeto (100% reversível com Ctrl+Z).',
     ],
     example:
       'Ative o modo "Por Baixo" com opacidade em 40% para contornar a silhueta com o Lápis [B] na Camada 1 mantendo a referência limpa.',
-    tips: 'A imagem de referência no modo "Por Baixo" nunca interfere na exportação PNG a menos que você clique em "Transformar em Camada Editável".',
+    tips: 'A imagem de referência no modo "Por Baixo" nunca interfere na exportação PNG a menos que você clique em "+ Camada Editável".',
   },
   {
     id: 'topic-grid-high-res',
@@ -168,82 +298,98 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     summary:
       'O sistema separa a resolução lógica da grade (número real de células no buffer) da escala visual de exibição na tela, suportando desde 16×16 até 1920×1080 células.',
     steps: [
-      'Para criar um projeto em qualquer resolução (ex.: 40×56, 64×64 ou 1920×1080), clique em "Novo" (Ctrl+N) e escolha um preset ou digite Largura × Altura.',
+      'Para criar um projeto em qualquer resolução (ex.: 40×56, 64×64 ou 1920×1080), clique em "Novo" (Ctrl+N) e escolha um dos 8 presets na grade 4×2 ou digite Largura × Altura.',
       'O sistema calcula automaticamente o Zoom Auto-Fit (de 10% a 1600%) para que toda a grade caiba na janela desde o primeiro instante (ex.: 33% para 1920×1080).',
       'Para expandir ou alterar o tamanho de uma arte já iniciada (ex.: mudar de 50×50 para 75×75), clique no botão "Expandir / W×H" na barra superior do canvas, escolha a âncora (Topo-Esquerda ou Centralizar) e clique em "Aplicar".',
-      'Use a roda do mouse (Scroll) ou [+] e [-] para aproximar até 6400% para editar célula por célula, e segure [Espaço + Arraste] para navegar (Pan) por toda a área.',
+      'Use a roda do mouse (Scroll), [+ / -] ou [Ctrl++ / Ctrl+-] para aproximar até 6400% e segure [Espaço + Arraste] para navegar (Pan) por toda a área.',
     ],
     example:
-      'Em uma grade 1920×1080, visualize o quadro completo em 33% de zoom, dê zoom para 800% na região do rosto, edite célula por célula com a grade [#] visível e pressione [0] para voltar à visão geral completa.',
-    tips: 'Por otimização visual (Level-of-Detail), as linhas de grade de 1px [#] são exibidas automaticamente quando o zoom é >= 400% (4px por célula), evitando que a grade escureça a imagem em zooms reduzidos.',
+      'Em uma grade 1920×1080, visualize o quadro completo em 33% de zoom, dê zoom para 800% na região do rosto, edite célula por célula com a grade [#] visível e pressione [0] para voltar à visão geral.',
+    tips: 'Por otimização visual (Level-of-Detail), as linhas de grade de 1px [#] são exibidas automaticamente quando o zoom é >= 400% (4px por célula).',
   },
   {
     id: 'topic-layers-palettes',
     categoryId: 'layers_palette',
-    title: 'Gestão de Camadas (Layers), Blend Modes e Paletas de Cores',
+    title: 'Gestão de Camadas (Layers), Desbloqueio Rápido e Operações de Pilha',
+    shortcut: 'Shift+N / Ctrl+J / Ctrl+E',
     summary:
-      'Organize sua arte em múltiplas camadas independentes com modos de mesclagem Porter-Duff e gerencie paletas profissionais.',
+      'Organize sua arte em múltiplas camadas independentes com controle de opacidade, visibilidade, bloqueio contra edição acidental e mesclagem.',
     steps: [
-      'No painel "Camadas", use [+] para criar camada, Duplicar, Mesclar para Baixo (Merge Down), Ocultar (Olho) ou Bloquear (Cadeado).',
-      'Ajuste a Opacidade (0% a 100%) e o Modo de Mesclagem (Normal, Multiply para sombras, Add para brilho/fogo, Overlay para contraste).',
-      'No painel "Paleta & Cores", clique com botão esquerdo em uma cor para definir a Primária ou botão direito para a Secundária.',
-      'Use "Reduzir Cores" para quantizar automaticamente a camada ou "Trocar Cor" para substituir uma cor em todo o quadro ou documento.',
+      'No painel "Camadas", use [+] (ou Shift+N) para criar camada, Renomear (duplo clique), Duplicar (Ctrl+J), Mesclar para Baixo (Ctrl+E), Mover Ordem, Ocultar (Olho) ou Bloquear (Cadeado).',
+      'Se tentar desenhar em uma camada bloqueada ou oculta, o sistema exibe um alerta no Toast HUD e um botão vermelho "Camada Bloqueada (Desbloquear)" no topo do canvas para liberá-la em 1 clique.',
+      'Ajuste a Opacidade (0% a 100%) no controle deslizante para criar efeitos de transparência, vidro, sombras ou rascunhos.',
     ],
     example:
-      'Crie uma camada acima do personagem com modo "Multiply" e opacidade 60% para pintar sombras sem perder as cores originais da camada inferior.',
-    tips: 'Você pode importar e exportar paletas nos formatos padrão da indústria (.GPL do GIMP/Aseprite, .PAL JASC e lista .HEX).',
+      'Crie uma camada separada acima do personagem com opacidade 65% para testar sombras e detalhes sem alterar os pixels da camada base.',
+    tips: 'Use as Setas para Cima e para Baixo (quando nenhuma seleção estiver ativa) para alternar rapidamente entre as camadas da lista.',
+  },
+  {
+    id: 'topic-color-wheel-palettes',
+    categoryId: 'layers_palette',
+    title: 'Círculo Cromático Interativo (HSV), Harmonias em 1 Clique e 14 Paletas Curadas',
+    shortcut: 'X / Alt+Clique',
+    summary:
+      'Escolha entre 14 paletas clássicas de Pixel Art e consoles retrô ou crie qualquer matiz personalizado no Círculo Cromático HSV com sugestões automáticas de harmonia.',
+    steps: [
+      'No seletor do painel "Paleta de Cores (14)", alterne entre PixelForge Master 16, PICO-8, Sweetie 16, Endesga 32, DawnBringer 16/32, Game Boy DMG, NES Classic, Cyberpunk Neon, Pastel Dreams, Outono Medieval, Oceano Abissal, Inferno Solar e Noir Monocromático.',
+      'No "Círculo Cromático & Cor Personalizada", escolha se deseja editar a Cor Primária ou Secundária e arraste diretamente na roda de matiz/saturação.',
+      'Ajuste os sliders de largura total de "Brilho / Luz (5% a 100%)" e "Saturação (0% a 100%)" abaixo do círculo ou clique no quadrado da cor para abrir o seletor nativo do sistema.',
+      'Clique nos 4 botões de "Harmonias Cromáticas (1 Clique)" (Compl., Anál. -, Anál. +, Luz/Som.) para aplicar cores harmônicas ou clique em "+ Salvar na Paleta".',
+    ],
+    example:
+      'Ao escolher um tom de azul para uma armadura no Círculo Cromático, clique na harmonia "Luz/Som." para obter instantaneamente o tom de sombreamento ideal e salve-o na paleta.',
+    tips: 'Você também pode importar e exportar paletas nos formatos padrão .GPL (GIMP/Aseprite), .PAL e .HEX, além de usar "Trocar Cor" e "Reduzir (8)".',
   },
   {
     id: 'topic-animation-timeline',
     categoryId: 'animation',
     title: 'Animação Frame a Frame, Onion Skinning e Ciclos Assistidos',
-    shortcut: 'Enter / K / , / .',
+    shortcut: 'Enter / K / , / . / Alt+N',
     summary:
-      'Crie animações fluidas com controle individual de tempo por quadro (ms), visualização fantasma dos quadros vizinhos (Onion Skin) e geradores procedurais.',
+      'Crie animações 2D fluidas com controle individual de tempo por quadro (ms), visualização fantasma dos quadros vizinhos (Onion Skin) e geradores procedurais.',
     steps: [
-      'Na Linha do Tempo inferior, clique em "+ Frame" ou "Duplicar" para adicionar quadros à animação.',
-      'Use [,] e [.] para avançar ou retroceder quadro a quadro, e [Enter] para dar Play/Pause.',
-      'Pressione [K] (ou o ícone Onion no topo) para ativar o Onion Skinning: o quadro anterior aparece em tom avermelhado e o posterior em tom esverdeado/ciano.',
-      'Na aba Assistentes → Animação, gere ciclos prontos (Idle, Walk, Run, Jump, Attack, Hit), crie quadros intermediários (+ In-Between) ou estabilize a linha do chão.',
+      'Na Linha do Tempo inferior, clique em "+ Novo Frame" (Alt+N) ou "Duplicar" (Alt+D) para adicionar quadros à animação.',
+      'Use [,] e [.] (ou Alt + Setas Esquerda/Direita) para navegar quadro a quadro, e [Enter] para dar Play/Pause.',
+      'Pressione [K] para ativar o Onion Skinning: o quadro anterior aparece em tom avermelhado e o posterior em tom ciano/esverdeado.',
+      'Na aba Assistentes → Animação, gere ciclos prontos (Idle, Walk, Run, Jump, Attack, Hit), crie quadros intermediários (+ In-Between) ou estabilize a linha dos pés.',
     ],
     example:
-      'Desenhe seu personagem parado no Frame 1, selecione o template "Walk Cycle (Caminhada)" no Assistente de Animação e clique em "Gerar Ciclo" para criar os quadros de caminhada automaticamente.',
-    tips: 'Crie Tags na Timeline (ex.: "idle" de 1 a 4, "run" de 5 a 8) para exportar animações nomeadas para motores de jogos.',
+      'Desenhe seu personagem parado no Frame 1, selecione o template "Walk Cycle (Caminhada)" no Assistente de Animação e clique em "Gerar Ciclo" para criar os 4 quadros de caminhada automaticamente.',
+    tips: 'Crie Tags na Timeline (ex.: "idle", "run") para organizar e reproduzir sub-ciclos independentes.',
   },
   {
     id: 'topic-export-persistence',
     categoryId: 'export_files',
-    title: 'Arquivos .pxforge, Exportação PNG Escalonada, GIF e Sprite Sheets',
+    title: 'Arquivos .pxforge (PC ↔ Mobile), PNG Escalonado, GIF e Sprite Sheets',
     shortcut: 'Ctrl+S / Ctrl+O',
     summary:
-      'Salve seu projeto completo com todas as camadas e frames no formato nativo .pxforge ou exporte arte final para redes sociais e engines (Godot, Unity, Phaser).',
+      'Salve seu projeto completo com todas as camadas e frames no formato nativo .pxforge (com verificação CRC32) ou exporte arte final para redes sociais e motores de jogos.',
     steps: [
       'Clique em "Arquivos" (Ctrl+O) para abrir a Central de Persistência e Exportação.',
-      'Salve em formato nativo (.pxforge) para preservar camadas, frames, tags e paletas.',
-      'Exporte o frame ativo em PNG com escala inteira perfeita (1x, 2x, 4x, 8x, 16x) sem borramento.',
-      'Exporte GIF Animado ou Sprite Sheet (Atlas PNG + JSON compatível com Phaser 3, Godot 4 e Unity).',
+      'Salve em formato nativo (.pxforge) para preservar camadas, frames, tags e paletas, podendo transferir o projeto livremente entre o App Desktop Windows e o App Mobile Android.',
+      'Exporte o frame ativo em PNG com escala inteira perfeita (1x, 2x, 4x, 8x) sem borramento.',
+      'Exporte GIF Animado, Sequência PNG, arquivo compatível com Aseprite (.aseprite) ou Sprite Sheet (Atlas PNG + JSON para Godot 4, Unity 2D e Unreal Paper2D).',
     ],
     example:
-      'Um sprite 32×32 exportado em PNG com escala 10x gera uma imagem nítida de 320×320px pronta para postar sem que redes sociais borrem os pixels.',
-    tips: 'Na aba Assistentes → IA & Sistema, você pode acionar snapshots de Autosave instantâneos no armazenamento local.',
+      'Um sprite 32×32 exportado em PNG com escala 8x gera uma imagem nítida de 256×256px pronta para publicar sem perda de nitidez.',
+    tips: 'Na aba Assistentes → IA & Sistema, você pode acionar snapshots de Autosave instantâneos e medir a taxa de FPS do motor.',
   },
   {
     id: 'topic-shortcuts-troubleshooting',
     categoryId: 'shortcuts',
-    title: 'Mapa Completo de Atalhos e Solução de Problemas Comuns (FAQ)',
-    shortcut: 'F1',
+    title: 'Gestos Multi-Toque no Celular & Solução de Problemas Comuns (FAQ)',
+    shortcut: 'F1 / ?',
     summary:
-      'Referência rápida de todos os comandos de teclado e respostas para as dúvidas mais frequentes.',
+      'Guia de gestos táteis do aplicativo Android e respostas rápidas para as dúvidas mais frequentes durante a edição.',
     steps: [
-      'Ferramentas: [B] Lápis | [E] Borracha | [G] Balde | [I] Conta-Gotas | [L] Linha | [U] Retângulo | [O] Elipse | [M] Seleção | [V] Mover | [X] Trocar Cores | [ / ] Tamanho do Pincel | [F] Forma Cheia/Linha | [S] Ciclar Simetria.',
-      'Transformações & Camadas: [H] Espelhar Horizontal | [Shift+H] Espelhar Vertical | [R] Girar 90° Horário | [Shift+R] Girar 90° Anti-Horário | [Shift+N] Nova Camada | [Ctrl+J] Duplicar Camada | [Ctrl+E] Mesclar Abaixo.',
-      'Navegação & Vista: [Scroll] ou [+ / -] ou [Ctrl++ / Ctrl+-] Zoom (10% a 6400%) | [0] ou [Ctrl+0] Auto-Fit / Centralizar | [Espaço + Arraste] ou [Shift+Scroll] Pan | [#] Grade | [K] Onion Skin | [Tab] Recolher Painel Lateral | [~] Recolher Timeline | [F1] Ajuda.',
-      'Projeto & Edição: [Ctrl+N] Novo | [Ctrl+O] Arquivos | [Ctrl+S] Salvar | [Ctrl+Z] Desfazer | [Ctrl+Y / Ctrl+Shift+Z] Refazer | [Ctrl+A] Selecionar Tudo | [Ctrl+D] Limpar Seleção | [Ctrl+C / X / V] Copiar / Recortar / Colar | [Setas / Shift+Setas] Mover 1px / 4px.',
-      'Animação & Modos: [1] Modo Draw | [2] Modo Animate | [3] Modo Assist | [Enter] Play/Pause | [, / .] ou [Alt+Setas] Frame Anterior/Próximo | [Alt+N] Novo Frame | [Alt+D] Duplicar Frame | [Home] Primeiro Frame.',
+      'No App Mobile (Android): Use o movimento de Pinça com 2 Dedos (abrir/fechar) em qualquer lugar do palco para ampliar ou reduzir o Zoom (15% a 3200%) e mover o quadro simultaneamente.',
+      'No App Mobile (Android): Dê um Toque Rápido com 2 Dedos para Desfazer (Undo), Toque Rápido com 3 Dedos para Refazer (Redo), ou Segure 1 Dedo sobre o pixel (Long-Press) para acionar o Conta-Gotas Rápido.',
+      'FAQ 1 — "Por que não consigo pintar no quadro?": Verifique se a camada ativa está bloqueada ou oculta. Clique no botão vermelho "Camada Bloqueada (Desbloquear)" que aparece no topo do canvas.',
+      'FAQ 2 — "Por que a grade (#) não aparece em um quadro 1920×1080 em zoom baixo?": Por otimização visual (LOD), a grade de 1px aparece automaticamente quando o zoom é >= 400% (aproxime com + ou Scroll).',
     ],
     example:
-      'Problema: "Por que a linha da grade (#) sumiu ao criar um quadro 1920×1080?" → Solução: Em zoom abaixo de 400%, cada célula tem menos de 4px na tela; dê zoom [+] até 400% ou mais para ver a grade individual de cada célula.',
-    tips: 'Problema: "Não consigo pintar no quadro!" → Verifique no painel Camadas se a camada ativa não está bloqueada (ícone de cadeado) ou oculta (ícone de olho).',
+      'No celular, se você começar a apoiar o 1º dedo e logo em seguida colocar o 2º dedo para fazer pinça de zoom, o sistema cancela automaticamente o ponto inicial para nunca sujar sua arte!',
+    tips: 'Consulte abaixo a Tabela Visual Completa de Atalhos de Teclado do Desktop.',
   },
 ];
 
@@ -253,62 +399,70 @@ const GUIDED_TOUR_STEPS: {
   description: string;
   actionHint: string;
   highlightArea: string;
+  keys: string[];
 }[] = [
   {
     title: '1. Barra Superior Compacta e Modos de Trabalho',
     badge: 'Passo 1 de 7',
     description:
-      'No topo ficam as ações rápidas de Projeto (Novo, Arquivos, Salvar, Desfazer/Refazer), os 3 modos de fluxo (Draw [1], Animate [2], Assist [3]) e os botões de visualização (Grade [#], Onion Skin [K], Recolher Painéis e Ajuda [F1]).',
+      'No topo ficam as ações rápidas de Projeto (Novo, Arquivos, Salvar, Desfazer/Refazer), os 3 modos de fluxo (Draw [1], Animate [2], Assist [3]) e os botões de visualização (Grade [#], Onion Skin [K], Recolher Painéis [Tab] e Ajuda [F1]).',
     actionHint: 'Dica: Passe o mouse sobre qualquer ícone para ver sua explicação e atalho de teclado.',
     highlightArea: 'TopMenuBar (Topo da Tela)',
+    keys: ['1', '2', '3', 'Ctrl+N', 'Ctrl+S'],
   },
   {
     title: '2. Ferramentas de Desenho, Geometria e Simetria',
     badge: 'Passo 2 de 7',
     description:
-      'Na barra vertical à esquerda estão o Lápis [B], Borracha [E], Conta-Gotas [I], Balde [G], Linha [L], Retângulo [U], Elipse [O], Seleção [M] e Mover [V], além do tamanho do pincel, Simetria (H/V/4x), Auto-Outline e seletores de Cor Primária/Secundária [X].',
+      'Na barra vertical à esquerda estão o Lápis [B], Borracha [E], Conta-Gotas [I], Balde [G], Linha [L], Retângulo [U], Elipse [O], Seleção [M] e Mover [V], além do tamanho do pincel ([ e ]), Simetria [S], Forma Cheia [F] e inversão de cores [X].',
     actionHint: 'Dica: Segure [Alt + Clique] no canvas a qualquer momento para capturar uma cor rapidamente.',
     highlightArea: 'ToolBar (Coluna Esquerda)',
+    keys: ['B', 'E', 'G', 'I', 'X', '[ / ]', 'S'],
   },
   {
-    title: '3. Quadro de Pixel Art (16×16 até 1920×1080) e Expansão W×H',
+    title: '3. Quadro de Pixel Art (16×16 até 1920×1080), Feedbacks HUD e Expansão W×H',
     badge: 'Passo 3 de 7',
     description:
-      'O Canvas suporta desde micro-sprites 16×16 até grades Full HD 1920×1080 com Zoom Auto-Fit automático (10% a 6400%). Precisa aumentar o quadro no meio da arte (ex.: 50×50 → 75×75)? Clique em "Expandir / W×H" na barra do canvas!',
-    actionHint: 'Dica: Segure [Espaço] e arraste com o mouse para mover o quadro (Pan) em qualquer nível de zoom.',
+      'O Canvas suporta desde micro-sprites 16×16 até grades Full HD 1920×1080 com Zoom Auto-Fit (10% a 6400%), cursor com a pegada real do pincel e Toast HUD flutuante na base confirmando cada ação!',
+    actionHint: 'Dica: Segure [Espaço] e arraste com o mouse para mover o quadro (Pan) ou clique em "Expandir / W×H".',
     highlightArea: 'CanvasViewport (Centro)',
+    keys: ['+ / -', '0', 'Espaço+Arraste', '#'],
   },
   {
-    title: '4. Conversor de Imagem Real → Pixel Art com Enquadramento Proporcional',
+    title: '4. Conversor de Imagem Real → Pixel Art com PDI Avançado',
     badge: 'Passo 4 de 7',
     description:
-      'No painel direito (Assistentes), carregue qualquer foto real (PNG/JPG/WebP). Se a foto tiver proporção diferente da grade (ex.: 1920×1080 para 40×56), o sistema abre o Enquadramento Proporcional estilo foto de perfil — recortando sem jamais achatar ou deformar seus pixels!',
-    actionHint: 'Dica: Use a imagem convertida "Do Lado", "Por Baixo" (para desenhar por cima) ou transforme em "+ Camada Editável".',
-    highlightArea: 'Painel Assistentes → Imagem Real para Pixel Art',
+      'No topo do painel direito, carregue qualquer foto real (PNG/JPG/WebP). Use o Enquadramento Proporcional sem distorção, os 5 Presets de 1 Clique, Remoção de Fundo pelas Bordas, Dithering e "Extrair Paleta"!',
+    actionHint: 'Dica: Posicione a referência "Do Lado", "Por Baixo" (mesa de luz) ou aplique como "+ Camada Editável".',
+    highlightArea: 'Imagem Real → Pixel Art (Destaque)',
+    keys: ['3', 'Ctrl+Z'],
   },
   {
-    title: '5. Camadas (Layers), Blend Modes e Paletas de Cores',
+    title: '5. Camadas, 14 Paletas Curadas e Círculo Cromático HSV',
     badge: 'Passo 5 de 7',
     description:
-      'No painel lateral direito você gerencia a pilha de Camadas (visibilidade, bloqueio, opacidade e modos Multiply/Add/Overlay) e a Paleta de Cores (com importação .GPL/.HEX, redução automática de cores e troca global).',
-    actionHint: 'Dica: Clique no ícone de Painel Lateral no topo se quiser recolher o inspetor e desenhar em tela cheia.',
-    highlightArea: 'RightDock (Coluna Direita)',
+      'Gerencie a pilha de Camadas (opacidade, bloqueio, duplicação e mesclagem) e explore as 14 paletas clássicas ou o Círculo Cromático interativo com sliders de Brilho/Saturação em largura total e 4 Harmonias em 1 clique.',
+    actionHint: 'Dica: Pressione [Tab] se quiser recolher o painel lateral e desenhar em tela cheia.',
+    highlightArea: 'RightDock (Camadas & Cores)',
+    keys: ['Tab', 'Shift+N', 'Ctrl+J', 'Ctrl+E'],
   },
   {
     title: '6. Linha do Tempo (Timeline), Frames e Onion Skinning',
     badge: 'Passo 6 de 7',
     description:
       'Na parte inferior você adiciona, duplica e reordena quadros de animação, ajusta a duração em milissegundos (ms), cria Tags de ciclo e ativa o Onion Skin [K] para enxergar os quadros anterior e seguinte.',
-    actionHint: 'Dica: Pressione [Enter] para testar a animação em tempo real.',
-    highlightArea: 'TimelinePanel (Rodapé Superior)',
+    actionHint: 'Dica: Pressione [Enter] para testar a animação em tempo real ou [,] e [.] para avançar quadro a quadro.',
+    highlightArea: 'TimelinePanel (Rodapé)',
+    keys: ['Enter', 'K', ',', '.', 'Alt+N'],
   },
   {
     title: '7. Telemetria em Tempo Real e Central de Ajuda (F1)',
     badge: 'Passo 7 de 7',
     description:
-      'A barra de status inferior mostra as coordenadas exatas (X, Y) da célula sob o cursor, a memória de histórico Undo/Redo e o botão rápido "F1: Ajuda" para abrir a documentação completa quando precisar.',
-    actionHint: 'Você concluiu o Tour! Clique em "Concluir Tour" ou abra a Central de Ajuda para explorar tutoriais detalhados.',
+      'A barra de status inferior mostra as coordenadas exatas (X, Y) da célula sob o cursor, a memória de histórico Undo/Redo e o botão rápido "F1: Ajuda" para consultar a documentação e o mapa de atalhos quando precisar.',
+    actionHint: 'Você concluiu o Tour! Clique em "Concluir Tour" ou abra a Central de Ajuda para explorar os tutoriais.',
     highlightArea: 'StatusBar & Central de Ajuda',
+    keys: ['F1', '?'],
   },
 ];
 
@@ -325,6 +479,23 @@ export const HelpCenterDialog: React.FC = () => {
   const closeGuidedTour = useEditorStore((s) => s.closeGuidedTour);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewAllCategories, setViewAllCategories] = useState(false);
+  const topicsContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Sempre rola o painel de conteúdo de volta para o topo ao trocar de categoria ou pesquisar
+  useEffect(() => {
+    if (topicsContainerRef.current && typeof topicsContainerRef.current.scrollTo === 'function') {
+      topicsContainerRef.current.scrollTo({ top: 0 });
+    }
+  }, [helpCategoryId, searchQuery, viewAllCategories, isHelpDialogOpen]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const cat of HELP_CATEGORIES) {
+      counts[cat.id] = HELP_TOPICS.filter((t) => t.categoryId === cat.id).length;
+    }
+    return counts;
+  }, []);
 
   const filteredTopics = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -339,10 +510,19 @@ export const HelpCenterDialog: React.FC = () => {
           t.steps.some((s) => s.toLowerCase().includes(q))
       );
     }
+    if (viewAllCategories) {
+      return HELP_TOPICS;
+    }
     return HELP_TOPICS.filter((t) => t.categoryId === helpCategoryId);
-  }, [searchQuery, helpCategoryId]);
+  }, [searchQuery, helpCategoryId, viewAllCategories]);
 
+  const activeCategoryMeta =
+    HELP_CATEGORIES.find((c) => c.id === helpCategoryId) ?? HELP_CATEGORIES[0]!;
   const currentTourStep = GUIDED_TOUR_STEPS[guidedTourStep] ?? GUIDED_TOUR_STEPS[0]!;
+  const showShortcutCheatSheet =
+    viewAllCategories ||
+    helpCategoryId === 'shortcuts' ||
+    searchQuery.trim().toLowerCase().includes('atalho');
 
   return (
     <>
@@ -354,158 +534,287 @@ export const HelpCenterDialog: React.FC = () => {
           aria-modal="true"
           aria-labelledby="pf-help-center-title"
           data-testid="help-center-dialog"
+          onClick={closeHelpDialog}
         >
-          <div className="pf-modal" style={{ width: '820px', maxWidth: '96vw', maxHeight: '88vh' }}>
+          <div className="pf-help-modal" onClick={(e) => e.stopPropagation()}>
+            {/* Cabeçalho Principal */}
             <div className="pf-modal__header">
               <div className="pf-modal__title-wrap">
-                <BookOpen size={16} />
-                <h2 id="pf-help-center-title" className="pf-modal__title">
-                  Central de Ajuda, Tutoriais & Manual do PixelForge Studio
-                </h2>
+                <BookOpen size={17} />
+                <div>
+                  <h2 id="pf-help-center-title" className="pf-modal__title" style={{ fontSize: '14px' }}>
+                    Central de Ajuda, Tutoriais & Manual do PixelForge Studio
+                  </h2>
+                </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   type="button"
                   className="pf-btn pf-btn--primary"
-                  style={{ padding: '4px 10px', fontSize: '11px' }}
+                  style={{ padding: '5px 12px', fontSize: '11.5px' }}
                   onClick={() => startGuidedTour(0)}
                   data-testid="modal-start-tour-btn"
                 >
-                  <Compass size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                  Iniciar Tour Guiado Interativo
+                  <Compass size={14} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                  Iniciar Tour Guiado Interativo (7 Passos)
                 </button>
                 <button
                   type="button"
                   className="pf-mini-btn"
                   onClick={closeHelpDialog}
                   aria-label="Fechar Central de Ajuda"
+                  style={{ padding: '4px 6px' }}
                 >
-                  <X size={15} />
+                  <X size={16} />
                 </button>
               </div>
             </div>
 
-            <div className="pf-modal__body" style={{ gap: '12px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              {/* Barra de Pesquisa Instantânea em Toda a Documentação */}
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <Search
-                  size={14}
-                  style={{
-                    position: 'absolute',
-                    left: '10px',
-                    color: 'var(--pf-text-muted)',
-                    pointerEvents: 'none',
-                  }}
-                />
-                <input
-                  type="text"
-                  className="pf-input"
-                  style={{ width: '100%', paddingLeft: '32px' }}
-                  placeholder="Pesquisar ferramentas, atalhos, conversão 1920x1080 -> 40x56, grade, animação..."
-                  aria-label="Pesquisar funcionalidades, ferramentas ou atalhos"
-                  data-testid="help-search-input"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    className="pf-mini-btn"
-                    style={{ position: 'absolute', right: '6px' }}
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Limpar pesquisa de ajuda"
-                  >
-                    <X size={12} />
-                  </button>
-                )}
+            {/* Barra de Pesquisa Instantânea + Filtros Rápidos */}
+            <div className="pf-help-modal__toolbar">
+              <div className="pf-help-search-row">
+                <div className="pf-help-search-wrap">
+                  <Search
+                    size={14}
+                    style={{
+                      position: 'absolute',
+                      left: '11px',
+                      color: 'var(--pf-text-muted)',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    className="pf-input"
+                    style={{ width: '100%', paddingLeft: '34px', paddingRight: '70px', height: '32px', fontSize: '12px' }}
+                    placeholder="Pesquisar ferramentas, atalhos, conversão 1920×1080 → 40×56, círculo cromático, pinça, animação..."
+                    aria-label="Pesquisar funcionalidades, ferramentas ou atalhos"
+                    data-testid="help-search-input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="pf-mini-btn"
+                      style={{ position: 'absolute', right: '6px', padding: '2px 6px' }}
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Limpar pesquisa de ajuda"
+                    >
+                      <X size={12} />
+                      <span>Limpar</span>
+                    </button>
+                  )}
+                </div>
+
+                <span className="pf-badge pf-badge--ok" style={{ flexShrink: 0, padding: '4px 10px', fontSize: '10.5px' }}>
+                  {filteredTopics.length} {filteredTopics.length === 1 ? 'tópico visível' : 'tópicos visíveis'}
+                </span>
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '215px minmax(0, 1fr)',
-                  gap: '12px',
-                  maxHeight: '60vh',
-                  overflow: 'hidden',
-                }}
-              >
-                {/* Menu Lateral de Categorias */}
-                <nav
-                  aria-label="Categorias da Central de Ajuda"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px',
-                    overflowY: 'auto',
-                    paddingRight: '4px',
-                    borderRight: '1px solid var(--pf-border)',
+              <div className="pf-help-quick-tags">
+                <span style={{ fontSize: '10.5px', color: 'var(--pf-text-muted)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <ListFilter size={11} />
+                  <span>Acesso Rápido:</span>
+                </span>
+                <button
+                  type="button"
+                  className={`pf-mini-btn ${viewAllCategories && !searchQuery ? 'pf-mini-btn--active' : ''}`}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setViewAllCategories(true);
                   }}
                 >
-                  {HELP_CATEGORIES.map((cat) => {
-                    const active = searchQuery.trim().length === 0 && helpCategoryId === cat.id;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        className={`pf-btn ${active ? 'pf-btn--primary' : 'pf-btn--ghost'}`}
-                        style={{
-                          justifyContent: 'flex-start',
-                          textAlign: 'left',
-                          padding: '6px 9px',
-                          fontSize: '11.5px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '7px',
-                        }}
-                        onClick={() => {
-                          setSearchQuery('');
-                          openHelpDialog(cat.id);
-                        }}
-                        data-testid={`help-category-tab-${cat.id}`}
-                      >
-                        {cat.icon}
-                        <span>{cat.label}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
+                  <span>Manual Completo ({HELP_TOPICS.length} Tópicos)</span>
+                </button>
+                <button
+                  type="button"
+                  className={`pf-mini-btn ${!viewAllCategories && !searchQuery && helpCategoryId === 'image_conversion' ? 'pf-mini-btn--active' : ''}`}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setViewAllCategories(false);
+                    openHelpDialog('image_conversion');
+                  }}
+                >
+                  <span>Imagem Real → Pixel Art</span>
+                </button>
+                <button
+                  type="button"
+                  className={`pf-mini-btn ${!viewAllCategories && !searchQuery && helpCategoryId === 'layers_palette' ? 'pf-mini-btn--active' : ''}`}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setViewAllCategories(false);
+                    openHelpDialog('layers_palette');
+                  }}
+                >
+                  <span>Círculo Cromático & Paletas</span>
+                </button>
+                <button
+                  type="button"
+                  className={`pf-mini-btn ${!viewAllCategories && !searchQuery && helpCategoryId === 'shortcuts' ? 'pf-mini-btn--active' : ''}`}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setViewAllCategories(false);
+                    openHelpDialog('shortcuts');
+                  }}
+                >
+                  <span>Mapa de Atalhos & Gestos</span>
+                </button>
+              </div>
+            </div>
 
-                {/* Conteúdo Detalhado dos Tópicos */}
+            {/* Corpo Principal com Duas Colunas Independentes e Rolagem 100% Garantida */}
+            <div className="pf-help-layout">
+              {/* Menu Lateral de Categorias */}
+              <nav className="pf-help-sidebar" aria-label="Categorias da Central de Ajuda">
+                <button
+                  type="button"
+                  className={`pf-help-nav-btn ${viewAllCategories && searchQuery.trim().length === 0 ? 'pf-help-nav-btn--active' : ''}`}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setViewAllCategories(true);
+                  }}
+                  data-testid="help-category-tab-all"
+                >
+                  <span className="pf-help-nav-btn__left">
+                    <span className="pf-help-nav-btn__icon">
+                      <BookOpen size={13} />
+                    </span>
+                    <span>Ver Todos os Tópicos</span>
+                  </span>
+                  <span className="pf-help-nav-btn__count">{HELP_TOPICS.length}</span>
+                </button>
+
                 <div
                   style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                    overflowY: 'auto',
-                    paddingRight: '6px',
+                    height: '1px',
+                    backgroundColor: 'var(--pf-border)',
+                    margin: '3px 4px',
+                    flexShrink: 0,
                   }}
-                  data-testid="help-topics-container"
-                >
-                  {filteredTopics.length === 0 ? (
+                />
+
+                {HELP_CATEGORIES.map((cat) => {
+                  const active =
+                    !viewAllCategories &&
+                    searchQuery.trim().length === 0 &&
+                    helpCategoryId === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`pf-help-nav-btn ${active ? 'pf-help-nav-btn--active' : ''}`}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setViewAllCategories(false);
+                        openHelpDialog(cat.id);
+                      }}
+                      data-testid={`help-category-tab-${cat.id}`}
+                    >
+                      <span className="pf-help-nav-btn__left">
+                        <span className="pf-help-nav-btn__icon">{cat.icon}</span>
+                        <span>{cat.label}</span>
+                      </span>
+                      <span className="pf-help-nav-btn__count">{categoryCounts[cat.id] ?? 0}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {/* Painel Direito Rolável com os Tópicos e Tabela Visual de Atalhos */}
+              <div
+                ref={topicsContainerRef}
+                className="pf-help-content"
+                data-testid="help-topics-container"
+              >
+                {/* Banner de Cabeçalho da Categoria Atual */}
+                <div className="pf-help-category-banner">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                     <div
                       style={{
-                        padding: '24px',
-                        textAlign: 'center',
-                        color: 'var(--pf-text-secondary)',
-                        fontSize: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '7px',
+                        fontSize: '13.5px',
+                        fontWeight: 700,
+                        color: 'var(--pf-accent)',
                       }}
                     >
-                      Nenhum tópico encontrado para "{searchQuery}". Tente buscar por "recorte", "grade", "zoom", "lápis" ou "atalhos".
+                      {searchQuery.trim() ? (
+                        <>
+                          <Search size={15} />
+                          <span>Resultados da Pesquisa para "{searchQuery}"</span>
+                        </>
+                      ) : viewAllCategories ? (
+                        <>
+                          <BookOpen size={15} />
+                          <span>Manual Completo do PixelForge Studio ({HELP_TOPICS.length} Tópicos)</span>
+                        </>
+                      ) : (
+                        <>
+                          {activeCategoryMeta.icon}
+                          <span>{activeCategoryMeta.label}</span>
+                        </>
+                      )}
                     </div>
-                  ) : (
-                    filteredTopics.map((topic) => (
-                      <article
-                        key={topic.id}
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '8px',
-                          padding: '12px',
-                          borderRadius: '8px',
-                          backgroundColor: 'var(--pf-bg-canvas)',
-                          border: '1px solid var(--pf-border)',
-                        }}
-                      >
+                    <span style={{ fontSize: '11.5px', color: 'var(--pf-text-secondary)' }}>
+                      {searchQuery.trim()
+                        ? `Exibindo ${filteredTopics.length} tópico(s) correspondente(s) em toda a documentação.`
+                        : viewAllCategories
+                          ? 'Role para baixo para ler todos os capítulos, exemplos práticos e a tabela visual de atalhos.'
+                          : activeCategoryMeta.shortDesc}
+                    </span>
+                  </div>
+
+                  {!viewAllCategories && !searchQuery.trim() && (
+                    <button
+                      type="button"
+                      className="pf-mini-btn"
+                      onClick={() => setViewAllCategories(true)}
+                      style={{ flexShrink: 0, padding: '5px 10px' }}
+                    >
+                      <span>Ver Manual Inteiro ({HELP_TOPICS.length})</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Lista de Tópicos Detalhados */}
+                {filteredTopics.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '32px 20px',
+                      textAlign: 'center',
+                      backgroundColor: 'var(--pf-bg-panel)',
+                      border: '1px dashed var(--pf-border-strong)',
+                      borderRadius: '10px',
+                      color: 'var(--pf-text-secondary)',
+                      fontSize: '12.5px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    <HelpCircle size={24} style={{ color: 'var(--pf-accent)' }} />
+                    <div>
+                      Nenhum tópico encontrado para <strong>"{searchQuery}"</strong>.
+                    </div>
+                    <button
+                      type="button"
+                      className="pf-btn pf-btn--ghost"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setViewAllCategories(true);
+                      }}
+                    >
+                      Mostrar Todos os {HELP_TOPICS.length} Tópicos do Manual
+                    </button>
+                  </div>
+                ) : (
+                  filteredTopics.map((topic, topicIdx) => {
+                    const catObj = HELP_CATEGORIES.find((c) => c.id === topic.categoryId);
+                    return (
+                      <article key={topic.id} className="pf-help-topic-card">
                         <div
                           style={{
                             display: 'flex',
@@ -515,67 +824,210 @@ export const HelpCenterDialog: React.FC = () => {
                             flexWrap: 'wrap',
                           }}
                         >
-                          <h3 style={{ margin: 0, fontSize: '13px', color: 'var(--pf-accent)' }}>
-                            {topic.title}
-                          </h3>
-                          {topic.shortcut && (
-                            <span className="pf-badge pf-badge--ok">Atalho: {topic.shortcut}</span>
-                          )}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span
+                              className="pf-badge pf-badge--warn"
+                              style={{ fontFamily: 'JetBrains Mono, Consolas, monospace' }}
+                            >
+                              #{topicIdx + 1}
+                            </span>
+                            <h3 style={{ margin: 0, fontSize: '13.5px', color: 'var(--pf-accent)' }}>
+                              {topic.title}
+                            </h3>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            {catObj && (viewAllCategories || searchQuery.trim().length > 0) && (
+                              <span
+                                className="pf-badge"
+                                style={{
+                                  backgroundColor: 'var(--pf-bg-elevated)',
+                                  border: '1px solid var(--pf-border)',
+                                  color: 'var(--pf-text-secondary)',
+                                }}
+                              >
+                                {catObj.label}
+                              </span>
+                            )}
+                            {topic.shortcut && (
+                              <span className="pf-badge pf-badge--ok">Atalho: {topic.shortcut}</span>
+                            )}
+                          </div>
                         </div>
 
-                        <p style={{ margin: 0, fontSize: '11.5px', color: 'var(--pf-text-primary)', lineHeight: 1.45 }}>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: '12px',
+                            color: 'var(--pf-text-primary)',
+                            lineHeight: 1.5,
+                          }}
+                        >
                           {topic.summary}
                         </p>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                          <strong style={{ fontSize: '11px', color: 'var(--pf-text-secondary)' }}>
-                            Passo a Passo:
-                          </strong>
-                          <ol
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <div
                             style={{
-                              margin: 0,
-                              paddingLeft: '18px',
-                              fontSize: '11px',
-                              color: 'var(--pf-text-primary)',
+                              fontSize: '10.5px',
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.04em',
+                              color: 'var(--pf-text-secondary)',
                               display: 'flex',
-                              flexDirection: 'column',
-                              gap: '3px',
+                              alignItems: 'center',
+                              gap: '5px',
                             }}
                           >
+                            <CheckCircle2 size={12} style={{ color: 'var(--pf-accent)' }} />
+                            <span>Passo a Passo ({topic.steps.length} etapas):</span>
+                          </div>
+                          <ol className="pf-help-steps-list">
                             {topic.steps.map((step, idx) => (
-                              <li key={idx} style={{ lineHeight: 1.4 }}>
-                                {step}
+                              <li key={idx} className="pf-help-step-item">
+                                <span className="pf-help-step-num">{idx + 1}</span>
+                                <span style={{ flex: 1 }}>{step}</span>
                               </li>
                             ))}
                           </ol>
                         </div>
 
-                        <div
-                          style={{
-                            padding: '7px 10px',
-                            borderRadius: '6px',
-                            backgroundColor: 'rgba(56, 189, 248, 0.08)',
-                            border: '1px solid rgba(56, 189, 248, 0.25)',
-                            fontSize: '11px',
-                            lineHeight: 1.4,
-                          }}
-                        >
-                          <strong>Exemplo Prático:</strong> {topic.example}
-                        </div>
+                        <div className="pf-help-callouts-grid">
+                          <div className="pf-help-callout pf-help-callout--example">
+                            <div
+                              style={{
+                                fontWeight: 700,
+                                color: 'var(--pf-cyan)',
+                                marginBottom: '3px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              <Sparkles size={12} />
+                              <span>Exemplo Prático</span>
+                            </div>
+                            <div>{topic.example}</div>
+                          </div>
 
-                        <div style={{ fontSize: '10.5px', color: 'var(--pf-text-secondary)' }}>
-                          <strong>Dica Técnica:</strong> {topic.tips}
+                          <div className="pf-help-callout pf-help-callout--tip">
+                            <div
+                              style={{
+                                fontWeight: 700,
+                                color: 'var(--pf-accent)',
+                                marginBottom: '3px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              <Lightbulb size={12} />
+                              <span>Dica de Estúdio</span>
+                            </div>
+                            <div>{topic.tips}</div>
+                          </div>
                         </div>
                       </article>
-                    ))
-                  )}
-                </div>
-              </div>
+                    );
+                  })
+                )}
 
-              <div className="pf-modal__footer" style={{ justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '11px', color: 'var(--pf-text-secondary)' }}>
-                  Pressione <kbd className="pf-kbd">F1</kbd> ou <kbd className="pf-kbd">?</kbd> a qualquer momento para abrir esta central.
-                </span>
+                {/* Tabela Visual Completa de Atalhos de Teclado (Cheat-Sheet) */}
+                {showShortcutCheatSheet && (
+                  <section
+                    className="pf-help-topic-card"
+                    aria-label="Tabela Visual de Atalhos de Teclado"
+                    style={{ borderColor: 'rgba(245, 158, 11, 0.45)' }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <Keyboard size={16} style={{ color: 'var(--pf-accent)' }} />
+                        <h3 style={{ margin: 0, fontSize: '13.5px', color: 'var(--pf-accent)' }}>
+                          Mapa Visual Completo de Atalhos de Teclado (Desktop)
+                        </h3>
+                      </div>
+                      <span className="pf-badge pf-badge--ok">Referência Rápida</span>
+                    </div>
+
+                    <div className="pf-help-shortcuts-grid">
+                      {SHORTCUT_GROUPS.map((group) => (
+                        <div key={group.title} className="pf-help-shortcut-group">
+                          <strong
+                            style={{
+                              fontSize: '11.5px',
+                              color: 'var(--pf-accent)',
+                              paddingBottom: '4px',
+                              borderBottom: '1px solid var(--pf-border)',
+                            }}
+                          >
+                            {group.title}
+                          </strong>
+                          {group.items.map((item, idx) => (
+                            <div key={idx} className="pf-help-shortcut-row">
+                              <span style={{ color: 'var(--pf-text-primary)', fontSize: '11px' }}>
+                                {item.action}
+                              </span>
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '3px',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {item.keys.map((k, kIdx) => (
+                                  <React.Fragment key={k}>
+                                    {kIdx > 0 && (
+                                      <span style={{ color: 'var(--pf-text-muted)', fontSize: '10px' }}>
+                                        +
+                                      </span>
+                                    )}
+                                    <kbd className="pf-help-kbd">{k}</kbd>
+                                  </React.Fragment>
+                                ))}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            </div>
+
+            {/* Rodapé Fixo */}
+            <div
+              className="pf-modal__footer"
+              style={{
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '10px 16px',
+                margin: 0,
+                backgroundColor: 'var(--pf-bg-panel-header)',
+                borderTop: '1px solid var(--pf-border)',
+                flexShrink: 0,
+              }}
+            >
+              <span style={{ fontSize: '11.5px', color: 'var(--pf-text-secondary)' }}>
+                Pressione <kbd className="pf-help-kbd">F1</kbd> ou <kbd className="pf-help-kbd">?</kbd> a qualquer momento para abrir esta central, ou clique nos ícones <kbd className="pf-help-kbd">?</kbd> de cada painel.
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="pf-btn pf-btn--ghost"
+                  onClick={() => startGuidedTour(0)}
+                >
+                  <Compass size={13} style={{ marginRight: 5 }} />
+                  Tour Passo a Passo
+                </button>
                 <button
                   type="button"
                   className="pf-btn pf-btn--primary"
@@ -599,22 +1051,31 @@ export const HelpCenterDialog: React.FC = () => {
             position: 'fixed',
             bottom: '38px',
             right: '24px',
-            width: '410px',
-            maxWidth: '92vw',
+            width: '440px',
+            maxWidth: '94vw',
             zIndex: 1200,
             backgroundColor: 'var(--pf-bg-panel)',
             border: '2px solid var(--pf-accent)',
-            borderRadius: '10px',
-            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.65)',
-            padding: '14px',
+            borderRadius: '12px',
+            boxShadow: '0 16px 42px rgba(0, 0, 0, 0.75)',
+            padding: '15px 16px',
             display: 'flex',
             flexDirection: 'column',
             gap: '10px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700, color: 'var(--pf-accent)' }}>
-              <Compass size={14} />
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: 'var(--pf-accent)',
+              }}
+            >
+              <Compass size={15} />
               <span>{currentTourStep.badge}</span>
               <span className="pf-badge pf-badge--ok">{currentTourStep.highlightArea}</span>
             </span>
@@ -629,22 +1090,62 @@ export const HelpCenterDialog: React.FC = () => {
             </button>
           </div>
 
-          <h3 style={{ margin: 0, fontSize: '13.5px', color: 'var(--pf-text-primary)' }}>
+          {/* Barra de Progresso Visual e Seletor Direto dos 7 Passos */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px' }}>
+            {GUIDED_TOUR_STEPS.map((st, idx) => {
+              const isCurrent = idx === guidedTourStep;
+              const isDone = idx < guidedTourStep;
+              return (
+                <button
+                  key={st.badge}
+                  type="button"
+                  onClick={() => setGuidedTourStep(idx)}
+                  title={`Ir para ${st.title}`}
+                  style={{
+                    height: '6px',
+                    borderRadius: '999px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: 0,
+                    backgroundColor: isCurrent
+                      ? 'var(--pf-accent)'
+                      : isDone
+                        ? 'var(--pf-success)'
+                        : 'var(--pf-border-strong)',
+                  }}
+                />
+              );
+            })}
+          </div>
+
+          <h3 style={{ margin: 0, fontSize: '14px', color: 'var(--pf-text-primary)' }}>
             {currentTourStep.title}
           </h3>
 
-          <p style={{ margin: 0, fontSize: '11.5px', color: 'var(--pf-text-primary)', lineHeight: 1.45 }}>
+          <p style={{ margin: 0, fontSize: '11.5px', color: 'var(--pf-text-primary)', lineHeight: 1.5 }}>
             {currentTourStep.description}
           </p>
 
+          {/* Teclas de Atalho Relacionadas a Este Passo */}
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px' }}>
+            <span style={{ fontSize: '10px', color: 'var(--pf-text-muted)', fontWeight: 600 }}>
+              Atalhos desta área:
+            </span>
+            {currentTourStep.keys.map((k) => (
+              <kbd key={k} className="pf-help-kbd">
+                {k}
+              </kbd>
+            ))}
+          </div>
+
           <div
             style={{
-              padding: '6px 9px',
-              borderRadius: '6px',
+              padding: '7px 10px',
+              borderRadius: '7px',
               backgroundColor: 'rgba(245, 158, 11, 0.1)',
-              border: '1px solid rgba(245, 158, 11, 0.3)',
-              fontSize: '10.5px',
-              color: 'var(--pf-text-secondary)',
+              border: '1px solid rgba(245, 158, 11, 0.32)',
+              fontSize: '11px',
+              color: 'var(--pf-text-primary)',
             }}
           >
             {currentTourStep.actionHint}
@@ -665,7 +1166,7 @@ export const HelpCenterDialog: React.FC = () => {
               <button
                 type="button"
                 className="pf-btn pf-btn--ghost"
-                style={{ padding: '4px 8px', fontSize: '11px' }}
+                style={{ padding: '4px 9px', fontSize: '11px' }}
                 disabled={guidedTourStep === 0}
                 onClick={() => setGuidedTourStep(guidedTourStep - 1)}
                 aria-label="Passo anterior do tour"
@@ -678,7 +1179,7 @@ export const HelpCenterDialog: React.FC = () => {
                 <button
                   type="button"
                   className="pf-btn pf-btn--primary"
-                  style={{ padding: '4px 10px', fontSize: '11px' }}
+                  style={{ padding: '4px 11px', fontSize: '11px' }}
                   onClick={() => setGuidedTourStep(guidedTourStep + 1)}
                   aria-label="Próximo passo do tour"
                   data-testid="next-guided-tour-step-btn"
@@ -690,7 +1191,7 @@ export const HelpCenterDialog: React.FC = () => {
                 <button
                   type="button"
                   className="pf-btn pf-btn--primary"
-                  style={{ padding: '4px 10px', fontSize: '11px' }}
+                  style={{ padding: '4px 11px', fontSize: '11px' }}
                   onClick={closeGuidedTour}
                   aria-label="Concluir Tour Guiado"
                   data-testid="finish-guided-tour-btn"

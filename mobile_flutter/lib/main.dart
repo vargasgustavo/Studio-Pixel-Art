@@ -2098,99 +2098,302 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
   }
 
   Future<void> _showMobileHelpDialog(BuildContext context) async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Central de Ajuda & Tutoriais — PixelForge',
-          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+    int selectedHelpTab = 0; // 0: Todos, 1: Gestos, 2: Imagem->Pixel, 3: Pintura & Cores, 4: Animação
+
+    Widget buildTopicCard({
+      required IconData icon,
+      required String badge,
+      required String title,
+      required String summary,
+      required List<String> steps,
+      required String tip,
+    }) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: const Color(0xFF141926),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF2B354D)),
         ),
-        content: const SizedBox(
-          width: 400,
-          height: 320,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text(
-                  '1. Conversão de Imagem → Pixel Art Sem Distorção',
-                  style: TextStyle(
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: const Color(0x26F59E0B),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0x88F59E0B)),
+                  ),
+                  child: Icon(icon, size: 14, color: const Color(0xFFF59E0B)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B)),
+                      color: Color(0xFFF59E0B),
+                    ),
+                  ),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  'Na aba Assistentes, carregue uma foto real. Quando a proporção da foto difere da grade (ex.: 1920×1080 horizontal para 40×56 vertical), use "Enquadrar Recorte" para escolher a área preservada sem deformar os pixels. Posicione a referência "Do Lado", "Por Baixo" (para desenhar por cima) ou transforme em "+ Camada Editável".',
-                  style: TextStyle(fontSize: 11.5),
-                ),
-                SizedBox(height: 10),
-                Text(
-                  '2. Grade de Pixels, Zoom Auto-Fit e Expansão W×H',
-                  style: TextStyle(
-                      fontSize: 12.5,
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0x2238BDF8),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: const Color(0x6638BDF8)),
+                  ),
+                  child: Text(
+                    badge,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 9.5,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B)),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Toque no indicador de dimensões (ex.: 32×32px) no topo para expandir ou redimensionar sua arte a qualquer momento (ex.: 50×50 → 75×75 ou 40×56) preservando todos os pixels e com suporte a Undo/Redo.',
-                  style: TextStyle(fontSize: 11.5),
-                ),
-                SizedBox(height: 10),
-                Text(
-                  '3. Ferramentas de Desenho, Simetria e Camadas',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B)),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Use Lápis, Borracha, Conta-gotas, Balde, Linha, Retângulo, Elipse e Mover. Ative Simetria (SimH/SimV/4x) para espelhar traços em tempo real e "+Borda" para contorno automático de 1px.',
-                  style: TextStyle(fontSize: 11.5),
-                ),
-                SizedBox(height: 10),
-                Text(
-                  '4. Animação Frame a Frame e Compatibilidade PC ↔ Celular',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B)),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Adicione quadros na Timeline, ative o Onion Skin para ver o frame anterior/posterior, gere ciclos automáticos (Walk, Idle, Run, Jump) e use o botão Importar/Exportar .pxforge para transferir seus projetos entre PC e Celular.',
-                  style: TextStyle(fontSize: 11.5),
-                ),
-                SizedBox(height: 10),
-                Text(
-                  '5. Gestos Multi-Toque no Celular (Pinça, Undo e Conta-Gotas)',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B)),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  '• Pinça com 2 Dedos (Abrir / Fechar): Amplia e reduz o Zoom continuamente (15% a 3200%) e move o quadro simultaneamente.\n'
-                  '• Toque Rápido com 2 Dedos: Desfaz a última ação (Undo).\n'
-                  '• Toque Rápido com 3 Dedos: Refaz a ação (Redo).\n'
-                  '• Segurar 1 Dedo no Quadro (Long-Press): Conta-gotas rápido para capturar a cor do pixel.\n'
-                  '• Toque Duplo no Indicador de Zoom (%): Centraliza e ajusta o quadro na tela.',
-                  style: TextStyle(fontSize: 11.5),
+                      color: Color(0xFF38BDF8),
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 6),
+            Text(
+              summary,
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: Color(0xFFF1F5F9),
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (int i = 0; i < steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0C0F17),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFF1E2638)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 17,
+                        height: 17,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0x26F59E0B),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0x88F59E0B)),
+                        ),
+                        child: Text(
+                          '${i + 1}',
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFF59E0B),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          steps[i],
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFFE2E8F0),
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 3),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0x1638BDF8),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0x4438BDF8)),
+              ),
+              child: Text(
+                'Dica: $tip',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: Color(0xFF7DD3FC),
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          FilledButton(
-            key: const Key('btn-close-mobile-help'),
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Entendi'),
-          ),
-        ],
+      );
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final showGestures = selectedHelpTab == 0 || selectedHelpTab == 1;
+          final showImage = selectedHelpTab == 0 || selectedHelpTab == 2;
+          final showTools = selectedHelpTab == 0 || selectedHelpTab == 3;
+          final showAnim = selectedHelpTab == 0 || selectedHelpTab == 4;
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF0E121B),
+            titlePadding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            title: Row(
+              children: [
+                const Icon(Icons.menu_book_rounded,
+                    size: 18, color: Color(0xFFF59E0B)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Central de Ajuda & Tutoriais — PixelForge',
+                    style:
+                        TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 440,
+              height: 410,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final entry in [
+                          (0, 'Manual Completo'),
+                          (1, 'Gestos & Pinça'),
+                          (2, 'Imagem → Pixel'),
+                          (3, 'Pintura & Cores'),
+                          (4, 'Animação & PC'),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 5),
+                            child: ChoiceChip(
+                              label: Text(entry.$2,
+                                  style: const TextStyle(fontSize: 10.5)),
+                              selected: selectedHelpTab == entry.$1,
+                              onSelected: (_) => setDialogState(
+                                  () => selectedHelpTab = entry.$1),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Scrollbar(
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showGestures)
+                              buildTopicCard(
+                                icon: Icons.pinch_outlined,
+                                badge: 'Multi-Toque',
+                                title:
+                                    '1. Gestos Multi-Toque (Pinça de Zoom, Undo e Conta-Gotas)',
+                                summary:
+                                    'Controle o quadro de desenho naturalmente com gestos de 1, 2 e 3 dedos sem interromper seu fluxo criativo:',
+                                steps: [
+                                  'Pinça com 2 Dedos (Abrir / Fechar): Amplia e reduz o Zoom continuamente (15% a 3200%) e move o quadro simultaneamente.',
+                                  'Toque Rápido com 2 Dedos: Desfaz a última ação (Undo) com vibração háptica.',
+                                  'Toque Rápido com 3 Dedos: Refaz a ação (Redo).',
+                                  'Segurar 1 Dedo no Quadro (Long-Press): Conta-gotas rápido para capturar a cor do pixel sob o dedo.',
+                                  'Toque Duplo no Indicador de Zoom (%): Centraliza e ajusta o quadro inteiro na tela.',
+                                ],
+                                tip:
+                                    'Quando o 2º dedo toca a tela para fazer pinça, qualquer traço iniciado pelo 1º dedo é cancelado automaticamente para nunca sujar a arte.',
+                              ),
+                            if (showImage)
+                              buildTopicCard(
+                                icon: Icons.crop_rotate,
+                                badge: 'PDI Sem Distorção',
+                                title:
+                                    '2. Conversão de Imagem → Pixel Art & Recorte Proporcional',
+                                summary:
+                                    'Converte fotos reais para as dimensões exatas da grade sem achatar ou deformar os pixels:',
+                                steps: [
+                                  'Na barra dourada em destaque ou na aba Assistentes, toque em "Importar Imagem".',
+                                  'Toque em "Enquadrar" para ajustar a Posição X, Posição Y e o Zoom de Recorte (1.0x a 4.0x) com proporção travada na grade.',
+                                  'Use os presets de 1 clique ("Sprite Limpo", "Sem Fundo + Borda", "16-Bit Dither") ou "Extrair Paleta".',
+                                  'Posicione a referência "Do Lado", "Por Baixo" (mesa de luz) ou grave como "+ Camada".',
+                                ],
+                                tip:
+                                    'Mesmo convertendo uma foto 1920×1080 horizontal para uma grade 40×56 vertical, os pixels permanecem 1:1 sem distorção.',
+                              ),
+                            if (showTools)
+                              buildTopicCard(
+                                icon: Icons.palette_outlined,
+                                badge: '14 Paletas + HSV',
+                                title:
+                                    '3. Ferramentas de Pintura, Círculo Cromático & Camadas',
+                                summary:
+                                    'Desenhe com precisão pixel a pixel usando simetria em tempo real, camadas e o Círculo Cromático HSV:',
+                                steps: [
+                                  'Escolha Lápis, Borracha, Conta-gotas, Balde, Linha, Retângulo, Elipse ou Mover e ajuste o traço (1px, 2px, 4px).',
+                                  'Ative Simetria (HORIZONTAL, VERTICAL ou BOTH) para espelhar seus traços e "Outline" para contorno automático de 1px.',
+                                  'Na aba Paleta, toque em "Círculo Cromático" para criar qualquer cor personalizada ou escolha uma das 14 paletas clássicas.',
+                                  'Toque no indicador de dimensões (ex.: 32×32px) no topo para expandir o quadro (ex.: 50×50 → 75×75) preservando a arte.',
+                                ],
+                                tip:
+                                    'Se a camada ativa estiver bloqueada ou oculta, toque no banner vermelho no topo do quadro para liberá-la em 1 toque.',
+                              ),
+                            if (showAnim)
+                              buildTopicCard(
+                                icon: Icons.movie_creation_outlined,
+                                badge: 'PC ↔ Mobile',
+                                title:
+                                    '4. Animação 2D, Onion Skin e Sincronização .pxforge',
+                                summary:
+                                    'Crie animações quadro a quadro e transfira seus projetos entre o celular e o computador:',
+                                steps: [
+                                  'Na faixa da Timeline, toque em "+" para adicionar frames, duplicar ou dar Play/Pausar.',
+                                  'Ative o ícone de Onion Skin no topo para enxergar o frame anterior e o seguinte em transparência.',
+                                  'Na aba Assistentes, gere ciclos prontos (Walk, Idle, Run, Jump) ou quadros intermediários (+ In-Between).',
+                                  'Toque no botão de Importar/Exportar (.pxforge) no topo para copiar ou colar seu projeto completo entre PC e Celular.',
+                                ],
+                                tip:
+                                    'O formato .pxforge valida a integridade dos pixels com checksum CRC32.',
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              FilledButton(
+                key: const Key('btn-close-mobile-help'),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Entendi, Voltar ao Estúdio'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
