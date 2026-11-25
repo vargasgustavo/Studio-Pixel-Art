@@ -1841,6 +1841,301 @@ input[type='checkbox']:checked::before {
 }
 
 /* ==========================================================================
+   HELP CENTER MODAL & INTERACTIVE GUIDED TOUR
+   ========================================================================== */
+.pf-help-modal {
+  width: min(980px, 96vw);
+  height: min(760px, 90vh);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--pf-bg-panel);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: 12px;
+  box-shadow: var(--pf-shadow-lg);
+  overflow: hidden;
+}
+
+.pf-help-modal__toolbar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  background-color: var(--pf-bg-panel-header);
+  border-bottom: 1px solid var(--pf-border);
+}
+
+.pf-help-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pf-help-search-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pf-help-quick-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pf-help-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background-color: var(--pf-bg-app);
+}
+
+.pf-help-sidebar {
+  width: 248px;
+  flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 10px;
+  background-color: var(--pf-bg-panel);
+  border-right: 1px solid var(--pf-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pf-help-nav-btn {
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--pf-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.25;
+}
+
+.pf-help-nav-btn:hover {
+  background-color: var(--pf-bg-hover);
+  color: var(--pf-text-primary);
+  border-color: var(--pf-border);
+}
+
+.pf-help-nav-btn--active {
+  background: linear-gradient(90deg, var(--pf-accent-soft) 0%, var(--pf-bg-elevated) 100%);
+  color: var(--pf-accent);
+  border-color: rgba(245, 158, 11, 0.55);
+  box-shadow: inset 3px 0 0 var(--pf-accent);
+}
+
+.pf-help-nav-btn__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pf-help-nav-btn__icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--pf-bg-elevated);
+  border: 1px solid var(--pf-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--pf-text-secondary);
+}
+
+.pf-help-nav-btn--active .pf-help-nav-btn__icon {
+  background-color: var(--pf-accent);
+  border-color: var(--pf-accent);
+  color: #090b10;
+}
+
+.pf-help-nav-btn__count {
+  flex-shrink: 0;
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--pf-bg-app);
+  color: var(--pf-text-muted);
+  border: 1px solid var(--pf-border-subtle);
+}
+
+.pf-help-nav-btn--active .pf-help-nav-btn__count {
+  color: var(--pf-accent);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.pf-help-content {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pf-help-content > * {
+  flex-shrink: 0;
+}
+
+.pf-help-category-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, var(--pf-bg-panel) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.pf-help-topic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 15px 16px;
+  border-radius: 10px;
+  background-color: var(--pf-bg-panel);
+  border: 1px solid var(--pf-border);
+  box-shadow: var(--pf-shadow-sm);
+}
+
+.pf-help-topic-card:hover {
+  border-color: var(--pf-border-strong);
+}
+
+.pf-help-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-help-step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background-color: var(--pf-bg-elevated);
+  border: 1px solid var(--pf-border-subtle);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--pf-text-primary);
+}
+
+.pf-help-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--pf-accent-soft);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: var(--pf-accent);
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pf-help-callouts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.pf-help-callout {
+  padding: 9px 11px;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pf-help-callout--example {
+  background-color: rgba(56, 189, 248, 0.09);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: var(--pf-text-primary);
+}
+
+.pf-help-callout--tip {
+  background-color: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: var(--pf-text-primary);
+}
+
+.pf-help-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.pf-help-shortcut-group {
+  background-color: var(--pf-bg-panel);
+  border: 1px solid var(--pf-border);
+  border-radius: 9px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pf-help-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background-color: var(--pf-bg-elevated);
+  font-size: 11px;
+}
+
+.pf-help-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: var(--pf-bg-app);
+  border: 1px solid var(--pf-border-strong);
+  box-shadow: 0 1px 0 var(--pf-border-strong);
+  color: var(--pf-accent);
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
    GAME-STYLE PIXEL BOOT / SPLASH LOADING SCREEN
    ========================================================================== */
 .pf-boot-screen {
