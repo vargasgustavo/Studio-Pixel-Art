@@ -2235,7 +2235,7 @@ input[type='checkbox']:checked::before {
 }
 
 /* ==========================================================================
-   GAME-STYLE PIXEL BOOT / SPLASH LOADING SCREEN
+   GAME-STYLE PIXEL BOOT / SPLASH LOADING SCREEN (ESPÍRITO DO PIXEL EDITION)
    ========================================================================== */
 .pf-boot-screen {
   position: fixed;
@@ -2245,30 +2245,37 @@ input[type='checkbox']:checked::before {
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(circle at 50% 38%, rgba(245, 158, 11, 0.14) 0%, transparent 55%),
+    radial-gradient(circle at 50% 38%, rgba(244, 63, 94, 0.16) 0%, transparent 56%),
+    radial-gradient(circle at 50% 62%, rgba(6, 182, 212, 0.1) 0%, transparent 60%),
     radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    #07090e;
+    var(--pf-bg-app);
   background-size:
+    100% 100%,
     100% 100%,
     18px 18px,
     100% 100%;
   padding: 20px;
+  will-change: opacity, transform;
+}
+
+.pf-boot-screen--exiting {
+  pointer-events: none;
 }
 
 .pf-boot-card {
-  width: 440px;
-  max-width: 92vw;
-  padding: 24px 26px;
-  background: linear-gradient(180deg, #141926 0%, #0d1018 100%);
-  border: 2px solid #f59e0b;
-  border-radius: 12px;
+  width: 496px;
+  max-width: 94vw;
+  padding: 22px 26px;
+  background: linear-gradient(180deg, var(--pf-bg-panel-header) 0%, var(--pf-bg-panel) 100%);
+  border: 2px solid var(--pf-accent);
+  border-radius: 14px;
   box-shadow:
-    0 0 0 4px rgba(245, 158, 11, 0.15),
-    0 24px 64px rgba(0, 0, 0, 0.85);
+    0 0 0 4px rgba(244, 63, 94, 0.15),
+    0 24px 64px rgba(0, 0, 0, 0.82);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
   text-align: center;
 }
 
@@ -2277,8 +2284,8 @@ input[type='checkbox']:checked::before {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  background-color: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  background-color: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(6, 182, 212, 0.48);
   border-radius: 999px;
   color: #38bdf8;
   font-family: 'JetBrains Mono', 'Consolas', monospace;
@@ -2288,62 +2295,39 @@ input[type='checkbox']:checked::before {
 }
 
 .pf-boot-logo-stage {
-  width: 196px;
-  height: 196px;
+  width: 168px;
+  height: 168px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #090b10;
-  border: 1px solid #2b354d;
-  border-radius: 10px;
+  background-color: #09060e;
+  border: 1px solid var(--pf-border-strong);
+  border-radius: 14px;
   box-shadow:
     inset 0 0 24px rgba(0, 0, 0, 0.75),
     0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 .pf-boot-logo-canvas {
-  width: 176px;
-  height: 176px;
+  width: 146px;
+  height: 146px;
   image-rendering: -moz-crisp-edges;
   image-rendering: pixelated;
 }
 
 .pf-boot-title {
   margin: 2px 0 0;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 800;
   letter-spacing: 0.03em;
-  color: #f8fafc;
-  text-shadow: 0 2px 10px rgba(245, 158, 11, 0.35);
+  color: var(--pf-text-primary);
+  text-shadow: 0 2px 12px rgba(244, 63, 94, 0.32);
 }
 
 .pf-boot-subtitle {
   margin: 0;
-  font-size: 11px;
-  color: #94a3b8;
-}
-
-.pf-boot-progress-track {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(20, 1fr);
-  gap: 3px;
-  padding: 4px;
-  background-color: #07090e;
-  border: 1px solid #2b354d;
-  border-radius: 6px;
-}
-
-.pf-boot-progress-cell {
-  height: 12px;
-  border-radius: 2px;
-  background-color: #161c2a;
-  transition: background-color 80ms ease;
-}
-
-.pf-boot-progress-cell--filled {
-  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
-  box-shadow: 0 0 6px rgba(245, 158, 11, 0.55);
+  font-size: 11.5px;
+  color: var(--pf-text-secondary);
 }
 
 .pf-boot-telemetry {
@@ -2357,7 +2341,7 @@ input[type='checkbox']:checked::before {
 }
 
 .pf-boot-stage-label {
-  color: #94a3b8;
+  color: var(--pf-text-secondary);
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2365,6 +2349,14 @@ input[type='checkbox']:checked::before {
 }
 
 .pf-boot-percent {
-  color: #f59e0b;
+  color: var(--pf-accent);
   font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-boot-screen,
+  .pf-boot-card {
+    transition: none !important;
+    animation: none !important;
+  }
 }
