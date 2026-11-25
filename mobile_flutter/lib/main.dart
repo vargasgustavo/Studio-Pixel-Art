@@ -44,16 +44,16 @@ class _PixelForgeMobileAppState extends State<PixelForgeMobileApp> {
   @override
   Widget build(BuildContext context) {
     final dark = _ctrl.isDarkTheme;
-    final bgApp = dark ? const Color(0xFF090B10) : const Color(0xFFE2E8F0);
-    final bgPanel = dark ? const Color(0xFF11151F) : const Color(0xFFF8FAFC);
-    final bgElevated = dark ? const Color(0xFF1A2030) : const Color(0xFFFFFFFF);
-    final borderCol = dark ? const Color(0xFF22293A) : const Color(0xFFCBD5E1);
+    final bgApp = dark ? const Color(0xFF0C0812) : const Color(0xFFE2E8F0);
+    final bgPanel = dark ? const Color(0xFF150F1F) : const Color(0xFFF8FAFC);
+    final bgElevated = dark ? const Color(0xFF261B38) : const Color(0xFFFFFFFF);
+    final borderCol = dark ? const Color(0xFF35254D) : const Color(0xFFCBD5E1);
     final textPrimary =
-        dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+        dark ? const Color(0xFFFFF1F2) : const Color(0xFF0F172A);
     final textSecondary =
-        dark ? const Color(0xFF94A3B8) : const Color(0xFF334155);
-    const accent = Color(0xFFF59E0B);
-    const cyan = Color(0xFF38BDF8);
+        dark ? const Color(0xFFCBD5E1) : const Color(0xFF334155);
+    const accent = Color(0xFFF43F5E);
+    const cyan = Color(0xFF06B6D4);
 
     return MaterialApp(
       title: 'PixelForge Studio Mobile',
@@ -178,10 +178,10 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
                   width: 12,
                   height: 12,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF59E0B),
+                    color: const Color(0xFFF43F5E),
                     borderRadius: BorderRadius.circular(3),
                     boxShadow: const [
-                      BoxShadow(color: Color(0xFF38BDF8), offset: Offset(2, 2)),
+                      BoxShadow(color: Color(0xFFFBBF24), offset: Offset(2, 2)),
                     ],
                   ),
                 ),
@@ -2738,9 +2738,11 @@ class _PixelCanvasPainter extends CustomPainter {
 }
 
 /// Constrói o emblema oficial 32x32 do PixelForge Studio para a Splash Screen
+/// — Opção 3: "Espírito do Pixel" (Mascote Fênix / Chama Criativa & Grade de Paleta)
 PixelBuffer _buildMasterEmblemBuffer32() {
   final buf = PixelBuffer(32, 32);
 
+  // 1. Escudo Hexagonal Obsidiana Quente (2..29, 2..29)
   for (int y = 2; y <= 29; y++) {
     for (int x = 2; x <= 29; x++) {
       final dx = math.max(0.0, (x - 15.5).abs() - 10.5);
@@ -2751,63 +2753,88 @@ PixelBuffer _buildMasterEmblemBuffer32() {
         final isInner =
             !isBorder && (x == 3 || x == 28 || y == 3 || y == 28);
         if (isBorder) {
-          buf.setPixel(x, y, const RGBA(245, 158, 11));
+          buf.setPixel(x, y, const RGBA(244, 63, 94)); // Coral #F43F5E
         } else if (isInner) {
-          buf.setPixel(x, y, const RGBA(53, 64, 90));
+          buf.setPixel(x, y, const RGBA(88, 60, 128)); // Roxo #583C80
         } else {
           final c = ((x + y) & 1) == 0 ? 5 : 0;
-          buf.setPixel(x, y, RGBA(13 + c, 17 + c, 27 + c));
+          buf.setPixel(x, y, RGBA(17 + c, 11 + c, 26 + c));
         }
       }
     }
   }
 
-  for (int x = 8; x <= 23; x++) {
-    buf.setPixel(x, 22, const RGBA(148, 163, 184));
-  }
-  for (int x = 6; x <= 25; x++) {
-    buf.setPixel(x, 23, const RGBA(100, 116, 139));
-  }
-  for (int x = 11; x <= 20; x++) {
-    buf.setPixel(x, 24, const RGBA(71, 85, 105));
-  }
+  // 2. Grade Isométrica de Paleta de Cores na Base (y = 22..27)
   for (int x = 9; x <= 22; x++) {
-    buf.setPixel(x, 25, const RGBA(100, 116, 139));
-    buf.setPixel(x, 26, const RGBA(51, 65, 85));
+    buf.setPixel(x, 22, const RGBA(6, 182, 212));
+    buf.setPixel(x, 23, const RGBA(14, 116, 144));
+  }
+  const paletteBlocks = [
+    (7, 24, RGBA(251, 191, 36)),
+    (8, 24, RGBA(251, 191, 36)),
+    (9, 25, RGBA(245, 158, 11)),
+    (10, 25, RGBA(245, 158, 11)),
+    (11, 26, RGBA(244, 63, 94)),
+    (12, 26, RGBA(244, 63, 94)),
+    (13, 27, RGBA(6, 182, 212)),
+    (14, 27, RGBA(6, 182, 212)),
+    (17, 27, RGBA(56, 189, 248)),
+    (18, 27, RGBA(56, 189, 248)),
+    (19, 26, RGBA(244, 63, 94)),
+    (20, 26, RGBA(244, 63, 94)),
+    (21, 25, RGBA(251, 191, 36)),
+    (22, 25, RGBA(251, 191, 36)),
+    (23, 24, RGBA(6, 182, 212)),
+    (24, 24, RGBA(6, 182, 212)),
+  ];
+  for (final b in paletteBlocks) {
+    buf.setPixel(b.$1, b.$2, b.$3);
   }
 
-  buf.setPixel(15, 5, const RGBA(248, 250, 252));
-  buf.setPixel(16, 5, const RGBA(224, 242, 254));
-  for (int y = 6; y <= 17; y++) {
-    buf.setPixel(13, y, const RGBA(15, 23, 42));
-    buf.setPixel(14, y, const RGBA(29, 78, 216));
-    buf.setPixel(15, y, const RGBA(56, 189, 248));
-    buf.setPixel(16, y, const RGBA(125, 211, 252));
-    buf.setPixel(17, y, const RGBA(248, 250, 252));
-    buf.setPixel(18, y, const RGBA(15, 23, 42));
+  // 3. Asas em Blocos de Pixel da Fênix
+  for (int step = 0; step < 6; step++) {
+    final lx = 5 + step;
+    final rx = 26 - step;
+    final wy = 9 + step;
+    buf.setPixel(lx, wy - 2, const RGBA(254, 240, 138));
+    buf.setPixel(rx, wy - 2, const RGBA(254, 240, 138));
+    buf.setPixel(lx, wy - 1, const RGBA(251, 191, 36));
+    buf.setPixel(rx, wy - 1, const RGBA(251, 191, 36));
+    buf.setPixel(lx, wy, const RGBA(244, 63, 94));
+    buf.setPixel(rx, wy, const RGBA(244, 63, 94));
+    buf.setPixel(lx, wy + 1, const RGBA(225, 29, 72));
+    buf.setPixel(rx, wy + 1, const RGBA(225, 29, 72));
+    buf.setPixel(lx, wy + 2, const RGBA(6, 182, 212));
+    buf.setPixel(rx, wy + 2, const RGBA(6, 182, 212));
   }
 
-  for (int x = 9; x <= 22; x++) {
-    buf.setPixel(x, 17, const RGBA(251, 191, 36));
-    buf.setPixel(x, 18, const RGBA(245, 158, 11));
-    if (x >= 11 && x <= 20) {
-      buf.setPixel(x, 19, const RGBA(180, 83, 9));
+  // 4. Corpo, Crista de Chama e Olhos Ciano (x = 13..18, y = 5..21)
+  for (int y = 5; y <= 21; y++) {
+    for (int x = 13; x <= 18; x++) {
+      if (y <= 8) {
+        buf.setPixel(x, y, const RGBA(251, 191, 36));
+      } else if (y <= 15) {
+        buf.setPixel(x, y, const RGBA(244, 63, 94));
+      } else {
+        buf.setPixel(x, y, const RGBA(225, 29, 72));
+      }
     }
   }
-  buf.setPixel(15, 18, const RGBA(56, 189, 248));
-  buf.setPixel(16, 18, const RGBA(248, 250, 252));
-
-  for (int y = 20; y <= 21; y++) {
-    buf.setPixel(15, y, const RGBA(140, 110, 99));
-    buf.setPixel(16, y, const RGBA(109, 76, 65));
+  for (int y = 13; y <= 17; y++) {
+    buf.setPixel(15, y, const RGBA(251, 191, 36));
+    buf.setPixel(16, y, const RGBA(254, 240, 138));
   }
-  buf.setPixel(15, 22, const RGBA(251, 191, 36));
-  buf.setPixel(16, 22, const RGBA(245, 158, 11));
+  buf.setPixel(13, 10, const RGBA(56, 189, 248));
+  buf.setPixel(14, 10, const RGBA(224, 242, 254));
+  buf.setPixel(17, 10, const RGBA(224, 242, 254));
+  buf.setPixel(18, 10, const RGBA(56, 189, 248));
+  buf.setPixel(15, 11, const RGBA(254, 240, 138));
+  buf.setPixel(16, 11, const RGBA(251, 191, 36));
 
-  buf.setPixel(7, 8, const RGBA(245, 158, 11));
-  buf.setPixel(23, 7, const RGBA(56, 189, 248));
-  buf.setPixel(6, 14, const RGBA(56, 189, 248));
-  buf.setPixel(25, 13, const RGBA(245, 158, 11));
+  buf.setPixel(8, 6, const RGBA(251, 191, 36));
+  buf.setPixel(23, 6, const RGBA(244, 63, 94));
+  buf.setPixel(6, 18, const RGBA(6, 182, 212));
+  buf.setPixel(25, 18, const RGBA(251, 191, 36));
 
   return buf;
 }
@@ -2879,9 +2906,9 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
               width: 350,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: const Color(0xFF11151F),
+                color: const Color(0xFF150F1F),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFF59E0B), width: 2),
+                border: Border.all(color: const Color(0xFFF43F5E), width: 2),
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x66000000),
@@ -2896,9 +2923,9 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                     decoration: BoxDecoration(
-                      color: const Color(0x2438BDF8),
+                      color: const Color(0x2406B6D4),
                       borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: const Color(0xFF38BDF8)),
+                      border: Border.all(color: const Color(0xFF06B6D4)),
                     ),
                     child: const Text(
                       'PIXELFORGE STUDIO ENGINE • v1.0.0',
@@ -2906,7 +2933,7 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                         fontFamily: 'monospace',
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF38BDF8),
+                        color: Color(0xFF06B6D4),
                       ),
                     ),
                   ),
@@ -2917,9 +2944,9 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                     height: 148,
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF090B10),
+                      color: const Color(0xFF0C0812),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0x77F59E0B)),
+                      border: Border.all(color: const Color(0x99F43F5E)),
                     ),
                     child: CustomPaint(
                       size: const Size(132, 132),
@@ -2934,7 +2961,7 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFFF8FAFC),
+                      color: Color(0xFFFFF1F2),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -2943,7 +2970,7 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 10.5,
-                      color: Color(0xFF94A3B8),
+                      color: Color(0xFFCBD5E1),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -2953,9 +2980,9 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                     child: LinearProgressIndicator(
                       value: _animCtrl.value,
                       minHeight: 10,
-                      backgroundColor: const Color(0xFF1A2030),
+                      backgroundColor: const Color(0xFF261B38),
                       valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFFF59E0B),
+                        Color(0xFFF43F5E),
                       ),
                     ),
                   ),
@@ -2970,7 +2997,7 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                           style: const TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 9.5,
-                            color: Color(0xFF94A3B8),
+                            color: Color(0xFFCBD5E1),
                           ),
                         ),
                       ),
@@ -2980,7 +3007,7 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                           fontFamily: 'monospace',
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFFF59E0B),
+                          color: Color(0xFFF43F5E),
                         ),
                       ),
                     ],

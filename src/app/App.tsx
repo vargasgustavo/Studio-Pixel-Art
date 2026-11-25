@@ -30,11 +30,15 @@ export const App: React.FC = () => {
     <div
       className="pf-workspace"
       data-theme={theme}
+      data-identity="spirit"
       data-workspace-mode={workspaceMode}
       data-right-dock-collapsed={rightDockCollapsed ? 'true' : 'false'}
       data-testid="pixelforge-workspace"
     >
-      <TopMenuBar onReplayBoot={() => setIsBootScreenOpen(true)} />
+      <TopMenuBar
+        onReplayBoot={() => setIsBootScreenOpen(true)}
+        visualIdentity="spirit"
+      />
 
       <main className="pf-workspace__main">
         <ToolBar />
