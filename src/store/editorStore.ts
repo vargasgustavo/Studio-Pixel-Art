@@ -82,7 +82,7 @@ import {
   deserializePxForgeProject,
   serializePxForgeProject,
 } from '../core/io/pxforgeFormat';
-import { DEFAULT_PALETTES, rgbaEquals } from '../core/palettes/defaultPalettes';
+import { DEFAULT_PALETTES, rgbaEquals, rgbaToHex } from '../core/palettes/defaultPalettes';
 import {
   exportPaletteToText,
   parsePaletteFromText,
@@ -132,18 +132,19 @@ import {
   type ReferenceImageSourceMode,
   type ReferenceImageState,
 } from '../core/raster/imageReference';
-import type {
-  AppMetadata,
-  ColorMode,
-  FrameSummary,
-  LayerSummary,
-  PalettePreset,
-  Point2D,
-  ProjectValidationResult,
-  RGBA,
-  ThemeMode,
-  ToolId,
-  WorkspaceMode,
+import {
+  TOOL_DEFINITIONS,
+  type AppMetadata,
+  type ColorMode,
+  type FrameSummary,
+  type LayerSummary,
+  type PalettePreset,
+  type Point2D,
+  type ProjectValidationResult,
+  type RGBA,
+  type ThemeMode,
+  type ToolId,
+  type WorkspaceMode,
 } from '../core/types';
 import {
   computeLocalProjectValidation,
@@ -1064,15 +1065,16 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       sampled = getPixel(compositedFrameBuffer, px, py);
     }
     if (sampled.a > 0) {
+      const hex = rgbaToHex(sampled);
       if (button === 'secondary') {
         set({
           secondaryColor: sampled,
-          statusMessage: `Cor secundária capturada em (${px}, ${py}): rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+          statusMessage: `Cor secundária capturada em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
         });
       } else {
         set({
           primaryColor: sampled,
-          statusMessage: `Cor primária capturada em (${px}, ${py}): rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+          statusMessage: `Cor primária capturada em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
         });
       }
     }
@@ -1548,36 +1550,50 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   setActiveTool: (tool) => {
     clearPixelBuffer(overlayPixelBuffer);
+    const def = TOOL_DEFINITIONS.find((t) => t.id === tool);
     set((state) => ({
       activeTool: tool,
       interactionStart: null,
       lastStrokePoint: null,
       overlayRevision: state.overlayRevision + 1,
-      statusMessage: `Ferramenta selecionada: ${tool.toUpperCase()}`,
+      statusMessage: def
+        ? `Ferramenta: ${def.label} [${def.shortcut}] — ${def.description}`
+        : `Ferramenta selecionada: ${tool.toUpperCase()}`,
     }));
   },
 
-  setBrushSize: (size) =>
+  setBrushSize: (size) => {
+    const clamped = Math.max(1, Math.min(16, Math.round(size)));
     set({
-      brushSize: Math.max(1, Math.min(16, Math.round(size))),
-    }),
+      brushSize: clamped,
+      statusMessage: `Tamanho do pincel: ${clamped}px (Atalhos: [ e ]).`,
+    });
+  },
 
   setShapeFilled: (filled) =>
     set({
       shapeFilled: filled,
       statusMessage: filled
-        ? 'Modo de forma geométrica: Preenchido.'
-        : 'Modo de forma geométrica: Contorno.',
+        ? 'Modo de forma geométrica: Preenchido (Full) [F].'
+        : 'Modo de forma geométrica: Contorno (Line) [F].',
     }),
 
   setSymmetryMode: (mode) =>
     set({
       symmetryMode: mode,
-      statusMessage: `Modo de simetria alterado para: ${mode.toUpperCase()}`,
+      statusMessage: `Modo de simetria alterado para: ${mode.toUpperCase()} [S].`,
     }),
 
-  setPrimaryColor: (color) => set({ primaryColor: color }),
-  setSecondaryColor: (color) => set({ secondaryColor: color }),
+  setPrimaryColor: (color) =>
+    set({
+      primaryColor: color,
+      statusMessage: `Cor Primária selecionada: ${rgbaToHex(color)}`,
+    }),
+  setSecondaryColor: (color) =>
+    set({
+      secondaryColor: color,
+      statusMessage: `Cor Secundária selecionada: ${rgbaToHex(color)}`,
+    }),
 
   swapColors: () =>
     set((state) => ({
@@ -2059,21 +2075,30 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
 
-  setZoom: (zoom) =>
+  setZoom: (zoom) => {
+    const clamped = Math.max(5, Math.min(6400, Math.round(zoom)));
     set({
-      zoom: Math.max(5, Math.min(6400, Math.round(zoom))),
-    }),
+      zoom: clamped,
+      statusMessage: `Zoom ajustado para ${clamped}%.`,
+    });
+  },
 
   zoomIn: () =>
     set((state) => {
       const next = ZOOM_STEPS.find((s) => s > state.zoom) ?? 6400;
-      return { zoom: next };
+      return {
+        zoom: next,
+        statusMessage: `Zoom ampliado para ${next}% (+ / Scroll).`,
+      };
     }),
 
   zoomOut: () =>
     set((state) => {
       const prev = [...ZOOM_STEPS].reverse().find((s) => s < state.zoom) ?? 10;
-      return { zoom: prev };
+      return {
+        zoom: prev,
+        statusMessage: `Zoom reduzido para ${prev}% (- / Scroll).`,
+      };
     }),
 
   resetViewport: () =>
@@ -2146,7 +2171,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const activeLayer = currentDocument.layers.find((l) => l.id === state.activeLayerId);
     if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
       set({
-        statusMessage: 'Camada ativa está bloqueada ou oculta.',
+        statusMessage:
+          activeLayer && !activeLayer.visible
+            ? `Ação bloqueada: a camada "${activeLayer.name}" está oculta (clique no ícone de olho para exibir).`
+            : `Ação bloqueada: a camada "${activeLayer?.name ?? 'ativa'}" está bloqueada (clique no cadeado para desbloquear).`,
       });
       return;
     }

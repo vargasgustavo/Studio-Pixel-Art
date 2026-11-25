@@ -835,6 +835,62 @@ input[type='checkbox']:checked::before {
     0 0 6px var(--pf-accent-glow);
 }
 
+.pf-viewport-toast {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, 88%);
+  padding: 6px 13px;
+  border-radius: 999px;
+  background-color: rgba(15, 20, 30, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--pf-accent);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.65),
+    0 0 12px var(--pf-accent-glow);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  animation: pf-toast-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pf-viewport-toast--ok {
+  border-color: var(--pf-success);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.65),
+    0 0 12px rgba(16, 185, 129, 0.25);
+}
+
+.pf-viewport-toast--warn {
+  border-color: var(--pf-danger);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.65),
+    0 0 14px rgba(244, 63, 94, 0.32);
+}
+
+.pf-viewport-toast__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes pf-toast-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
 /* ==========================================================================
    RIGHT INSPECTOR DOCK & PANELS
    ========================================================================== */
