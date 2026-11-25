@@ -1,12 +1,19 @@
 import { useEffect } from 'react';
+import type { SymmetryMode } from '../core/raster/transforms';
 import { useEditorStore } from '../store/editorStore';
+
+const SYMMETRY_ORDER: readonly SymmetryMode[] = ['none', 'horizontal', 'vertical', 'both'];
 
 export function useGlobalShortcuts(): void {
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
   const setBrushSize = useEditorStore((s) => s.setBrushSize);
+  const setShapeFilled = useEditorStore((s) => s.setShapeFilled);
+  const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
   const swapColors = useEditorStore((s) => s.swapColors);
   const toggleGrid = useEditorStore((s) => s.toggleGrid);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
+  const toggleRightDock = useEditorStore((s) => s.toggleRightDock);
+  const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
   const zoomIn = useEditorStore((s) => s.zoomIn);
   const zoomOut = useEditorStore((s) => s.zoomOut);
   const resetViewport = useEditorStore((s) => s.resetViewport);
@@ -14,13 +21,23 @@ export function useGlobalShortcuts(): void {
   const togglePlayback = useEditorStore((s) => s.togglePlayback);
   const restartPlayback = useEditorStore((s) => s.restartPlayback);
   const stepFrame = useEditorStore((s) => s.stepFrame);
+  const addFrame = useEditorStore((s) => s.addFrame);
+  const duplicateFrame = useEditorStore((s) => s.duplicateFrame);
+  const addLayer = useEditorStore((s) => s.addLayer);
+  const duplicateLayer = useEditorStore((s) => s.duplicateLayer);
+  const mergeLayerDown = useEditorStore((s) => s.mergeLayerDown);
+  const selectLayer = useEditorStore((s) => s.selectLayer);
   const setNewProjectDialogOpen = useEditorStore((s) => s.setNewProjectDialogOpen);
   const setPersistenceModalOpen = useEditorStore((s) => s.setPersistenceModalOpen);
   const saveProject = useEditorStore((s) => s.saveProject);
+  const setSelectionRect = useEditorStore((s) => s.setSelectionRect);
   const copySelection = useEditorStore((s) => s.copySelection);
   const cutSelection = useEditorStore((s) => s.cutSelection);
   const pasteSelection = useEditorStore((s) => s.pasteSelection);
   const clearSelection = useEditorStore((s) => s.clearSelection);
+  const clearActiveCanvas = useEditorStore((s) => s.clearActiveCanvas);
+  const flipActiveTarget = useEditorStore((s) => s.flipActiveTarget);
+  const rotateActiveTarget90 = useEditorStore((s) => s.rotateActiveTarget90);
   const moveActiveTargetBy = useEditorStore((s) => s.moveActiveTargetBy);
   const rejectAssistantProposal = useEditorStore((s) => s.rejectAssistantProposal);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
@@ -64,6 +81,29 @@ export function useGlobalShortcuts(): void {
           setPersistenceModalOpen(true);
           return;
         }
+        if (lower === 'a') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          setSelectionRect({ x: 0, y: 0, width: st.width, height: st.height });
+          return;
+        }
+        if (lower === 'd') {
+          event.preventDefault();
+          clearSelection();
+          return;
+        }
+        if (lower === 'j') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          duplicateLayer(st.activeLayerId);
+          return;
+        }
+        if (lower === 'e') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          mergeLayerDown(st.activeLayerId);
+          return;
+        }
         if (lower === 'c') {
           event.preventDefault();
           copySelection();
@@ -94,14 +134,57 @@ export function useGlobalShortcuts(): void {
           redo();
           return;
         }
+        if (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd') {
+          event.preventDefault();
+          zoomIn();
+          return;
+        }
+        if (event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract') {
+          event.preventDefault();
+          zoomOut();
+          return;
+        }
+        if (event.key === '0' || event.code === 'Numpad0') {
+          event.preventDefault();
+          resetViewport();
+          return;
+        }
         return;
       }
 
       if (event.altKey) {
+        if (lower === 'n') {
+          event.preventDefault();
+          addFrame();
+          return;
+        }
+        if (lower === 'd') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          duplicateFrame(st.activeFrameId);
+          return;
+        }
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          stepFrame('prev');
+          return;
+        }
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          stepFrame('next');
+          return;
+        }
         return;
       }
 
-      // Deslocamento 1px com setas quando ferramenta Mover ou Seleção está ativa
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        toggleRightDock();
+        return;
+      }
+
+      // Deslocamento 1px (ou 4px com Shift) quando ferramenta Mover ou Seleção está ativa,
+      // ou navegação entre Frames/Camadas quando nenhuma seleção está ativa
       if (
         event.key === 'ArrowLeft' ||
         event.key === 'ArrowRight' ||
@@ -109,13 +192,45 @@ export function useGlobalShortcuts(): void {
         event.key === 'ArrowDown'
       ) {
         const st = useEditorStore.getState();
+        const step = event.shiftKey ? 4 : 1;
         if (st.activeTool === 'move' || st.selectionRect !== null) {
           event.preventDefault();
-          const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-          const dy = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+          const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+          const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
           moveActiveTargetBy(dx, dy);
           return;
         }
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          stepFrame('prev');
+          return;
+        }
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          stepFrame('next');
+          return;
+        }
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          const curIdx = st.layers.findIndex((l) => l.id === st.activeLayerId);
+          if (curIdx >= 0 && st.layers.length > 1) {
+            const nextIdx =
+              event.key === 'ArrowUp'
+                ? Math.max(0, curIdx - 1)
+                : Math.min(st.layers.length - 1, curIdx + 1);
+            const targetLayer = st.layers[nextIdx];
+            if (targetLayer) {
+              selectLayer(targetLayer.id);
+            }
+          }
+          return;
+        }
+      }
+
+      if (event.shiftKey && lower === 'n') {
+        event.preventDefault();
+        addLayer();
+        return;
       }
 
       const key = event.key.toUpperCase();
@@ -150,6 +265,26 @@ export function useGlobalShortcuts(): void {
         case 'X':
           swapColors();
           break;
+        case 'F': {
+          const st = useEditorStore.getState();
+          setShapeFilled(!st.shapeFilled);
+          break;
+        }
+        case 'S': {
+          const st = useEditorStore.getState();
+          const idx = SYMMETRY_ORDER.indexOf(st.symmetryMode);
+          const nextMode = SYMMETRY_ORDER[(idx + 1) % SYMMETRY_ORDER.length] ?? 'none';
+          setSymmetryMode(nextMode);
+          break;
+        }
+        case 'H': {
+          flipActiveTarget(event.shiftKey ? 'vertical' : 'horizontal');
+          break;
+        }
+        case 'R': {
+          rotateActiveTarget90(event.shiftKey ? 'ccw' : 'cw');
+          break;
+        }
         case '[':
           setBrushSize(useEditorStore.getState().brushSize - 1);
           break;
@@ -160,6 +295,10 @@ export function useGlobalShortcuts(): void {
         case "'":
           toggleGrid();
           break;
+        case '`':
+        case '~':
+          toggleTimeline();
+          break;
         case 'K':
           toggleOnionSkin();
           break;
@@ -168,6 +307,7 @@ export function useGlobalShortcuts(): void {
           zoomIn();
           break;
         case '-':
+        case '_':
           zoomOut();
           break;
         case '0':
@@ -191,17 +331,21 @@ export function useGlobalShortcuts(): void {
           restartPlayback();
           break;
         case ',':
+        case '<':
           stepFrame('prev');
           break;
         case '.':
+        case '>':
           stepFrame('next');
           break;
         case 'DELETE':
         case 'BACKSPACE': {
           const st = useEditorStore.getState();
+          event.preventDefault();
           if (st.selectionRect !== null) {
-            event.preventDefault();
             cutSelection();
+          } else {
+            clearActiveCanvas();
           }
           break;
         }
@@ -238,11 +382,18 @@ export function useGlobalShortcuts(): void {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    addFrame,
+    addLayer,
+    clearActiveCanvas,
     clearSelection,
     closeGuidedTour,
     closeHelpDialog,
     copySelection,
     cutSelection,
+    duplicateFrame,
+    duplicateLayer,
+    flipActiveTarget,
+    mergeLayerDown,
     moveActiveTargetBy,
     openHelpDialog,
     pasteSelection,
@@ -250,18 +401,25 @@ export function useGlobalShortcuts(): void {
     rejectAssistantProposal,
     resetViewport,
     restartPlayback,
+    rotateActiveTarget90,
     saveProject,
+    selectLayer,
     setActiveTool,
     setBrushSize,
     setNewProjectDialogOpen,
     setPersistenceModalOpen,
     setReferenceCropDialogOpen,
+    setSelectionRect,
+    setShapeFilled,
+    setSymmetryMode,
     setWorkspaceMode,
     stepFrame,
     swapColors,
     toggleGrid,
     toggleOnionSkin,
     togglePlayback,
+    toggleRightDock,
+    toggleTimeline,
     undo,
     zoomIn,
     zoomOut,

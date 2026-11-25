@@ -116,6 +116,37 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('btn-close-mobile-help')));
       await tester.pumpAndSettle();
+
+      // 7. Valida Gesto de Pinça (2 dedos) para ampliar o Zoom (Pinch Out) e reduzir o Zoom (Pinch In),
+      // além do Toast Flutuante de Feedback ao usuário
+      ctrl.resetViewport();
+      await tester.pump();
+      final initialZoom = ctrl.zoomScale;
+      final stageCenter = tester.getCenter(
+        find.byKey(const Key('mobile-canvas-stage-gesture')),
+      );
+
+      // Pinça abrindo (2 dedos afastando: Zoom In)
+      final finger1 = await tester.startGesture(stageCenter - const Offset(20, 0));
+      final finger2 = await tester.startGesture(stageCenter + const Offset(20, 0));
+      await tester.pump();
+      await finger1.moveBy(const Offset(-40, 0));
+      await finger2.moveBy(const Offset(40, 0));
+      await tester.pump();
+
+      final zoomedInScale = ctrl.zoomScale;
+      expect(zoomedInScale, greaterThan(initialZoom));
+      expect(find.byKey(const Key('mobile-feedback-toast')), findsOneWidget);
+
+      // Pinça fechando (2 dedos aproximando: Zoom Out)
+      await finger1.moveBy(const Offset(50, 0));
+      await finger2.moveBy(const Offset(-50, 0));
+      await tester.pump();
+      expect(ctrl.zoomScale, lessThan(zoomedInScale));
+
+      await finger1.up();
+      await finger2.up();
+      await tester.pump();
     },
   );
 }

@@ -62,7 +62,8 @@ class EditorController extends ChangeNotifier {
   bool loopPlayback = true;
   Timer? _playbackTimer;
 
-  String statusMessage = 'PixelForge Mobile pronto — Toque no canvas para desenhar.';
+  String statusMessage = 'PixelForge Mobile pronto — Toque para desenhar ou use pinça (2 dedos) para Zoom.';
+  int feedbackRevision = 0;
   List<PixelIssue> lastIssues = [];
 
   // Estado do Conversor Imagem Real -> Pixel Art & Guia de Referência (Do Lado / Por Baixo)
@@ -172,24 +173,36 @@ class EditorController extends ChangeNotifier {
   }
 
   void undo() {
-    if (_undoStack.isEmpty) return;
+    if (_undoStack.isEmpty) {
+      statusMessage = 'Nada para desfazer.';
+      feedbackRevision++;
+      notifyListeners();
+      return;
+    }
     final entry = _undoStack.removeLast();
     _redoStack.add(entry);
     document.restoreSnapshot(entry.before);
     activeLayerId = entry.before.activeLayerId;
     activeFrameId = entry.before.activeFrameId;
     statusMessage = 'Desfeito: ${entry.label}';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void redo() {
-    if (_redoStack.isEmpty) return;
+    if (_redoStack.isEmpty) {
+      statusMessage = 'Nada para refazer.';
+      feedbackRevision++;
+      notifyListeners();
+      return;
+    }
     final entry = _redoStack.removeLast();
     _undoStack.add(entry);
     document.restoreSnapshot(entry.after);
     activeLayerId = entry.after.activeLayerId;
     activeFrameId = entry.after.activeFrameId;
     statusMessage = 'Refeito: ${entry.label}';
+    feedbackRevision++;
     notifyListeners();
   }
 
@@ -285,6 +298,7 @@ class EditorController extends ChangeNotifier {
     panGestureMode = false;
     previewOverlayBuffer = null;
     statusMessage = 'Ferramenta: ${tool.name.toUpperCase()}';
+    feedbackRevision++;
     notifyListeners();
   }
 
@@ -293,16 +307,23 @@ class EditorController extends ChangeNotifier {
     statusMessage = panGestureMode
         ? 'Modo Pan (Mão) ativo: arraste para mover o canvas.'
         : 'Modo Desenho ativo.';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void setBrushSize(int size) {
     brushSize = size.clamp(1, 8);
+    statusMessage = 'Tamanho do pincel: ${brushSize}px';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void toggleShapeFilled() {
     shapeFilled = !shapeFilled;
+    statusMessage = shapeFilled
+        ? 'Modo de forma: Preenchida (Full)'
+        : 'Modo de forma: Contorno (Line)';
+    feedbackRevision++;
     notifyListeners();
   }
 
@@ -311,16 +332,21 @@ class EditorController extends ChangeNotifier {
     final nextIdx = (modes.indexOf(symmetryMode) + 1) % modes.length;
     symmetryMode = modes[nextIdx];
     statusMessage = 'Simetria: ${symmetryMode.name.toUpperCase()}';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void setPrimaryColor(RGBA color) {
     primaryColor = color;
+    statusMessage = 'Cor Primária: ${color.toHex()}';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void setSecondaryColor(RGBA color) {
     secondaryColor = color;
+    statusMessage = 'Cor Secundária: ${color.toHex()}';
+    feedbackRevision++;
     notifyListeners();
   }
 
@@ -328,7 +354,8 @@ class EditorController extends ChangeNotifier {
     final tmp = primaryColor;
     primaryColor = secondaryColor;
     secondaryColor = tmp;
-    statusMessage = 'Cores primária e secundária invertidas.';
+    statusMessage = 'Cores invertidas (Primária: ${primaryColor.toHex()}).';
+    feedbackRevision++;
     notifyListeners();
   }
 
@@ -353,21 +380,49 @@ class EditorController extends ChangeNotifier {
 
   void toggleGrid() {
     showGrid = !showGrid;
+    statusMessage = showGrid
+        ? 'Grade de pixels ativada.'
+        : 'Grade de pixels ocultada.';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void toggleOnionSkin() {
     showOnionSkin = !showOnionSkin;
+    statusMessage = showOnionSkin
+        ? 'Onion Skin ativado.'
+        : 'Onion Skin desativado.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void setZoomScale(
+    double nextScale, {
+    Offset? focalDelta,
+    bool silent = false,
+  }) {
+    zoomScale = nextScale.clamp(0.15, 32.0);
+    if (focalDelta != null) {
+      panOffset += focalDelta;
+    }
+    if (!silent) {
+      statusMessage = 'Zoom: ${(zoomScale * 100).round()}% (Pinça 2 dedos)';
+      feedbackRevision++;
+    }
     notifyListeners();
   }
 
   void zoomIn() {
     zoomScale = (zoomScale * 1.25).clamp(0.15, 32.0);
+    statusMessage = 'Zoom ampliado: ${(zoomScale * 100).round()}%';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void zoomOut() {
     zoomScale = (zoomScale / 1.25).clamp(0.15, 32.0);
+    statusMessage = 'Zoom reduzido: ${(zoomScale * 100).round()}%';
+    feedbackRevision++;
     notifyListeners();
   }
 
@@ -375,12 +430,45 @@ class EditorController extends ChangeNotifier {
     panOffset = Offset.zero;
     final maxDim = math.max(width, height);
     zoomScale = (300.0 / math.max(1, maxDim)).clamp(0.15, 16.0);
+    statusMessage =
+        'Zoom ajustado e centralizado (${(zoomScale * 100).round()}%).';
+    feedbackRevision++;
     notifyListeners();
   }
 
   void panBy(Offset delta) {
     panOffset += delta;
     notifyListeners();
+  }
+
+  void cancelPendingStroke() {
+    final before = _pendingStrokeBefore;
+    if (before != null) {
+      document.restoreSnapshot(before);
+    }
+    _pendingStrokeBefore = null;
+    _strokeStartPt = null;
+    _lastStrokePt = null;
+    previewOverlayBuffer = null;
+    notifyListeners();
+  }
+
+  void sampleColorAt(int x, int y, {bool useSecondary = false}) {
+    if (!activeCelBuffer.isWithinBounds(x, y)) return;
+    var sampled = activeCelBuffer.getPixel(x, y);
+    if (sampled.a == 0) {
+      sampled = compositedFrameBuffer.getPixel(x, y);
+    }
+    if (sampled.a > 0) {
+      if (useSecondary) {
+        secondaryColor = sampled;
+      } else {
+        primaryColor = sampled;
+      }
+      statusMessage = 'Conta-gotas rápido ($x, $y): ${sampled.toHex()}';
+      feedbackRevision++;
+      notifyListeners();
+    }
   }
 
   // --- Interação de Pintura / Ferramentas ---
@@ -396,7 +484,10 @@ class EditorController extends ChangeNotifier {
 
   void beginStroke(int x, int y, {bool useSecondary = false}) {
     if (activeLayer.locked || !activeLayer.visible) {
-      statusMessage = 'A camada ativa está bloqueada ou oculta.';
+      statusMessage = !activeLayer.visible
+          ? 'Ação bloqueada: a camada "${activeLayer.name}" está oculta.'
+          : 'Ação bloqueada: a camada "${activeLayer.name}" está bloqueada.';
+      feedbackRevision++;
       notifyListeners();
       return;
     }

@@ -1,11 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crop, Expand, Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Crop,
+  Expand,
+  Eye,
+  Info,
+  LockOpen,
+  Maximize2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   pixelToScreenRect,
   screenToPixel,
   zoomToScale,
 } from '../../core/geometry/coordinates';
+import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
 import { extractCroppedReferenceBuffer } from '../../core/raster/imageReference';
+import { TOOL_DEFINITIONS } from '../../core/types';
 import {
   getActiveCelBuffer,
   getOnionSkinCelBuffer,
@@ -78,6 +93,11 @@ export const CanvasViewport: React.FC = () => {
   const canvasRevision = useEditorStore((s) => s.canvasRevision);
   const overlayRevision = useEditorStore((s) => s.overlayRevision);
   const activeTool = useEditorStore((s) => s.activeTool);
+  const brushSize = useEditorStore((s) => s.brushSize);
+  const primaryColor = useEditorStore((s) => s.primaryColor);
+  const layers = useEditorStore((s) => s.layers);
+  const activeLayerId = useEditorStore((s) => s.activeLayerId);
+  const statusMessage = useEditorStore((s) => s.statusMessage);
   const selectionRect = useEditorStore((s) => s.selectionRect);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
@@ -88,6 +108,62 @@ export const CanvasViewport: React.FC = () => {
   const setReferenceCropDialogOpen = useEditorStore((s) => s.setReferenceCropDialogOpen);
   const applyReferenceAsEditableLayer = useEditorStore((s) => s.applyReferenceAsEditableLayer);
   const clearReferenceImage = useEditorStore((s) => s.clearReferenceImage);
+  const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
+  const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
+  const stepFrame = useEditorStore((s) => s.stepFrame);
+
+  const [toastVisible, setToastVisible] = useState(false);
+  const initialMountRef = useRef(true);
+
+  useEffect(() => {
+    if (initialMountRef.current) {
+      initialMountRef.current = false;
+      return;
+    }
+    setToastVisible(true);
+    const timer = window.setTimeout(() => {
+      setToastVisible(false);
+    }, 2600);
+    return () => window.clearTimeout(timer);
+  }, [statusMessage]);
+
+  const activeLayer = useMemo(
+    () => layers.find((l) => l.id === activeLayerId) ?? layers[0],
+    [layers, activeLayerId]
+  );
+
+  const activeToolDef = useMemo(
+    () => TOOL_DEFINITIONS.find((t) => t.id === activeTool),
+    [activeTool]
+  );
+
+  const toastMeta = useMemo(() => {
+    const lower = statusMessage.toLowerCase();
+    const hexMatch = statusMessage.match(/#[0-9A-Fa-f]{6}/);
+    const isWarn =
+      lower.includes('bloquead') ||
+      lower.includes('oculta') ||
+      lower.includes('erro') ||
+      lower.includes('falha') ||
+      lower.includes('inválid') ||
+      lower.includes('nada para');
+    const isSuccess =
+      !isWarn &&
+      (lower.includes('sucesso') ||
+        lower.includes('salvo') ||
+        lower.includes('exportad') ||
+        lower.includes('importad') ||
+        lower.includes('criad') ||
+        lower.includes('extraíd') ||
+        lower.includes('desfeito') ||
+        lower.includes('refeito') ||
+        lower.includes('preenchimento') ||
+        lower.includes('aplicad'));
+    return {
+      tone: isWarn ? ('warn' as const) : isSuccess ? ('ok' as const) : ('info' as const),
+      swatchHex: hexMatch ? hexMatch[0].toUpperCase() : null,
+    };
+  }, [statusMessage]);
 
   const [draftWidth, setDraftWidth] = useState<number>(width);
   const [draftHeight, setDraftHeight] = useState<number>(height);
@@ -336,6 +412,14 @@ export const CanvasViewport: React.FC = () => {
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.shiftKey) {
+      panBy(-Math.sign(e.deltaY) * 28, 0);
+      return;
+    }
+    if (e.altKey) {
+      stepFrame(e.deltaY > 0 ? 'next' : 'prev');
+      return;
+    }
     if (e.deltaY < 0) {
       zoomIn();
     } else if (e.deltaY > 0) {
@@ -351,9 +435,28 @@ export const CanvasViewport: React.FC = () => {
     }
   };
 
-  const cursorRect = cursorPosition
-    ? pixelToScreenRect(cursorPosition.x, cursorPosition.y, scale)
-    : null;
+  const cursorRect = useMemo(() => {
+    if (!cursorPosition) return null;
+    const isBrushTool =
+      activeTool === 'pencil' ||
+      activeTool === 'eraser' ||
+      activeTool === 'line' ||
+      activeTool === 'rectangle' ||
+      activeTool === 'ellipse';
+    const bSize = isBrushTool ? Math.max(1, brushSize) : 1;
+    const half = Math.floor(bSize / 2);
+    const startX = Math.max(0, cursorPosition.x - half);
+    const startY = Math.max(0, cursorPosition.y - half);
+    const endX = Math.min(width - 1, cursorPosition.x - half + bSize - 1);
+    const endY = Math.min(height - 1, cursorPosition.y - half + bSize - 1);
+    const topLeft = pixelToScreenRect(startX, startY, scale);
+    return {
+      left: topLeft.left,
+      top: topLeft.top,
+      width: Math.max(1, (endX - startX + 1) * scale),
+      height: Math.max(1, (endY - startY + 1) * scale),
+    };
+  }, [cursorPosition, activeTool, brushSize, width, height, scale]);
 
   return (
     <section
@@ -440,6 +543,75 @@ export const CanvasViewport: React.FC = () => {
           <span>
             Pan: <strong>{pan.x},{pan.y}</strong>
           </span>
+          {activeToolDef && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span
+                className="pf-viewport__tag"
+                title={`Ferramenta ativa: ${activeToolDef.label} [${activeToolDef.shortcut}] — Tamanho: ${brushSize}px (Atalhos: [ e ])`}
+                data-testid="hud-active-tool-pill"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 2,
+                    backgroundColor: rgbaToCss(primaryColor),
+                    border: '1px solid rgba(255,255,255,0.65)',
+                    display: 'inline-block',
+                  }}
+                />
+                <span>
+                  {activeToolDef.label} [{activeToolDef.shortcut}] • {brushSize}px
+                </span>
+              </span>
+            </>
+          )}
+          {activeLayer && activeLayer.locked && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                onClick={() => toggleLayerLock(activeLayer.id)}
+                data-testid="hud-unlock-layer-btn"
+                title={`A camada "${activeLayer.name}" está bloqueada. Clique aqui para desbloquear e voltar a desenhar.`}
+                style={{
+                  borderColor: 'var(--pf-danger)',
+                  color: 'var(--pf-danger)',
+                  backgroundColor: 'var(--pf-danger-soft)',
+                  padding: '1px 7px',
+                  fontSize: '10.5px',
+                }}
+              >
+                <LockOpen size={11} />
+                <span>Camada Bloqueada (Desbloquear)</span>
+              </button>
+            </>
+          )}
+          {activeLayer && !activeLayer.visible && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                onClick={() => toggleLayerVisibility(activeLayer.id)}
+                data-testid="hud-show-layer-btn"
+                title={`A camada "${activeLayer.name}" está oculta. Clique aqui para exibi-la.`}
+                style={{
+                  borderColor: 'var(--pf-accent)',
+                  color: 'var(--pf-accent)',
+                  backgroundColor: 'var(--pf-accent-soft)',
+                  padding: '1px 7px',
+                  fontSize: '10.5px',
+                }}
+              >
+                <Eye size={11} />
+                <span>Camada Oculta (Exibir)</span>
+              </button>
+            </>
+          )}
           {lastDirtyRect && (
             <>
               <span className="pf-viewport__sep">•</span>
@@ -757,6 +929,8 @@ export const CanvasViewport: React.FC = () => {
                 top: `${cursorRect.top}px`,
                 width: `${cursorRect.width}px`,
                 height: `${cursorRect.height}px`,
+                borderColor: activeTool === 'eraser' ? 'var(--pf-cyan)' : rgbaToHex(primaryColor),
+                borderStyle: activeTool === 'eraser' ? 'dashed' : 'solid',
                 zIndex: 5,
               }}
               aria-hidden="true"
@@ -764,6 +938,38 @@ export const CanvasViewport: React.FC = () => {
           )}
           </div>
         </div>
+
+        {/* Toast Flutuante de Feedback Imediato de Ações e Atalhos */}
+        {toastVisible && statusMessage && (
+          <div
+            className={`pf-viewport-toast pf-viewport-toast--${toastMeta.tone}`}
+            data-testid="viewport-feedback-toast"
+            role="status"
+            aria-live="polite"
+            onClick={() => setToastVisible(false)}
+          >
+            {toastMeta.tone === 'warn' ? (
+              <AlertTriangle size={14} style={{ color: 'var(--pf-danger)', flexShrink: 0 }} />
+            ) : toastMeta.tone === 'ok' ? (
+              <CheckCircle2 size={14} style={{ color: 'var(--pf-success)', flexShrink: 0 }} />
+            ) : (
+              <Info size={14} style={{ color: 'var(--pf-accent)', flexShrink: 0 }} />
+            )}
+            {toastMeta.swatchHex && (
+              <span
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: 3,
+                  backgroundColor: toastMeta.swatchHex,
+                  border: '1px solid #ffffff',
+                  flexShrink: 0,
+                }}
+              />
+            )}
+            <span className="pf-viewport-toast__text">{statusMessage}</span>
+          </div>
+        )}
       </div>
     </section>
   );

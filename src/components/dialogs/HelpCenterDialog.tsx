@@ -235,10 +235,11 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     summary:
       'Referência rápida de todos os comandos de teclado e respostas para as dúvidas mais frequentes.',
     steps: [
-      'Ferramentas: [B] Lápis | [E] Borracha | [G] Balde | [I] Conta-Gotas | [L] Linha | [U] Retângulo | [O] Elipse | [M] Seleção | [V] Mover | [X] Trocar Cores | [ / ] Tamanho do Pincel.',
-      'Navegação & Vista: [Scroll] ou [+ / -] Zoom (10% a 6400%) | [0] Auto-Fit / Centralizar | [Espaço + Arraste] Pan | [#] Grade de Pixels | [K] Onion Skin | [F1] Ajuda.',
-      'Projeto & Edição: [Ctrl+N] Novo | [Ctrl+O] Arquivos & Exportação | [Ctrl+S] Salvar | [Ctrl+Z] Desfazer | [Ctrl+Y] Refazer | [Ctrl+C / X / V] Copiar / Recortar / Colar.',
-      'Animação & Modos: [1] Modo Draw | [2] Modo Animate | [3] Modo Assist | [Enter] Play/Pause | [, / .] Frame Anterior/Próximo | [Home] Primeiro Frame.',
+      'Ferramentas: [B] Lápis | [E] Borracha | [G] Balde | [I] Conta-Gotas | [L] Linha | [U] Retângulo | [O] Elipse | [M] Seleção | [V] Mover | [X] Trocar Cores | [ / ] Tamanho do Pincel | [F] Forma Cheia/Linha | [S] Ciclar Simetria.',
+      'Transformações & Camadas: [H] Espelhar Horizontal | [Shift+H] Espelhar Vertical | [R] Girar 90° Horário | [Shift+R] Girar 90° Anti-Horário | [Shift+N] Nova Camada | [Ctrl+J] Duplicar Camada | [Ctrl+E] Mesclar Abaixo.',
+      'Navegação & Vista: [Scroll] ou [+ / -] ou [Ctrl++ / Ctrl+-] Zoom (10% a 6400%) | [0] ou [Ctrl+0] Auto-Fit / Centralizar | [Espaço + Arraste] ou [Shift+Scroll] Pan | [#] Grade | [K] Onion Skin | [Tab] Recolher Painel Lateral | [~] Recolher Timeline | [F1] Ajuda.',
+      'Projeto & Edição: [Ctrl+N] Novo | [Ctrl+O] Arquivos | [Ctrl+S] Salvar | [Ctrl+Z] Desfazer | [Ctrl+Y / Ctrl+Shift+Z] Refazer | [Ctrl+A] Selecionar Tudo | [Ctrl+D] Limpar Seleção | [Ctrl+C / X / V] Copiar / Recortar / Colar | [Setas / Shift+Setas] Mover 1px / 4px.',
+      'Animação & Modos: [1] Modo Draw | [2] Modo Animate | [3] Modo Assist | [Enter] Play/Pause | [, / .] ou [Alt+Setas] Frame Anterior/Próximo | [Alt+N] Novo Frame | [Alt+D] Duplicar Frame | [Home] Primeiro Frame.',
     ],
     example:
       'Problema: "Por que a linha da grade (#) sumiu ao criar um quadro 1920×1080?" → Solução: Em zoom abaixo de 400%, cada célula tem menos de 4px na tela; dê zoom [+] até 400% ou mais para ver a grade individual de cada célula.',

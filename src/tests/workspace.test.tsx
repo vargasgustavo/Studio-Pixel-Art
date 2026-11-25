@@ -44,7 +44,7 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
     expect(workspace).toHaveAttribute('data-workspace-mode', 'assist');
   });
 
-  it('responde aos atalhos globais de teclado para ferramentas (E, G, L, B) e inversão de cores (X)', () => {
+  it('responde aos atalhos globais de teclado para ferramentas (E, G, L, B), inversão de cores (X), zoom (Ctrl++ / Ctrl+-), seleção (Ctrl+A / Ctrl+D), simetria (S) e exibe toast de feedback', () => {
     render(<App />);
 
     const primaryBefore = useEditorStore.getState().primaryColor;
@@ -52,6 +52,7 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
 
     fireEvent.keyDown(window, { key: 'e' });
     expect(useEditorStore.getState().activeTool).toBe('eraser');
+    expect(screen.getByTestId('viewport-feedback-toast')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'g' });
     expect(useEditorStore.getState().activeTool).toBe('fill');
@@ -59,6 +60,48 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
     fireEvent.keyDown(window, { key: 'x' });
     expect(useEditorStore.getState().primaryColor).toEqual(secondaryBefore);
     expect(useEditorStore.getState().secondaryColor).toEqual(primaryBefore);
+
+    // Tamanho do pincel com ] e [
+    fireEvent.keyDown(window, { key: ']' });
+    expect(useEditorStore.getState().brushSize).toBe(2);
+    fireEvent.keyDown(window, { key: '[' });
+    expect(useEditorStore.getState().brushSize).toBe(1);
+
+    // Simetria com S e Forma Cheia com F
+    fireEvent.keyDown(window, { key: 's' });
+    expect(useEditorStore.getState().symmetryMode).toBe('horizontal');
+    fireEvent.keyDown(window, { key: 'f' });
+    expect(useEditorStore.getState().shapeFilled).toBe(true);
+    fireEvent.keyDown(window, { key: 'f' });
+    expect(useEditorStore.getState().shapeFilled).toBe(false);
+    act(() => {
+      useEditorStore.getState().setSymmetryMode('none');
+    });
+
+    // Selecionar Tudo (Ctrl+A) e Limpar Seleção (Ctrl+D)
+    fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
+    expect(useEditorStore.getState().selectionRect).toEqual({
+      x: 0,
+      y: 0,
+      width: useEditorStore.getState().width,
+      height: useEditorStore.getState().height,
+    });
+    fireEvent.keyDown(window, { key: 'd', ctrlKey: true });
+    expect(useEditorStore.getState().selectionRect).toBeNull();
+
+    // Zoom via Ctrl++ e Ctrl+-
+    const zoomBefore = useEditorStore.getState().zoom;
+    fireEvent.keyDown(window, { key: '+', ctrlKey: true });
+    expect(useEditorStore.getState().zoom).toBeGreaterThanOrEqual(zoomBefore);
+    fireEvent.keyDown(window, { key: '-', ctrlKey: true });
+    expect(useEditorStore.getState().zoom).toBe(zoomBefore);
+
+    // Tab alterna painel lateral direito
+    const collapsedBefore = useEditorStore.getState().rightDockCollapsed;
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(useEditorStore.getState().rightDockCollapsed).toBe(!collapsedBefore);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(useEditorStore.getState().rightDockCollapsed).toBe(collapsedBefore);
 
     fireEvent.keyDown(window, { key: 'b' });
     expect(useEditorStore.getState().activeTool).toBe('pencil');
