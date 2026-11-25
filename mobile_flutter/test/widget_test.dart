@@ -12,11 +12,24 @@ void main() {
       final ctrl = EditorController();
       await tester.pumpWidget(PixelForgeMobileApp(controller: ctrl));
 
-      // Verifica a Splash Screen progressiva em pixels (4x4 -> 32x32) e avança
+      // Verifica a Splash Screen multi-estágio (Forja Vetorial & Síntese Pixel-Art 32x32) e avança
+      expect(find.byKey(const Key('mobile-pixel-splash-screen')),
+          findsOneWidget);
+      expect(find.byKey(const Key('mobile-splash-stage-badge')),
+          findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tap(find.byKey(const Key('btn-skip-mobile-splash')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mobile-pixel-splash-screen')),
+          findsNothing);
+
+      // Verifica Replay da Splash Screen pelo emblema no topo e acessibilidade
+      await tester.tap(find.byKey(const Key('btn-replay-mobile-splash')));
+      await tester.pump();
       expect(find.byKey(const Key('mobile-pixel-splash-screen')),
           findsOneWidget);
       await tester.tap(find.byKey(const Key('btn-skip-mobile-splash')));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('mobile-pixel-splash-screen')),
           findsNothing);
 

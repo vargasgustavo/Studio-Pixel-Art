@@ -3,8 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" href="/icon.png" />
+    <meta name="theme-color" content="#0c0812" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <title>PixelForge Studio</title>
+    <style>
+      /* Continuidade visual imediata (Etapa 1: 0–200ms) — evita qualquer flash branco ou preto antes do CSS principal */
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background-color: #0c0812;
+        color: #fff1f2;
+        overflow: hidden;
+        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body,
+      html[data-theme='light'] #root {
+        background-color: #e2e8f0;
+        color: #0f172a;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
