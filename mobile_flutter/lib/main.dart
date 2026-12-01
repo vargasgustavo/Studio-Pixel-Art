@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/assistants_engine.dart';
+import 'core/brand_emblem_data.dart';
 import 'core/pixel_buffer.dart';
 import 'core/png_spritesheet_exporter.dart';
 import 'state/editor_controller.dart';

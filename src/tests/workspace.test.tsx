@@ -23,6 +23,11 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
     expect(screen.getByRole('banner', { name: /barra superior do editor/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/ferramentas de desenho/i)).toBeInTheDocument();
     expect(screen.getByTestId('pixel-canvas')).toBeInTheDocument();
+    const brandImg = screen
+      .getByTestId('brand-replay-boot-btn')
+      .querySelector('img');
+    expect(brandImg).not.toBeNull();
+    expect(brandImg).toHaveAttribute('src', '/favicon.png');
     expect(screen.getByLabelText(/painel de camadas/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/painel de paletas e cores/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/painel do assistente inteligente/i)).toBeInTheDocument();
