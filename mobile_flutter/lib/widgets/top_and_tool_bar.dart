@@ -17,14 +17,25 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 12,
-                  height: 12,
+                  width: 22,
+                  height: 22,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF43F5E),
-                    borderRadius: BorderRadius.circular(3),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0xFFFBBF24), offset: Offset(2, 2)),
-                    ],
+                    color: const Color(0xFF0A0710),
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: const Color(0xFFF43F5E),
+                      width: 1,
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: Image.memory(
+                      kOfficialBrandEmblemPng,
+                      width: 20,
+                      height: 20,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.medium,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 7),

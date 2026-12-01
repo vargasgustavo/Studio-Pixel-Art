@@ -46,17 +46,17 @@ const IDENTITY_BADGE_META: Record<
   { img: string; title: string; tag: string }
 > = {
   prismatic: {
-    img: '/identities/concept_1_prismatic.jpg',
+    img: '/favicon.png',
     title: 'PixelForge Studio',
     tag: 'OPÇÃO 1 • FORJA PRISMÁTICA',
   },
   cyber: {
-    img: '/identities/concept_2_cyber.jpg',
+    img: '/favicon.png',
     title: 'PixelForge Studio',
     tag: 'OPÇÃO 2 • CYBER-ARTISAN',
   },
   spirit: {
-    img: '/identities/concept_3_spirit.jpg',
+    img: '/favicon.png',
     title: 'PixelForge Studio',
     tag: 'OPÇÃO 3 • ESPÍRITO DO PIXEL',
   },
