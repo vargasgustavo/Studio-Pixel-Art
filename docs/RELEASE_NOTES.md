@@ -1,12 +1,27 @@
-# Notas de Lançamento — PixelForge Studio v1.0.0 (Marco M7)
+# Notas de Lançamento — PixelForge Studio v1.6.0 (Edição Espírito do Pixel)
 
-**Data de Lançamento:** Novembro de 2026  
-**Versão:** `1.0.0` (Schema `.pxforge`: `1.0.0`)  
-**Plataformas:** Windows 11 (primária, instalador NSIS/MSI via Tauri 2), preparado para Linux e macOS.
+**Data de Lançamento:** Dezembro de 2026  
+**Versão:** `1.6.0` (Schema `.pxforge`: `1.0.0` — 100% retrocompatível)  
+**Plataformas:** Windows 11 x64 (Portátil `.exe`, Instalador NSIS `.exe`, Instalador `.msi` via Tauri 2) e Android (`.apk` via Flutter 3).
 
 ---
 
-## Destaques da Versão 1.0.0
+## Novidades Acumuladas da v1.1.0 até a v1.6.0
+
+- **Identidade Visual "Espírito do Pixel" (`Ember & Turquoise`) & Splash Screen Minimalista (`v1.6.0`):**
+  - Novos ícones nativos Windows/Android, tema escuro padrão `Ember & Turquoise` e Splash Screen limpa/minimalista com arte oficial `128×128` intacta, máquina de 8 estados e eliminação de flash branco nativo no Android e Desktop.
+- **Central de Ajuda e Tour Guiado Redesenhados (`v1.5.0`):**
+  - Navegação com rolagem independente no Desktop (`F1`), modo "Ver Todos os Tópicos (14)", tabela visual de atalhos com `<kbd>` e ajuda categorizada no Mobile.
+- **Feedbacks HUD, Gestos Multi-Toque Mobile & Atalhos Expandidos (`v1.4.0`):**
+  - Pinça de 2 dedos (`15%..3200%`) e gestos rápidos (2/3 dedos Undo/Redo, toque longo Conta-Gotas) no Android, além de toasts flutuantes HUD e atalhos completos de seleção, transformação e visualização no Desktop.
+- **Círculo Cromático HSV, 14 Paletas Curadas & Projetos 100% Crus (`v1.3.0` / `v1.3.1`):**
+  - Seleção personalizada por roda cromática HSV com harmonias e inicialização/Novo Projeto limpos sem arte de exemplo pré-carregada.
+- **Pipeline PDI Avançado & Recorte Proporcional sem Distorção (`v1.1.0` / `v1.2.0`):**
+  - Enquadramento proporcional (ex.: `1920×1080 → 40×56`), extração K-Means++, remoção de fundo *flood-border*, dithering Atkinson/Bayer 4×4, suporte a grades HD (`1920×1080`) com Auto-Fit Sub-100% e expansão dinâmica `W×H` reversível.
+
+---
+
+## Destaques da Base Oficial V1 (`1.0.0`)
 
 O **PixelForge Studio v1.0.0** entrega uma suíte completa, determinística, **local-first** e **offline-first** para artistas de pixel art e desenvolvedores de jogos 2D, unindo precisão de edição pixel-a-pixel com assistentes procedurais inteligentes que operam 100% sem dependência de nuvem.
 

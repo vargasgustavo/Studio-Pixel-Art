@@ -2911,7 +2911,7 @@ class _PixelBootSplashOverlayState extends State<_PixelBootSplashOverlay>
                                   color: const Color(0x6606B6D4)),
                             ),
                             child: const Text(
-                              'PIXELFORGE • v1.0.0',
+                              'PIXELFORGE • v1.6.0',
                               style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 9.5,

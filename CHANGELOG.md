@@ -2,6 +2,55 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [1.6.0] - 2026-12-01
+### Adicionado e Consolidado (Identidade Visual "Espírito do Pixel" & Nova Splash Screen Multiplataforma)
+- **Identidade Visual Oficial "Espírito do Pixel" (`Ember & Turquoise`):**
+  - Novos ícones nativos gerados em alta definição para Windows (`icon.ico`, `icon.png`, `32x32.png`, `128x128.png`, `128x128@2x.png`, `public/favicon.png`) e Android (`mipmap-mdpi` a `mipmap-xxxhdpi/ic_launcher.png`).
+  - Paleta padrão `Ember & Turquoise` aplicada no Desktop e no Mobile Flutter (`#0C0812` / `#150F1F` / `#F43F5E` / `#FBBF24` / `#06B6D4`) preservando o tema claro (`Slate Clean`).
+- **Splash Screen Profissional, Minimalista e Integrada (Desktop & Mobile):**
+  - Máquina de estados formal (`IDLE`, `INITIALIZING`, `ANIMATING`, `READY`, `TRANSITIONING`, `COMPLETED`, `ERROR`, `TIMEOUT`) integrada ao carregamento real dos 4 subsistemas em `src/components/splash/splashStateMachine.ts`.
+  - Continuidade de First-Paint sem flash branco: CSS inline em `index.html` e tema nativo `#0C0812` em `launch_background.xml` / `styles.xml` no Android.
+  - Layout minimalista e limpo exibindo a arte oficial `128×128` intacta em Desktop (`public/favicon.png`) e Mobile (`kOfficialBrandEmblemPng`), barra discreta de progresso, acessibilidade (`prefers-reduced-motion`, tecla `Escape`) e painel de recuperação (`ERROR` / `TIMEOUT`).
+  - Documentação técnica completa em `ROADMAP_SPLASH_SCREEN.md` e suíte dedicada `src/tests/splash-screen.test.tsx`.
+- **Consolidação Real SemVer `1.6.0`:**
+  - Atualização unificada para `1.6.0` em `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src/config/appConfig.ts`, `mobile_flutter/pubspec.yaml` (`1.6.0+7`), `Runner.rc`, `SHA256SUMS.txt` e binários Windows/Android (mantendo `schemaVersion: "1.0.0"` para 100% de retrocompatibilidade `.pxforge`).
+
+## [1.5.0] - 2026-11-25
+### Adicionado e Melhorado (Central de Ajuda & Tour Guiado Interativo)
+- **Redesign Completo da Central de Ajuda (`F1`) no Desktop e Mobile:**
+  - Correção definitiva da rolagem independente no Desktop com layout Flexbox dedicado (`.pf-help-modal`, `.pf-help-layout`, `.pf-help-sidebar`, `.pf-help-content`).
+  - Modo **"Ver Todos os Tópicos (14)"**, cards numerados passo a passo, tabela visual de atalhos de teclado com badges `<kbd>` organizados em 4 categorias e progresso interativo de 7 etapas no Tour Guiado.
+  - Categorização e barra de rolagem aprimoradas na Central de Ajuda do aplicativo Mobile.
+
+## [1.4.0] - 2026-11-25
+### Adicionado (Feedbacks HUD, Gestos Multi-Toque Mobile & Atalhos Globais Desktop)
+- **Toasts Flutuantes de Feedback Visual (`viewport-feedback-toast` e `mobile-feedback-toast`):**
+  - Retorno imediato em mudanças de ferramenta, zoom, simetria, seleção, camadas bloqueadas/ocultas (com pill de desbloqueio em 1 clique) e destaque dinâmico da área do pincel sob o cursor.
+- **Gestos Multi-Toque Completos no Mobile (`mobile_flutter/lib/main.dart`):**
+  - Pinça com 2 dedos fluida para ampliar/reduzir zoom (`15%..3200%`) e pan simultâneo com cancelamento seguro de traço pendente.
+  - Toque com 2 dedos para Desfazer (`Undo`), toque com 3 dedos para Refazer (`Redo`) e toque longo de 1 dedo para Conta-Gotas (`Eyedropper`).
+- **Atalhos de Teclado Expandidos no Desktop (`src/hooks/useGlobalShortcuts.ts`):**
+  - Adicionados `Ctrl+A`, `Ctrl+D`, `Ctrl+J`, `Ctrl+E`, `Ctrl++ / Ctrl+- / Ctrl+0`, `H / Shift+H`, `R / Shift+R`, `S`, `F`, `Tab`, `~` e `Shift+Setas`.
+
+## [1.3.1] - 2026-11-24
+### Corrigido (Layout Flexbox, Sliders e Modais)
+- Corrigido o encolhimento indesejado do `.pf-right-dock` e overflow horizontal no `PalettePanel.tsx` (sliders de Brilho/Saturação e grade de harmonias em 4 colunas).
+- Corrigidos os sliders de enquadramento em `ImageCropDialog.tsx` e a rolagem interna dos modais (`.pf-modal__body { flex: 1; min-height: 0; overflow-y: auto }`).
+
+## [1.3.0] - 2026-11-24
+### Adicionado (Projeto Inicial Cru, 14 Paletas Curadas & Círculo Cromático HSV)
+- **Inicialização e Novo Projeto 100% Crus/Limpos:** removidos os exemplos pré-desenhados ao criar ou abrir o estúdio, garantindo reset completo de referência, camadas e frames.
+- **14 Paletas Curadas de Pixel Art & Círculo Cromático HSV Interativo:** seleção contínua de Matiz/Saturação/Brilho (`hsvToRgba` / `rgbaToHsv`), suporte a cor primária/secundária e harmonias cromáticas integradas ao Desktop e Mobile.
+
+## [1.2.0] - 2026-11-24
+### Adicionado (Pipeline PDI Avançado para Imagem → Pixel Art)
+- Amostragem consciente de bordas (*edge-aware*), remoção inteligente de fundo conectada às bordas preservando pixels internos fechados (*flood-border*), extração automática de paleta via **K-Means++**, dithering **Atkinson** e **Bayer 4×4**, além de presets de conversão em 1 clique.
+
+## [1.1.0] - 2026-11-23
+### Adicionado (Recorte Proporcional, Grades HD & UI Limpa)
+- Conversão proporcional de imagens reais sem distorção (ex.: `1920×1080 → 40×56`) com modal interativo de enquadramento e zoom de recorte (`1.0x..4.0x`).
+- Suporte a grades de alta resolução (até `1920×1080` células) com **Zoom Auto-Fit Sub-100%**, **Level-of-Detail (LOD)** automático, expansão dinâmica `W×H` com `Undo/Redo`, modais/painéis recolhíveis e primeira versão da Central de Ajuda (`F1`).
+
 ## [1.0.0] - 2026-11-18
 ### Adicionado (Fases 10 a 13 — Marcos M6 & M7: Lançamento Oficial PixelForge Studio V1)
 - **Fase 10 — Compatibilidade Aseprite (`.ase` / `.aseprite`) e Biblioteca Local de Assets:**
