@@ -1,0 +1,1237 @@
+import { computeAutoFitZoomPercent, ZOOM_STEPS } from '../../core/geometry/coordinates';
+import type { OnionSkinConfig } from '../../core/animation/animationEngine';
+import {
+  createDocumentSnapshotCommand,
+  createRasterPatchCommand,
+} from '../../core/commands/commandHistory';
+import {
+  captureDocumentSnapshot,
+  getOrCreateCel,
+} from '../../core/document/spriteDocument';
+import { rgbaEquals, rgbaToHex } from '../../core/palettes/defaultPalettes';
+import {
+  exportPaletteToText,
+  parsePaletteFromText,
+  quantizeBufferToCount,
+  replaceColorInBuffer,
+} from '../../core/palettes/paletteFormats';
+import { floodFillIterative } from '../../core/raster/algorithms';
+import {
+  clearPixelBuffer,
+  clonePixelBuffer,
+  createPixelBuffer,
+  extractSubBuffer,
+  getPixel,
+  isWithinBounds,
+  mergeDirtyRects,
+  setPixel,
+  type DirtyRect,
+} from '../../core/raster/pixelBuffer';
+import {
+  applyAutoOutline,
+  flipBufferHorizontal,
+  flipBufferVertical,
+  rotateBuffer90,
+  selectBoundsByColor,
+  translateBufferRegion,
+} from '../../core/raster/transforms';
+import { TOOL_DEFINITIONS, type ThemeMode } from '../../core/types';
+import {
+  drawShapeOnBuffer,
+  editorRuntime,
+  paintSymmetricalPoint,
+  paintSymmetricalSegment,
+  recompositeCurrentFrame,
+  resolveTargetColor,
+} from '../editorRuntime';
+import type { EditorSliceCreator, EditorState } from './types';
+
+export type DrawingToolsActions = Pick<
+  EditorState,
+  | 'sampleColorAt'
+  | 'setWorkspaceMode'
+  | 'toggleTheme'
+  | 'setRightDockTab'
+  | 'toggleRightDock'
+  | 'toggleTimeline'
+  | 'openHelpDialog'
+  | 'closeHelpDialog'
+  | 'startGuidedTour'
+  | 'setGuidedTourStep'
+  | 'closeGuidedTour'
+  | 'setActiveTool'
+  | 'setBrushSize'
+  | 'setShapeFilled'
+  | 'setSymmetryMode'
+  | 'setPrimaryColor'
+  | 'setSecondaryColor'
+  | 'swapColors'
+  | 'setActivePalette'
+  | 'addColorToActivePalette'
+  | 'removeColorFromActivePalette'
+  | 'importPaletteFromText'
+  | 'exportActivePaletteToText'
+  | 'replaceColorGlobal'
+  | 'quantizeActiveCelColors'
+  | 'setSelectionRect'
+  | 'clearSelection'
+  | 'selectByColorAt'
+  | 'copySelection'
+  | 'cutSelection'
+  | 'pasteSelection'
+  | 'flipActiveTarget'
+  | 'rotateActiveTarget90'
+  | 'moveActiveTargetBy'
+  | 'applyAutoOutlineToActive'
+  | 'setZoom'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'resetViewport'
+  | 'setPan'
+  | 'panBy'
+  | 'toggleGrid'
+  | 'toggleOnionSkin'
+  | 'setOnionSkinConfig'
+  | 'setCursorPosition'
+  | 'beginToolInteraction'
+  | 'updateToolInteraction'
+  | 'commitToolInteraction'
+  | 'cancelToolInteraction'
+  | 'paintPixelAt'
+  | 'clearActiveCanvas'
+>;
+
+export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = (
+  set,
+  get
+) => ({
+  sampleColorAt: (x, y, button = 'primary') => {
+    const state = get();
+    const px = Math.floor(x);
+    const py = Math.floor(y);
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    if (!isWithinBounds(activeCel.buffer, px, py)) return;
+
+    let sampled = getPixel(activeCel.buffer, px, py);
+    if (sampled.a === 0) {
+      sampled = getPixel(editorRuntime.compositedFrameBuffer, px, py);
+    }
+    if (sampled.a > 0) {
+      const hex = rgbaToHex(sampled);
+      if (button === 'secondary') {
+        set({
+          secondaryColor: sampled,
+          statusMessage: `Cor secundária capturada em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+        });
+      } else {
+        set({
+          primaryColor: sampled,
+          statusMessage: `Cor primária capturada em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+        });
+      }
+    }
+  },
+
+
+  setWorkspaceMode: (mode) =>
+    set((state) => ({
+      workspaceMode: mode,
+      rightDockTab: mode === 'assist' ? 'assistant' : state.rightDockTab,
+      timelineVisible: mode === 'animate' ? true : state.timelineVisible,
+      statusMessage:
+        mode === 'draw'
+          ? 'Modo Desenho (Draw Mode) ativo.'
+          : mode === 'animate'
+            ? 'Modo Animação (Animate Mode) ativo — foco na Timeline.'
+            : 'Modo Assistente (Assist Mode) ativo — análise determinística offline.',
+    })),
+
+  toggleTheme: () =>
+    set((state) => {
+      const nextTheme: ThemeMode = state.theme === 'dark' ? 'light' : 'dark';
+      if (typeof document !== 'undefined') {
+        document.documentElement.setAttribute('data-theme', nextTheme);
+      }
+      return {
+        theme: nextTheme,
+        statusMessage: `Tema visual alterado para ${nextTheme === 'dark' ? 'Escuro' : 'Claro'}.`,
+      };
+    }),
+
+  setRightDockTab: (tab) => set({ rightDockTab: tab }),
+
+  toggleRightDock: () =>
+    set((state) => ({
+      rightDockCollapsed: !state.rightDockCollapsed,
+      statusMessage: !state.rightDockCollapsed
+        ? 'Painel lateral recolhido para maximizar a área do canvas.'
+        : 'Painel lateral expandido.',
+    })),
+
+  toggleTimeline: () =>
+    set((state) => ({
+      timelineVisible: !state.timelineVisible,
+      statusMessage: !state.timelineVisible
+        ? 'Linha do tempo exibida.'
+        : 'Linha do tempo recolhida para ampliar o canvas.',
+    })),
+
+  openHelpDialog: (category) =>
+    set((state) => ({
+      isHelpDialogOpen: true,
+      helpCategoryId: category ?? state.helpCategoryId,
+    })),
+
+  closeHelpDialog: () =>
+    set({
+      isHelpDialogOpen: false,
+    }),
+
+  startGuidedTour: (step = 0) =>
+    set({
+      isHelpDialogOpen: false,
+      isGuidedTourOpen: true,
+      guidedTourStep: Math.max(0, Math.min(6, step)),
+      statusMessage: 'Tour Guiado Interativo iniciado.',
+    }),
+
+  setGuidedTourStep: (step) =>
+    set({
+      guidedTourStep: Math.max(0, Math.min(6, step)),
+    }),
+
+  closeGuidedTour: () =>
+    set({
+      isGuidedTourOpen: false,
+      statusMessage: 'Tour Guiado concluído.',
+    }),
+
+  setActiveTool: (tool) => {
+    clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+    const def = TOOL_DEFINITIONS.find((t) => t.id === tool);
+    set((state) => ({
+      activeTool: tool,
+      interactionStart: null,
+      lastStrokePoint: null,
+      overlayRevision: state.overlayRevision + 1,
+      statusMessage: def
+        ? `Ferramenta: ${def.label} [${def.shortcut}] — ${def.description}`
+        : `Ferramenta selecionada: ${tool.toUpperCase()}`,
+    }));
+  },
+
+  setBrushSize: (size) => {
+    const clamped = Math.max(1, Math.min(16, Math.round(size)));
+    set({
+      brushSize: clamped,
+      statusMessage: `Tamanho do pincel: ${clamped}px (Atalhos: [ e ]).`,
+    });
+  },
+
+  setShapeFilled: (filled) =>
+    set({
+      shapeFilled: filled,
+      statusMessage: filled
+        ? 'Modo de forma geométrica: Preenchido (Full) [F].'
+        : 'Modo de forma geométrica: Contorno (Line) [F].',
+    }),
+
+  setSymmetryMode: (mode) =>
+    set({
+      symmetryMode: mode,
+      statusMessage: `Modo de simetria alterado para: ${mode.toUpperCase()} [S].`,
+    }),
+
+  setPrimaryColor: (color) =>
+    set({
+      primaryColor: color,
+      statusMessage: `Cor Primária selecionada: ${rgbaToHex(color)}`,
+    }),
+  setSecondaryColor: (color) =>
+    set({
+      secondaryColor: color,
+      statusMessage: `Cor Secundária selecionada: ${rgbaToHex(color)}`,
+    }),
+
+  swapColors: () =>
+    set((state) => ({
+      primaryColor: state.secondaryColor,
+      secondaryColor: state.primaryColor,
+      statusMessage: 'Cores primária e secundária invertidas (X).',
+    })),
+
+  setActivePalette: (paletteId) =>
+    set((state) => {
+      const found = state.palettes.find((p) => p.id === paletteId);
+      if (!found) return state;
+      editorRuntime.currentDocument.activePaletteId = found.id;
+      return {
+        activePaletteId: found.id,
+        primaryColor: found.colors[0] ?? state.primaryColor,
+        statusMessage: `Paleta ativa: ${found.name} (${found.colors.length} cores).`,
+      };
+    }),
+
+  addColorToActivePalette: (color) =>
+    set((state) => {
+      const nextPalettes = state.palettes.map((palette) => {
+        if (palette.id !== state.activePaletteId) return palette;
+        const alreadyExists = palette.colors.some((c) => rgbaEquals(c, color));
+        if (alreadyExists) return palette;
+        return {
+          ...palette,
+          colors: [...palette.colors, color],
+        };
+      });
+      return {
+        palettes: nextPalettes,
+        isDirty: true,
+        statusMessage: 'Nova cor adicionada à paleta ativa.',
+      };
+    }),
+
+  removeColorFromActivePalette: (colorIndex) =>
+    set((state) => {
+      const nextPalettes = state.palettes.map((palette) => {
+        if (palette.id !== state.activePaletteId) return palette;
+        if (palette.colors.length <= 1) return palette;
+        const filtered = palette.colors.filter((_, idx) => idx !== colorIndex);
+        return {
+          ...palette,
+          colors: filtered,
+        };
+      });
+      return {
+        palettes: nextPalettes,
+        isDirty: true,
+        statusMessage: 'Cor removida da paleta ativa.',
+      };
+    }),
+
+  importPaletteFromText: (rawText, name) => {
+    try {
+      const imported = parsePaletteFromText(rawText, name);
+      editorRuntime.currentDocument.activePaletteId = imported.id;
+      set((state) => ({
+        palettes: [...state.palettes, imported],
+        activePaletteId: imported.id,
+        primaryColor: imported.colors[0] ?? state.primaryColor,
+        isDirty: true,
+        statusMessage: `Paleta "${imported.name}" importada (${imported.colors.length} cores).`,
+      }));
+      return { ok: true, paletteId: imported.id };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao importar paleta: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  exportActivePaletteToText: (format) => {
+    const state = get();
+    const activePalette =
+      state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0]!;
+    return exportPaletteToText(activePalette, format);
+  },
+
+  replaceColorGlobal: (fromColor, toColor, scope = 'cel') => {
+    const state = get();
+    if (rgbaEquals(fromColor, toColor)) return 0;
+
+    if (scope === 'document') {
+      const before = captureDocumentSnapshot(
+        editorRuntime.currentDocument,
+        state.activeLayerId,
+        state.activeFrameId
+      );
+      let celsChanged = 0;
+      for (const cel of Object.values(editorRuntime.currentDocument.cels)) {
+        const dirty = replaceColorInBuffer(cel.buffer, fromColor, toColor);
+        if (dirty) celsChanged++;
+      }
+      if (celsChanged > 0) {
+        const after = captureDocumentSnapshot(
+          editorRuntime.currentDocument,
+          state.activeLayerId,
+          state.activeFrameId
+        );
+        editorRuntime.commandHistory.push(
+          createDocumentSnapshotCommand({
+            type: 'GlobalReplaceColorCommand',
+            label: 'Substituir Cor no Documento',
+            before,
+            after,
+          })
+        );
+        recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+        set((prev) => ({
+          isDirty: true,
+          historyStats: editorRuntime.commandHistory.getStats(),
+          canvasRevision: prev.canvasRevision + 1,
+          statusMessage: `Cor substituída em ${celsChanged} cel(s) do documento.`,
+        }));
+      }
+      return celsChanged;
+    }
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = replaceColorInBuffer(activeCel.buffer, fromColor, toColor);
+    if (!dirty) return 0;
+
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'ReplaceColorCelCommand',
+        label: 'Substituir Cor no Cel',
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: 'Cor substituída na célula ativa.',
+    }));
+    return 1;
+  },
+
+  quantizeActiveCelColors: (maxColors) => {
+    const state = get();
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const { dirty, resultingPalette } = quantizeBufferToCount(activeCel.buffer, maxColors);
+
+    if (dirty) {
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'QuantizeColorsCommand',
+          label: `Reduzir Cores (${resultingPalette.length} cores)`,
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: dirty,
+            before: extractSubBuffer(beforeClone, dirty),
+            after: extractSubBuffer(activeCel.buffer, dirty),
+          },
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        lastDirtyRect: dirty,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage: `Cores do Cel reduzidas para ${resultingPalette.length} cores.`,
+      }));
+    }
+    return resultingPalette;
+  },
+
+  setSelectionRect: (rect) =>
+    set({
+      selectionRect: rect,
+      statusMessage: rect
+        ? `Seleção ativa: (${rect.x},${rect.y}) ${rect.width}×${rect.height}px.`
+        : 'Seleção limpa.',
+    }),
+
+  clearSelection: () =>
+    set({
+      selectionRect: null,
+      statusMessage: 'Seleção desfeita.',
+    }),
+
+  selectByColorAt: (x, y) => {
+    const state = get();
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const bounds = selectBoundsByColor(activeCel.buffer, x, y);
+    set({
+      selectionRect: bounds,
+      statusMessage: bounds
+        ? `Seleção por cor: (${bounds.x},${bounds.y}) ${bounds.width}×${bounds.height}px.`
+        : 'Nenhum pixel opaco encontrado para seleção por cor.',
+    });
+    return bounds;
+  },
+
+  copySelection: () => {
+    const state = get();
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const targetRect = state.selectionRect ?? {
+      x: 0,
+      y: 0,
+      width: editorRuntime.currentDocument.width,
+      height: editorRuntime.currentDocument.height,
+    };
+    const subBytes = extractSubBuffer(activeCel.buffer, targetRect);
+    if (subBytes.length === 0) return false;
+
+    editorRuntime.selectionPixelClipboard = createPixelBuffer(targetRect.width, targetRect.height, subBytes);
+    set({
+      hasSelectionClipboard: true,
+      statusMessage: `Seleção (${targetRect.width}×${targetRect.height}) copiada.`,
+    });
+    return true;
+  },
+
+  cutSelection: () => {
+    const state = get();
+    if (!get().copySelection()) return false;
+
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return false;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const targetRect = state.selectionRect ?? {
+      x: 0,
+      y: 0,
+      width: editorRuntime.currentDocument.width,
+      height: editorRuntime.currentDocument.height,
+    };
+
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    for (let y = targetRect.y; y < targetRect.y + targetRect.height; y++) {
+      for (let x = targetRect.x; x < targetRect.x + targetRect.width; x++) {
+        setPixel(activeCel.buffer, x, y, { r: 0, g: 0, b: 0, a: 0 });
+      }
+    }
+
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'CutSelectionCommand',
+        label: 'Recortar Seleção',
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: targetRect,
+          before: extractSubBuffer(beforeClone, targetRect),
+          after: extractSubBuffer(activeCel.buffer, targetRect),
+        },
+      })
+    );
+
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: targetRect,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: 'Seleção recortada.',
+    }));
+    return true;
+  },
+
+  pasteSelection: (offsetX, offsetY) => {
+    const state = get();
+    if (!editorRuntime.selectionPixelClipboard) return false;
+
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return false;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const dstX = typeof offsetX === 'number' ? Math.floor(offsetX) : (state.selectionRect?.x ?? 0);
+    const dstY = typeof offsetY === 'number' ? Math.floor(offsetY) : (state.selectionRect?.y ?? 0);
+
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    let dirty: DirtyRect | null = null;
+
+    for (let ry = 0; ry < editorRuntime.selectionPixelClipboard.height; ry++) {
+      for (let rx = 0; rx < editorRuntime.selectionPixelClipboard.width; rx++) {
+        const px = getPixel(editorRuntime.selectionPixelClipboard, rx, ry);
+        if (px.a === 0) continue;
+        const r = setPixel(activeCel.buffer, dstX + rx, dstY + ry, px);
+        dirty = mergeDirtyRects(dirty, r);
+      }
+    }
+
+    if (dirty) {
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'PasteSelectionCommand',
+          label: 'Colar Seleção',
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: dirty,
+            before: extractSubBuffer(beforeClone, dirty),
+            after: extractSubBuffer(activeCel.buffer, dirty),
+          },
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        lastDirtyRect: dirty,
+        selectionRect: dirty,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage: `Seleção colada em (${dstX}, ${dstY}).`,
+      }));
+    }
+    return true;
+  },
+
+  flipActiveTarget: (axis) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty =
+      axis === 'horizontal'
+        ? flipBufferHorizontal(activeCel.buffer, state.selectionRect)
+        : flipBufferVertical(activeCel.buffer, state.selectionRect);
+
+    if (dirty) {
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'FlipCommand',
+          label: axis === 'horizontal' ? 'Espelhar Horizontal' : 'Espelhar Vertical',
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: dirty,
+            before: extractSubBuffer(beforeClone, dirty),
+            after: extractSubBuffer(activeCel.buffer, dirty),
+          },
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        lastDirtyRect: dirty,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage:
+          axis === 'horizontal'
+            ? 'Espelhamento horizontal aplicado.'
+            : 'Espelhamento vertical aplicado.',
+      }));
+    }
+  },
+
+  rotateActiveTarget90: (direction) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = rotateBuffer90(activeCel.buffer, direction, state.selectionRect);
+
+    if (dirty) {
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'Rotate90Command',
+          label: direction === 'cw' ? 'Rotacionar 90° Horário' : 'Rotacionar 90° Anti-Horário',
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: dirty,
+            before: extractSubBuffer(beforeClone, dirty),
+            after: extractSubBuffer(activeCel.buffer, dirty),
+          },
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        lastDirtyRect: dirty,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage: `Rotação de 90° (${direction.toUpperCase()}) aplicada.`,
+      }));
+    }
+  },
+
+  moveActiveTargetBy: (dx, dy) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = translateBufferRegion(activeCel.buffer, dx, dy, state.selectionRect);
+
+    if (dirty) {
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'MovePixelsCommand',
+          label: `Mover Pixels (${dx}, ${dy})`,
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: dirty,
+            before: extractSubBuffer(beforeClone, dirty),
+            after: extractSubBuffer(activeCel.buffer, dirty),
+          },
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        lastDirtyRect: dirty,
+        selectionRect: prev.selectionRect
+          ? {
+              ...prev.selectionRect,
+              x: Math.max(0, Math.min(prev.width - 1, prev.selectionRect.x + Math.round(dx))),
+              y: Math.max(0, Math.min(prev.height - 1, prev.selectionRect.y + Math.round(dy))),
+            }
+          : null,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage: `Conteúdo movido por (${dx}, ${dy})px.`,
+      }));
+    }
+  },
+
+  applyAutoOutlineToActive: (connectivity = 4) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = applyAutoOutline(
+      activeCel.buffer,
+      state.primaryColor,
+      connectivity,
+      state.selectionRect
+    );
+
+    if (dirty) {
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'AutoOutlineCommand',
+          label: 'Contorno Automático (Auto-Outline)',
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: dirty,
+            before: extractSubBuffer(beforeClone, dirty),
+            after: extractSubBuffer(activeCel.buffer, dirty),
+          },
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        lastDirtyRect: dirty,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage: 'Contorno automático aplicado com sucesso.',
+      }));
+    }
+  },
+
+  setZoom: (zoom) => {
+    const clamped = Math.max(5, Math.min(6400, Math.round(zoom)));
+    set({
+      zoom: clamped,
+      statusMessage: `Zoom ajustado para ${clamped}%.`,
+    });
+  },
+
+  zoomIn: () =>
+    set((state) => {
+      const next = ZOOM_STEPS.find((s) => s > state.zoom) ?? 6400;
+      return {
+        zoom: next,
+        statusMessage: `Zoom ampliado para ${next}% (+ / Scroll).`,
+      };
+    }),
+
+  zoomOut: () =>
+    set((state) => {
+      const prev = [...ZOOM_STEPS].reverse().find((s) => s < state.zoom) ?? 10;
+      return {
+        zoom: prev,
+        statusMessage: `Zoom reduzido para ${prev}% (- / Scroll).`,
+      };
+    }),
+
+  resetViewport: () =>
+    set((state) => {
+      const fitZoom = computeAutoFitZoomPercent(state.width, state.height);
+      return {
+        zoom: fitZoom,
+        pan: { x: 0, y: 0 },
+        statusMessage: `Viewport ajustado e centralizado (${state.width}×${state.height} @ ${fitZoom}%).`,
+      };
+    }),
+
+  setPan: (pan) => set({ pan }),
+
+  panBy: (dx, dy) =>
+    set((state) => ({
+      pan: {
+        x: Math.round(state.pan.x + dx),
+        y: Math.round(state.pan.y + dy),
+      },
+    })),
+
+  toggleGrid: () =>
+    set((state) => ({
+      showGrid: !state.showGrid,
+      statusMessage: !state.showGrid ? 'Grade de pixels ativada.' : 'Grade de pixels ocultada.',
+    })),
+
+  toggleOnionSkin: () => {
+    const state = get();
+    const nextEnabled = !state.showOnionSkin;
+    const nextConfig: OnionSkinConfig = {
+      ...state.onionSkinConfig,
+      enabled: nextEnabled,
+    };
+    recompositeCurrentFrame(state.activeFrameId, nextConfig);
+    set((prev) => ({
+      showOnionSkin: nextEnabled,
+      onionSkinConfig: nextConfig,
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: nextEnabled ? 'Onion Skinning ativado.' : 'Onion Skinning desativado.',
+    }));
+  },
+
+  setOnionSkinConfig: (partial) => {
+    const state = get();
+    const nextConfig: OnionSkinConfig = {
+      ...state.onionSkinConfig,
+      ...partial,
+    };
+    recompositeCurrentFrame(state.activeFrameId, nextConfig);
+    set((prev) => ({
+      showOnionSkin: nextConfig.enabled,
+      onionSkinConfig: nextConfig,
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Onion Skin atualizado (anteriores: ${nextConfig.prevFrames}, posteriores: ${nextConfig.nextFrames}).`,
+    }));
+  },
+
+  setCursorPosition: (pos) => set({ cursorPosition: pos }),
+
+  beginToolInteraction: (x, y, button = 'primary') => {
+    const state = get();
+    const px = Math.floor(x);
+    const py = Math.floor(y);
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    if (!isWithinBounds(activeCel.buffer, px, py)) return;
+
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
+      set({
+        statusMessage:
+          activeLayer && !activeLayer.visible
+            ? `Ação bloqueada: a camada "${activeLayer.name}" está oculta (clique no ícone de olho para exibir).`
+            : `Ação bloqueada: a camada "${activeLayer?.name ?? 'ativa'}" está bloqueada (clique no cadeado para desbloquear).`,
+      });
+      return;
+    }
+
+    if (state.activeTool === 'select_rect' || state.activeTool === 'move') {
+      set({
+        activePointerButton: button,
+        interactionStart: { x: px, y: py },
+        lastStrokePoint: { x: px, y: py },
+        ...(state.activeTool === 'select_rect'
+          ? { selectionRect: { x: px, y: py, width: 1, height: 1 } }
+          : {}),
+      });
+      return;
+    }
+
+    if (state.activeTool === 'eyedropper') {
+      let sampled = getPixel(activeCel.buffer, px, py);
+      if (sampled.a === 0) {
+        sampled = getPixel(editorRuntime.compositedFrameBuffer, px, py);
+      }
+      if (sampled.a > 0) {
+        if (button === 'secondary') {
+          set({
+            secondaryColor: sampled,
+            statusMessage: `Cor secundária capturada em (${px}, ${py}): rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+          });
+        } else {
+          set({
+            primaryColor: sampled,
+            statusMessage: `Cor capturada em (${px}, ${py}): rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+          });
+        }
+      }
+      return;
+    }
+
+    const targetColor = resolveTargetColor(state, button);
+
+    if (state.activeTool === 'fill') {
+      const beforeClone = clonePixelBuffer(activeCel.buffer);
+      const dirty = floodFillIterative(activeCel.buffer, px, py, targetColor);
+      if (dirty) {
+        const beforePatch = extractSubBuffer(beforeClone, dirty);
+        const afterPatch = extractSubBuffer(activeCel.buffer, dirty);
+        editorRuntime.commandHistory.push(
+          createRasterPatchCommand({
+            type: 'FillCommand',
+            label: `Preenchimento (${dirty.width}×${dirty.height})`,
+            layerId: state.activeLayerId,
+            frameId: state.activeFrameId,
+            patch: { rect: dirty, before: beforePatch, after: afterPatch },
+          })
+        );
+        recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+        set((prev) => ({
+          isDirty: true,
+          lastDirtyRect: dirty,
+          historyStats: editorRuntime.commandHistory.getStats(),
+          canvasRevision: prev.canvasRevision + 1,
+          statusMessage: `Preenchimento concluído na região (${dirty.x},${dirty.y}) [${dirty.width}×${dirty.height}].`,
+        }));
+      }
+      return;
+    }
+
+    if (state.activeTool === 'pencil' || state.activeTool === 'eraser') {
+      editorRuntime.strokeBeforeBuffer = clonePixelBuffer(activeCel.buffer);
+      const dirty = paintSymmetricalPoint(
+        activeCel.buffer,
+        px,
+        py,
+        state.brushSize,
+        targetColor,
+        state.symmetryMode
+      );
+
+      editorRuntime.strokeAccumulatedDirty = dirty;
+      if (dirty) {
+        recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      }
+
+      set((prev) => ({
+        activePointerButton: button,
+        interactionStart: { x: px, y: py },
+        lastStrokePoint: { x: px, y: py },
+        lastDirtyRect: dirty ?? prev.lastDirtyRect,
+        isDirty: dirty ? true : prev.isDirty,
+        canvasRevision: dirty ? prev.canvasRevision + 1 : prev.canvasRevision,
+      }));
+      return;
+    }
+
+    if (
+      state.activeTool === 'line' ||
+      state.activeTool === 'rectangle' ||
+      state.activeTool === 'ellipse'
+    ) {
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      drawShapeOnBuffer(
+        editorRuntime.overlayPixelBuffer,
+        state.activeTool,
+        px,
+        py,
+        px,
+        py,
+        targetColor,
+        state.shapeFilled,
+        state.brushSize
+      );
+
+      set((prev) => ({
+        activePointerButton: button,
+        interactionStart: { x: px, y: py },
+        lastStrokePoint: { x: px, y: py },
+        overlayRevision: prev.overlayRevision + 1,
+      }));
+    }
+  },
+
+  updateToolInteraction: (x, y) => {
+    const state = get();
+    const px = Math.floor(x);
+    const py = Math.floor(y);
+
+    if (!state.interactionStart) return;
+
+    if (state.activeTool === 'select_rect') {
+      const minX = Math.max(0, Math.min(state.interactionStart.x, px));
+      const maxX = Math.min(state.width - 1, Math.max(state.interactionStart.x, px));
+      const minY = Math.max(0, Math.min(state.interactionStart.y, py));
+      const maxY = Math.min(state.height - 1, Math.max(state.interactionStart.y, py));
+      set({
+        lastStrokePoint: { x: px, y: py },
+        selectionRect: {
+          x: minX,
+          y: minY,
+          width: maxX - minX + 1,
+          height: maxY - minY + 1,
+        },
+      });
+      return;
+    }
+
+    if (state.activeTool === 'move') {
+      set({ lastStrokePoint: { x: px, y: py } });
+      return;
+    }
+
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked || !activeLayer.visible) return;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const targetColor = resolveTargetColor(state, state.activePointerButton);
+
+    if (state.activeTool === 'pencil' || state.activeTool === 'eraser') {
+      const fromPt = state.lastStrokePoint ?? state.interactionStart;
+      const dirty = paintSymmetricalSegment(
+        activeCel.buffer,
+        fromPt.x,
+        fromPt.y,
+        px,
+        py,
+        state.brushSize,
+        targetColor,
+        state.symmetryMode
+      );
+
+      editorRuntime.strokeAccumulatedDirty = mergeDirtyRects(editorRuntime.strokeAccumulatedDirty, dirty);
+      if (dirty) {
+        recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      }
+
+      set((prev) => ({
+        lastStrokePoint: { x: px, y: py },
+        lastDirtyRect: mergeDirtyRects(prev.lastDirtyRect, dirty),
+        isDirty: dirty ? true : prev.isDirty,
+        canvasRevision: dirty ? prev.canvasRevision + 1 : prev.canvasRevision,
+      }));
+      return;
+    }
+
+    if (
+      state.activeTool === 'line' ||
+      state.activeTool === 'rectangle' ||
+      state.activeTool === 'ellipse'
+    ) {
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      drawShapeOnBuffer(
+        editorRuntime.overlayPixelBuffer,
+        state.activeTool,
+        state.interactionStart.x,
+        state.interactionStart.y,
+        px,
+        py,
+        targetColor,
+        state.shapeFilled,
+        state.brushSize
+      );
+
+      set((prev) => ({
+        lastStrokePoint: { x: px, y: py },
+        overlayRevision: prev.overlayRevision + 1,
+      }));
+    }
+  },
+
+  commitToolInteraction: (x, y) => {
+    const state = get();
+    if (!state.interactionStart) return;
+
+    const endPt =
+      typeof x === 'number' && typeof y === 'number'
+        ? { x: Math.floor(x), y: Math.floor(y) }
+        : (state.lastStrokePoint ?? state.interactionStart);
+
+    if (state.activeTool === 'select_rect') {
+      const minX = Math.max(0, Math.min(state.interactionStart.x, endPt.x));
+      const maxX = Math.min(state.width - 1, Math.max(state.interactionStart.x, endPt.x));
+      const minY = Math.max(0, Math.min(state.interactionStart.y, endPt.y));
+      const maxY = Math.min(state.height - 1, Math.max(state.interactionStart.y, endPt.y));
+      const rect: DirtyRect = {
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+      };
+      set({
+        interactionStart: null,
+        lastStrokePoint: null,
+        selectionRect: rect,
+        statusMessage: `Seleção retangular: (${rect.x},${rect.y}) ${rect.width}×${rect.height}px.`,
+      });
+      return;
+    }
+
+    if (state.activeTool === 'move') {
+      const dx = endPt.x - state.interactionStart.x;
+      const dy = endPt.y - state.interactionStart.y;
+      set({
+        interactionStart: null,
+        lastStrokePoint: null,
+      });
+      if (dx !== 0 || dy !== 0) {
+        get().moveActiveTargetBy(dx, dy);
+      }
+      return;
+    }
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+
+    if (state.activeTool === 'pencil' || state.activeTool === 'eraser') {
+      if (editorRuntime.strokeBeforeBuffer && editorRuntime.strokeAccumulatedDirty) {
+        const beforePatch = extractSubBuffer(editorRuntime.strokeBeforeBuffer, editorRuntime.strokeAccumulatedDirty);
+        const afterPatch = extractSubBuffer(activeCel.buffer, editorRuntime.strokeAccumulatedDirty);
+        editorRuntime.commandHistory.push(
+          createRasterPatchCommand({
+            type: state.activeTool === 'pencil' ? 'DrawStrokeCommand' : 'EraseStrokeCommand',
+            label: state.activeTool === 'pencil' ? 'Traço de Lápis' : 'Borracha',
+            layerId: state.activeLayerId,
+            frameId: state.activeFrameId,
+            patch: {
+              rect: editorRuntime.strokeAccumulatedDirty,
+              before: beforePatch,
+              after: afterPatch,
+            },
+          })
+        );
+      }
+      editorRuntime.strokeBeforeBuffer = null;
+      editorRuntime.strokeAccumulatedDirty = null;
+      set({
+        interactionStart: null,
+        lastStrokePoint: null,
+        historyStats: editorRuntime.commandHistory.getStats(),
+      });
+      return;
+    }
+
+    if (
+      state.activeTool === 'line' ||
+      state.activeTool === 'rectangle' ||
+      state.activeTool === 'ellipse'
+    ) {
+      const targetColor = resolveTargetColor(state, state.activePointerButton);
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+
+      const beforeClone = clonePixelBuffer(activeCel.buffer);
+      const dirty = drawShapeOnBuffer(
+        activeCel.buffer,
+        state.activeTool,
+        state.interactionStart.x,
+        state.interactionStart.y,
+        endPt.x,
+        endPt.y,
+        targetColor,
+        state.shapeFilled,
+        state.brushSize
+      );
+
+      if (dirty) {
+        const beforePatch = extractSubBuffer(beforeClone, dirty);
+        const afterPatch = extractSubBuffer(activeCel.buffer, dirty);
+        editorRuntime.commandHistory.push(
+          createRasterPatchCommand({
+            type: 'DrawShapeCommand',
+            label:
+              state.activeTool === 'line'
+                ? 'Linha'
+                : state.activeTool === 'rectangle'
+                  ? 'Retângulo'
+                  : 'Elipse',
+            layerId: state.activeLayerId,
+            frameId: state.activeFrameId,
+            patch: { rect: dirty, before: beforePatch, after: afterPatch },
+          })
+        );
+        recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      }
+
+      set((prev) => ({
+        interactionStart: null,
+        lastStrokePoint: null,
+        lastDirtyRect: dirty ?? prev.lastDirtyRect,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        isDirty: dirty ? true : prev.isDirty,
+        canvasRevision: dirty ? prev.canvasRevision + 1 : prev.canvasRevision,
+        overlayRevision: prev.overlayRevision + 1,
+      }));
+      return;
+    }
+
+    set({
+      interactionStart: null,
+      lastStrokePoint: null,
+    });
+  },
+
+  cancelToolInteraction: () => {
+    const state = get();
+    if (editorRuntime.strokeBeforeBuffer && state.interactionStart) {
+      const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+      activeCel.buffer.data.set(editorRuntime.strokeBeforeBuffer.data);
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    }
+    editorRuntime.strokeBeforeBuffer = null;
+    editorRuntime.strokeAccumulatedDirty = null;
+    clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+    set((prev) => ({
+      interactionStart: null,
+      lastStrokePoint: null,
+      selectionRect: null,
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+    }));
+  },
+
+  paintPixelAt: (x, y, button = 'primary') => {
+    get().beginToolInteraction(x, y, button);
+    get().commitToolInteraction(x, y);
+  },
+
+  clearActiveCanvas: () => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Não é possível limpar uma camada bloqueada.' });
+      return;
+    }
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = clearPixelBuffer(activeCel.buffer);
+    clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+
+    if (dirty) {
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'ClearCelCommand',
+          label: `Limpar Camada (${activeLayer.name})`,
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: dirty,
+            before: extractSubBuffer(beforeClone, dirty),
+            after: extractSubBuffer(activeCel.buffer, dirty),
+          },
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    }
+
+    set((prev) => ({
+      isDirty: dirty ? true : prev.isDirty,
+      lastDirtyRect: dirty ?? prev.lastDirtyRect,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: 'Canvas da camada ativa limpo.',
+    }));
+  },
+
+});

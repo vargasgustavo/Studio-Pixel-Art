@@ -2,6 +2,24 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.0.0] - 2026-12-01
+### Breaking / Evolução de Schema & Arquitetura Multiplataforma (v2.0.0)
+- **`.pxforge` Schema `2.0.0` com Compressão Zlib, Persistência de Referência/Recorte e Migração Automática (`v1.0.0 → v2.0.0`):**
+  - Novo codec Zlib RFC-1950/1951 puro em TypeScript (`src/core/io/zlibCodec.ts`) com compressão LZ77 + Huffman fixo + checksum Adler-32, reutilizado em `.pxforge`, `pngCodec.ts` e `asepriteCodec.ts`.
+  - Cels serializados com compressão Zlib (`encoding: 'zlib'`, redução típica > 75%–95% em sprites reais) mantendo validação **CRC32** sobre os bytes RGBA descomprimidos.
+  - Persistência completa da imagem de referência (`referenceImage`) no arquivo `.pxforge` (buffer original comprimido em Zlib, `displayMode`, `sourceMode`, `opacity`, `effectiveCropRect` e opções PDI/recorte), tanto no Desktop quanto no Mobile Flutter.
+  - Migração transparente e automática de projetos legados `.pxforge` `v1.0.0` para `v2.0.0` preservando 100% dos pixels e camadas.
+- **Refatoração Modular & Performance de Bundle (`< 500 kB`):**
+  - `src/store/editorStore.ts` fatiado de 4.784 linhas em 4 slices de domínio (`projectPersistenceSlice.ts`, `drawingToolsSlice.ts`, `layersTimelineSlice.ts`, `assistantsReferenceSlice.ts`) + `editorRuntime.ts`.
+  - `mobile_flutter/lib/main.dart` fatiado de 3.047 linhas para 166 linhas com 7 módulos de UI em `mobile_flutter/lib/widgets/`.
+  - Code-splitting estruturado no `vite.config.ts` (`vendor-react`, `vendor-libs`, `core-io-codecs`, `core-pdi-assistants`, `ui-dialogs`), reduzindo o chunk principal de **646,40 kB → 112,49 kB** com zero avisos de chunk no build de produção.
+- **Paridade Funcional Completa Mobile ↔ Desktop (Flutter):**
+  - Motor PDI completo em `mobile_flutter/lib/core/pdi_engine.dart`: extração de paleta **K-Means++**, remoção de fundo **Flood-Border** (preservando interiores fechados) e Chroma-Key, dithering **Atkinson** (6/8) e **Bayer 4×4**, amostragem **Edge-Aware** e os 5 perfis PDI de 1 toque.
+  - Exportadores de jogos nativos em Dart: **GIF89a animado** (`gif_codec.dart`), **Spritesheet PNG + JSON** com presets para Godot 4.x / Unity 2D / Unreal Paper2D (`png_spritesheet_exporter.dart`) e **Aseprite `.ase`** (`aseprite_codec.dart`).
+  - **Autosave Atômico em Disco com CRC32** (`autosave_service.dart` + MethodChannel Android `MainActivity.kt`), com gravação `.tmp → flushSync → renameSync` e recuperação segura contra corrupção.
+- **Suíte Unitária Dedicada no Flutter (33 testes em 6 arquivos):**
+  - Adicionados `pixel_buffer_test.dart`, `sprite_document_test.dart`, `gestures_test.dart`, `assistants_pdi_test.dart` e `autosave_recovery_test.dart` cobrindo motor raster, `.pxforge 2.0.0`, codecs GIF/Spritesheet/`.ase`, gestos multi-toque, PDI e recuperação de falhas em disco.
+
 ## [1.6.0] - 2026-12-01
 ### Adicionado e Consolidado (Identidade Visual "Espírito do Pixel" & Nova Splash Screen Multiplataforma)
 - **Identidade Visual Oficial "Espírito do Pixel" (`Ember & Turquoise`):**

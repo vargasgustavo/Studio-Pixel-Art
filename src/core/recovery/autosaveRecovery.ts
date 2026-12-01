@@ -8,6 +8,7 @@ import {
   serializePxForgeProject,
 } from '../io/pxforgeFormat';
 import { drawBresenhamLine, floodFillIterative } from '../raster/algorithms';
+import type { ReferenceImageState } from '../raster/imageReference';
 import { createPixelBuffer } from '../raster/pixelBuffer';
 import type { PalettePreset } from '../types';
 
@@ -47,9 +48,12 @@ function encodeStringBytes(str: string): Uint8Array {
 export function writeAutosaveSnapshot(
   doc: SpriteDocument,
   palettes: PalettePreset[],
-  originPath: string | null = null
+  originPath: string | null = null,
+  referenceImage: ReferenceImageState | null = null
 ): AutosaveSnapshotEntry {
-  const serializedPxForgeJson = serializePxForgeProject(doc, palettes);
+  const serializedPxForgeJson = serializePxForgeProject(doc, palettes, {
+    referenceImage,
+  });
   const checksumCrc32 = computeBufferChecksumHex(encodeStringBytes(serializedPxForgeJson));
 
   const entry: AutosaveSnapshotEntry = {
@@ -107,6 +111,7 @@ export function checkAvailableRecovery(): AutosaveSnapshotEntry | null {
 export function recoverFromAutosaveSnapshot(): {
   document: SpriteDocument;
   palettes: PalettePreset[];
+  referenceImage: ReferenceImageState | null;
   entry: AutosaveSnapshotEntry;
 } {
   const entry = checkAvailableRecovery();
@@ -121,8 +126,10 @@ export function recoverFromAutosaveSnapshot(): {
     throw new Error('Snapshot de recuperação corrompido: checksum CRC32 divergente.');
   }
 
-  const { document, palettes } = deserializePxForgeProject(entry.serializedPxForgeJson);
-  return { document, palettes, entry };
+  const { document, palettes, referenceImage } = deserializePxForgeProject(
+    entry.serializedPxForgeJson
+  );
+  return { document, palettes, referenceImage, entry };
 }
 
 /**

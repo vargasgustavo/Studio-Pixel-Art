@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
 
 enum SilhouetteCategory { humanoid, creature, weapon, tree, item }
@@ -488,10 +489,8 @@ class AssistantsEngine {
     return (x: x, y: y, width: cropW, height: cropH);
   }
 
-  /// Converte qualquer imagem real (PixelBuffer de qualquer resolução) em Pixel Art
-  /// nas dimensões (targetWidth x targetHeight), respeitando rigorosamente a proporção
-  /// da grade selecionada via janela de recorte (cropRect) sem deformar os pixels,
-  /// com suporte a remoção automática de fundo pelas bordas, limpeza de ruído e contorno 1px.
+  /// Converte qualquer imagem real em Pixel Art usando o motor PDI completo (`PdiEngine`),
+  /// com suporte a recorte proporcional, K-Means++, flood-border, Atkinson, Bayer 4x4 e Edge-Aware.
   static PixelBuffer convertImageBufferToPixelArt({
     required PixelBuffer source,
     required int targetWidth,
@@ -505,150 +504,35 @@ class AssistantsEngine {
     bool removeBackground = false,
     bool cleanupOrphans = true,
     bool autoOutline = false,
+    MobilePdiOptions? pdiOptions,
   }) {
-    final out = PixelBuffer(targetWidth, targetHeight);
-    final crop = computeAspectLockedCropRect(
-      srcWidth: source.width,
-      srcHeight: source.height,
+    final effectiveOpts = (pdiOptions ??
+            MobilePdiOptions(
+              quantizeToActivePalette: quantizeToPalette,
+              ditherMode:
+                  dithering ? MobileDitherMode.atkinson : MobileDitherMode.none,
+              removeBackground: removeBackground
+                  ? MobileBackgroundRemovalMode.floodCorners
+                  : MobileBackgroundRemovalMode.none,
+              cleanupOrphans: cleanupOrphans,
+              autoOutline: autoOutline,
+              cropCenterX: cropCenterX,
+              cropCenterY: cropCenterY,
+              cropZoom: cropZoom,
+            ))
+        .copyWith(
+      cropCenterX: pdiOptions?.cropCenterX ?? cropCenterX,
+      cropCenterY: pdiOptions?.cropCenterY ?? cropCenterY,
+      cropZoom: pdiOptions?.cropZoom ?? cropZoom,
+    );
+
+    return PdiEngine.convertImageToPixelArt(
+      source: source,
       targetWidth: targetWidth,
       targetHeight: targetHeight,
-      zoom: cropZoom,
-      normCenterX: cropCenterX,
-      normCenterY: cropCenterY,
+      options: effectiveOpts,
+      activePalette: palette,
     );
-    final scaleX = crop.width / targetWidth;
-    final scaleY = crop.height / targetHeight;
-    const bayer = [
-      [-12, 12],
-      [20, -20],
-    ];
-
-    int colorDistSq(RGBA a, RGBA b) {
-      final dr = a.r - b.r;
-      final dg = a.g - b.g;
-      final db = a.b - b.b;
-      return dr * dr * 2 + dg * dg * 4 + db * db * 3;
-    }
-
-    RGBA nearestInPalette(RGBA c) {
-      if (palette.isEmpty) return c;
-      RGBA best = palette.first;
-      int bestDist = 0x7FFFFFFF;
-      for (final sw in palette) {
-        final dist = colorDistSq(c, sw);
-        if (dist < bestDist) {
-          bestDist = dist;
-          best = sw;
-        }
-      }
-      return RGBA(best.r, best.g, best.b, c.a);
-    }
-
-    for (int ty = 0; ty < targetHeight; ty++) {
-      final y0 = crop.y + ty * scaleY;
-      final y1 = crop.y + (ty + 1) * scaleY;
-      for (int tx = 0; tx < targetWidth; tx++) {
-        final x0 = crop.x + tx * scaleX;
-        final x1 = crop.x + (tx + 1) * scaleX;
-
-        // Amostragem por média de área (2x2 sub-samples na sub-região) + realce de contraste
-        int sumR = 0, sumG = 0, sumB = 0, sumA = 0, count = 0;
-        for (int syIdx = 0; syIdx < 2; syIdx++) {
-          final sy = (y0 + ((syIdx + 0.5) / 2.0) * (y1 - y0))
-              .floor()
-              .clamp(0, source.height - 1);
-          for (int sxIdx = 0; sxIdx < 2; sxIdx++) {
-            final sx = (x0 + ((sxIdx + 0.5) / 2.0) * (x1 - x0))
-                .floor()
-                .clamp(0, source.width - 1);
-            final p = source.getPixel(sx, sy);
-            sumA += p.a;
-            if (p.a > 0) {
-              sumR += p.r;
-              sumG += p.g;
-              sumB += p.b;
-              count++;
-            }
-          }
-        }
-        final avgA = (sumA / 4.0).round();
-        if (avgA < 96 || count == 0) continue;
-
-        int r = (sumR / count).round();
-        int g = (sumG / count).round();
-        int b = (sumB / count).round();
-        if (dithering) {
-          final d = bayer[ty & 1][tx & 1];
-          r = (r + d).clamp(0, 255);
-          g = (g + d).clamp(0, 255);
-          b = (b + d).clamp(0, 255);
-        }
-
-        final candidate = RGBA(r, g, b, 255);
-        out.setPixel(
-          tx,
-          ty,
-          quantizeToPalette ? nearestInPalette(candidate) : candidate,
-        );
-      }
-    }
-
-    // Remoção automática de fundo conectado às bordas (Flood-Matte)
-    if (removeBackground && targetWidth >= 2 && targetHeight >= 2) {
-      final bgKey = out.getPixel(0, 0);
-      if (bgKey.a > 0) {
-        final visited = List<bool>.filled(targetWidth * targetHeight, false);
-        final qX = <int>[];
-        final qY = <int>[];
-
-        void tryPush(int x, int y) {
-          if (x < 0 || y < 0 || x >= targetWidth || y >= targetHeight) return;
-          final idx = y * targetWidth + x;
-          if (visited[idx]) return;
-          visited[idx] = true;
-          final px = out.getPixel(x, y);
-          if (px.a == 0 || colorDistSq(px, bgKey) <= 18000) {
-            qX.add(x);
-            qY.add(y);
-          }
-        }
-
-        for (int x = 0; x < targetWidth; x++) {
-          tryPush(x, 0);
-          tryPush(x, targetHeight - 1);
-        }
-        for (int y = 1; y < targetHeight - 1; y++) {
-          tryPush(0, y);
-          tryPush(targetWidth - 1, y);
-        }
-
-        int head = 0;
-        while (head < qX.length) {
-          final cx = qX[head];
-          final cy = qY[head];
-          head++;
-          out.setPixel(cx, cy, const RGBA(0, 0, 0, 0));
-          tryPush(cx + 1, cy);
-          tryPush(cx - 1, cy);
-          tryPush(cx, cy + 1);
-          tryPush(cx, cy - 1);
-        }
-      }
-    }
-
-    // Limpeza de pixels órfãos isolados (quando sem dithering)
-    if (cleanupOrphans && !dithering && targetWidth >= 3 && targetHeight >= 3) {
-      autoFixIssues(out);
-    }
-
-    // Contorno automático de 1px ao redor da silhueta
-    if (autoOutline) {
-      final outlineCol =
-          palette.isNotEmpty ? palette.first : const RGBA(18, 19, 26, 255);
-      out.applyAutoOutline(outlineCol);
-    }
-
-    return out;
   }
 
   /// Gera uma imagem real sintética de alta definição (96x72 widescreen com gradientes fotográficos)

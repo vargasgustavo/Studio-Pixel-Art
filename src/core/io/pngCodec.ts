@@ -5,6 +5,9 @@ import {
   type PixelBuffer,
 } from '../raster/pixelBuffer';
 import { computeCrc32 } from './pxforgeFormat';
+import { computeAdler32, deflateZlib, inflateZlib } from './zlibCodec';
+
+export { computeAdler32 };
 
 export const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -59,17 +62,6 @@ function readUint32BE(source: Uint8Array, offset: number): number {
   );
 }
 
-export function computeAdler32(data: Uint8Array): number {
-  const MOD_ADLER = 65521;
-  let a = 1;
-  let b = 0;
-  for (let i = 0; i < data.length; i++) {
-    a = (a + (data[i] ?? 0)) % MOD_ADLER;
-    b = (b + a) % MOD_ADLER;
-  }
-  return ((b << 16) | a) >>> 0;
-}
-
 function buildPngChunk(typeAscii: string, payload: Uint8Array): Uint8Array {
   const chunk = new Uint8Array(12 + payload.length);
   writeUint32BE(chunk, 0, payload.length);
@@ -81,39 +73,6 @@ function buildPngChunk(typeAscii: string, payload: Uint8Array): Uint8Array {
   const crc = computeCrc32(crcInput);
   writeUint32BE(chunk, 8 + payload.length, crc);
   return chunk;
-}
-
-function wrapZlibStoredBlocks(raw: Uint8Array): Uint8Array {
-  const maxBlockSize = 65535;
-  const numBlocks = Math.max(1, Math.ceil(raw.length / maxBlockSize));
-  const totalLength = 2 + numBlocks * 5 + raw.length + 4;
-  const out = new Uint8Array(totalLength);
-
-  // Cabeçalho Zlib RFC-1950 (CMF = 0x78, FLG = 0x01)
-  out[0] = 0x78;
-  out[1] = 0x01;
-
-  let offset = 2;
-  for (let b = 0; b < numBlocks; b++) {
-    const start = b * maxBlockSize;
-    const end = Math.min(start + maxBlockSize, raw.length);
-    const len = end - start;
-    const isFinal = b === numBlocks - 1 ? 1 : 0;
-
-    out[offset++] = isFinal; // BFINAL=isFinal, BTYPE=00 (sem compressão com perda zero)
-    out[offset++] = len & 0xff;
-    out[offset++] = (len >>> 8) & 0xff;
-    const nlen = ~len & 0xffff;
-    out[offset++] = nlen & 0xff;
-    out[offset++] = (nlen >>> 8) & 0xff;
-
-    out.set(raw.subarray(start, end), offset);
-    offset += len;
-  }
-
-  const adler = computeAdler32(raw);
-  writeUint32BE(out, offset, adler);
-  return out;
 }
 
 /**
@@ -148,7 +107,7 @@ export function encodePng(buffer: PixelBuffer, scaleFactor = 1): Uint8Array {
     rawScanlines.set(data.subarray(srcRowStart, srcRowStart + width * 4), dstRowStart + 1);
   }
 
-  const zlibData = wrapZlibStoredBlocks(rawScanlines);
+  const zlibData = deflateZlib(rawScanlines);
   const idatChunk = buildPngChunk('IDAT', zlibData);
 
   // 3. Chunk IEND (0 bytes)
@@ -177,215 +136,6 @@ function paethPredictor(a: number, b: number, c: number): number {
   if (pa <= pb && pa <= pc) return a;
   if (pb <= pc) return b;
   return c;
-}
-
-/**
- * Descomprime um fluxo Zlib (RFC-1950 / RFC-1951) suportando blocos stored (BTYPE=00),
- * fixed Huffman (BTYPE=01) e dynamic Huffman (BTYPE=10).
- */
-function inflateZlibStream(zlibBytes: Uint8Array, expectedOutputSize: number): Uint8Array {
-  if (zlibBytes.length < 6) {
-    throw new Error('Fluxo Zlib no PNG truncado ou inválido.');
-  }
-
-  const cmf = zlibBytes[0]!;
-  const flg = zlibBytes[1]!;
-  if ((cmf & 0x0f) !== 8 || ((cmf << 8) + flg) % 31 !== 0) {
-    throw new Error('Cabeçalho Zlib inválido nos dados IDAT do PNG.');
-  }
-
-  const out = new Uint8Array(expectedOutputSize);
-  let outPos = 0;
-
-  let bytePos = 2;
-  let bitPos = 0;
-
-  const readBits = (count: number): number => {
-    let val = 0;
-    for (let i = 0; i < count; i++) {
-      if (bytePos >= zlibBytes.length - 4) {
-        throw new Error('Fim inesperado dos dados comprimidos no PNG.');
-      }
-      const bit = ((zlibBytes[bytePos] ?? 0) >>> bitPos) & 1;
-      val |= bit << i;
-      bitPos++;
-      if (bitPos === 8) {
-        bitPos = 0;
-        bytePos++;
-      }
-    }
-    return val;
-  };
-
-  const alignToByte = () => {
-    if (bitPos !== 0) {
-      bitPos = 0;
-      bytePos++;
-    }
-  };
-
-  interface HuffmanTable {
-    counts: Uint16Array;
-    symbols: Uint16Array;
-  }
-
-  const buildHuffman = (lengths: number[]): HuffmanTable => {
-    const counts = new Uint16Array(16);
-    for (const len of lengths) {
-      if (len > 0) counts[len] = (counts[len] ?? 0) + 1;
-    }
-    const offsets = new Uint16Array(16);
-    let total = 0;
-    for (let i = 1; i <= 15; i++) {
-      offsets[i] = total;
-      total += counts[i] ?? 0;
-    }
-    const symbols = new Uint16Array(total);
-    for (let sym = 0; sym < lengths.length; sym++) {
-      const len = lengths[sym] ?? 0;
-      if (len > 0) {
-        const idx = offsets[len]!;
-        symbols[idx] = sym;
-        offsets[len] = idx + 1;
-      }
-    }
-    return { counts, symbols };
-  };
-
-  const decodeSymbol = (table: HuffmanTable): number => {
-    let code = 0;
-    let first = 0;
-    let index = 0;
-    for (let len = 1; len <= 15; len++) {
-      code |= readBits(1);
-      const count = table.counts[len] ?? 0;
-      if (code - count < first) {
-        return table.symbols[index + (code - first)] ?? 0;
-      }
-      index += count;
-      first += count;
-      first <<= 1;
-      code <<= 1;
-    }
-    throw new Error('Código Huffman inválido no fluxo PNG.');
-  };
-
-  const LENGTH_BASE = [
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
-    131, 163, 195, 227, 258,
-  ];
-  const LENGTH_EXTRA = [
-    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
-  ];
-  const DIST_BASE = [
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
-    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
-  ];
-  const DIST_EXTRA = [
-    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
-    13, 13,
-  ];
-
-  let isFinalBlock = 0;
-  do {
-    isFinalBlock = readBits(1);
-    const btype = readBits(2);
-
-    if (btype === 0) {
-      alignToByte();
-      if (bytePos + 4 > zlibBytes.length - 4) {
-        throw new Error('Bloco stored PNG truncado.');
-      }
-      const len = (zlibBytes[bytePos] ?? 0) | ((zlibBytes[bytePos + 1] ?? 0) << 8);
-      const nlen = (zlibBytes[bytePos + 2] ?? 0) | ((zlibBytes[bytePos + 3] ?? 0) << 8);
-      bytePos += 4;
-      if ((len ^ 0xffff) !== nlen) {
-        throw new Error('Corrupção detectada em bloco stored do PNG (LEN/NLEN inválido).');
-      }
-      if (outPos + len > out.length) {
-        throw new Error('Dados descomprimidos do PNG excedem o tamanho das scanlines.');
-      }
-      out.set(zlibBytes.subarray(bytePos, bytePos + len), outPos);
-      bytePos += len;
-      outPos += len;
-    } else if (btype === 1 || btype === 2) {
-      let litLenTable: HuffmanTable;
-      let distTable: HuffmanTable;
-
-      if (btype === 1) {
-        const litLengths: number[] = [];
-        for (let i = 0; i <= 143; i++) litLengths.push(8);
-        for (let i = 144; i <= 255; i++) litLengths.push(9);
-        for (let i = 256; i <= 279; i++) litLengths.push(7);
-        for (let i = 280; i <= 287; i++) litLengths.push(8);
-        const distLengths = new Array<number>(32).fill(5);
-        litLenTable = buildHuffman(litLengths);
-        distTable = buildHuffman(distLengths);
-      } else {
-        const hlit = readBits(5) + 257;
-        const hdist = readBits(5) + 1;
-        const hclen = readBits(4) + 4;
-        const order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-        const codeLengths = new Array<number>(19).fill(0);
-        for (let i = 0; i < hclen; i++) {
-          codeLengths[order[i]!] = readBits(3);
-        }
-        const codeLenTable = buildHuffman(codeLengths);
-        const allLengths: number[] = [];
-        while (allLengths.length < hlit + hdist) {
-          const sym = decodeSymbol(codeLenTable);
-          if (sym <= 15) {
-            allLengths.push(sym);
-          } else if (sym === 16) {
-            const repeat = readBits(2) + 3;
-            const prev = allLengths[allLengths.length - 1] ?? 0;
-            for (let r = 0; r < repeat; r++) allLengths.push(prev);
-          } else if (sym === 17) {
-            const repeat = readBits(3) + 3;
-            for (let r = 0; r < repeat; r++) allLengths.push(0);
-          } else {
-            const repeat = readBits(7) + 11;
-            for (let r = 0; r < repeat; r++) allLengths.push(0);
-          }
-        }
-        litLenTable = buildHuffman(allLengths.slice(0, hlit));
-        distTable = buildHuffman(allLengths.slice(hlit, hlit + hdist));
-      }
-
-      for (;;) {
-        const sym = decodeSymbol(litLenTable);
-        if (sym === 256) break;
-        if (sym < 256) {
-          if (outPos >= out.length) {
-            throw new Error('Overflow de scanline ao decodificar PNG.');
-          }
-          out[outPos++] = sym;
-        } else {
-          const lenIdx = sym - 257;
-          const length = (LENGTH_BASE[lenIdx] ?? 0) + readBits(LENGTH_EXTRA[lenIdx] ?? 0);
-          const distSym = decodeSymbol(distTable);
-          const dist = (DIST_BASE[distSym] ?? 0) + readBits(DIST_EXTRA[distSym] ?? 0);
-          if (dist <= 0 || outPos - dist < 0 || outPos + length > out.length) {
-            throw new Error('Distância LZ77 inválida no fluxo PNG.');
-          }
-          for (let k = 0; k < length; k++) {
-            out[outPos] = out[outPos - dist]!;
-            outPos++;
-          }
-        }
-      }
-    } else {
-      throw new Error('Bloco DEFLATE com tipo reservado inválido (BTYPE=11).');
-    }
-  } while (isFinalBlock === 0);
-
-  if (outPos !== expectedOutputSize) {
-    throw new Error(
-      `Tamanho de dados descomprimidos do PNG (${outPos}) difere do esperado (${expectedOutputSize}).`
-    );
-  }
-
-  return out;
 }
 
 /**
@@ -477,7 +227,7 @@ export function decodePng(pngBytes: Uint8Array): PixelBuffer {
   const bytesPerPixel = colorType === 6 ? 4 : 3;
   const rowBytes = width * bytesPerPixel;
   const expectedScanlinesBytes = height * (1 + rowBytes);
-  const rawScanlines = inflateZlibStream(combinedIdat, expectedScanlinesBytes);
+  const rawScanlines = inflateZlib(combinedIdat, expectedScanlinesBytes);
 
   const outBuffer = createPixelBuffer(width, height);
   const prevRow = new Uint8Array(rowBytes);

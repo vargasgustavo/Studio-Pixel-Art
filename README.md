@@ -97,10 +97,10 @@ pixelforge-studio/
 
 ---
 
-## 6. Documentação Oficial (V1.6.0)
+## 6. Documentação Oficial (V2.0.0)
 
 - [Manual do Usuário (docs/USER_MANUAL.md)](./docs/USER_MANUAL.md) e [Referência de Atalhos (docs/SHORTCUTS.md)](./docs/SHORTCUTS.md)
-- [Notas de Lançamento v1.6.0 (docs/RELEASE_NOTES.md)](./docs/RELEASE_NOTES.md) e [Checksums SHA-256 (SHA256SUMS.txt)](./SHA256SUMS.txt)
+- [Notas de Lançamento v2.0.0 (docs/RELEASE_NOTES.md)](./docs/RELEASE_NOTES.md) e [Checksums SHA-256 (SHA256SUMS.txt)](./SHA256SUMS.txt)
 - [Projeto Exemplo Oficial (`assets/examples/guerreiro_medieval.pxforge`)](./assets/examples/guerreiro_medieval.pxforge)
 - [Requisitos de Software (REQUIREMENTS.md)](./REQUIREMENTS.md) e [Detalhamento SRS](./docs/requirements/software-requirements.md)
 - [Arquitetura do Sistema (ARCHITECTURE.md)](./ARCHITECTURE.md) e [Visão Técnica](./docs/architecture/overview.md)

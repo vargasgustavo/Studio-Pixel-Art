@@ -5,6 +5,7 @@ import {
   deserializePxForgeProject,
   serializePxForgeProject,
 } from '../core/io/pxforgeFormat';
+import { computeAdler32, deflateZlib, inflateZlib } from '../core/io/zlibCodec';
 import { createPixelBuffer, getPixel, setPixel } from '../core/raster/pixelBuffer';
 import { getExportedPngFromLocalVault } from '../services/tauriBridge';
 import {
@@ -118,7 +119,10 @@ describe('FASE 4 — Formato Nativo .pxforge (Round-Trip, Escrita Atômica e Pro
     expect(badJsonRes.error).toMatch(/JSON malformado/i);
 
     // 2. SchemaVersion incompatível
-    const wrongVersionJson = validJson.replace('"1.0.0"', '"99.0.0"');
+    const wrongVersionJson = validJson.replace(
+      /"schemaVersion":\s*"[^"]+"/,
+      '"schemaVersion": "99.0.0"'
+    );
     expect(() => deserializePxForgeProject(wrongVersionJson)).toThrow(
       /Versão de schema .pxforge incompatível/i
     );
@@ -138,6 +142,106 @@ describe('FASE 4 — Formato Nativo .pxforge (Round-Trip, Escrita Atômica e Pro
       .saveProjectAs('../invasao.pxforge');
     expect(traversalSave.ok).toBe(false);
     expect(traversalSave.error).toMatch(/path traversal/i);
+  });
+
+  it('Schema 2.0.0: valida compressão Zlib RFC-1950, persistência de imagem de referência/recorte e migração automática da v1.0.0', async () => {
+    // 1. Valida compressão e descompressão Zlib RFC-1950 + Adler-32
+    const sampleBuf = createPixelBuffer(32, 32);
+    for (let x = 4; x < 28; x++) {
+      setPixel(sampleBuf, x, 10, GOLD);
+      setPixel(sampleBuf, x, 11, RED);
+    }
+    const ourCompressed = deflateZlib(sampleBuf.data);
+    expect(ourCompressed[0]).toBe(0x78);
+    expect(((ourCompressed[0]! << 8) + ourCompressed[1]!) % 31).toBe(0);
+    expect(ourCompressed.length).toBeLessThan(sampleBuf.data.length / 4); // Compressão real > 75%
+    const ourInflated = inflateZlib(ourCompressed, sampleBuf.data.length);
+    expect(new Uint8ClampedArray(ourInflated)).toEqual(sampleBuf.data);
+    expect(computeAdler32(ourInflated)).toBe(computeAdler32(sampleBuf.data));
+
+    // 2. Persistência .pxforge v2.0.0 com Cels comprimidos em Zlib + Imagem de Referência e Enquadramento de Recorte
+    await useEditorStore.getState().createNewProject({
+      name: 'Projeto_Schema_V2',
+      width: 32,
+      height: 32,
+    });
+    useEditorStore.getState().setPrimaryColor(GOLD);
+    useEditorStore.getState().paintPixelAt(5, 5, 'primary');
+    useEditorStore.getState().loadSampleReferenceImage('portrait', 'both');
+    useEditorStore.getState().updateReferenceImageOptions({
+      cropZoom: 2.0,
+      cropCenterX: 0.25,
+      cropCenterY: 0.75,
+      ditherMode: 'atkinson',
+      maxColors: 12,
+    });
+
+    const saved = await useEditorStore.getState().saveProjectAs('Projeto_Schema_V2.pxforge');
+    expect(saved.ok).toBe(true);
+    const parsedRaw = JSON.parse(saved.serializedJson!);
+    expect(parsedRaw.manifest.schemaVersion).toBe('2.0.0');
+    expect(parsedRaw.document.cels[0].encoding).toBe('zlib');
+    expect(parsedRaw.referenceImage).toBeDefined();
+    expect(parsedRaw.referenceImage.encoding).toBe('zlib');
+    expect(parsedRaw.referenceImage.options.cropZoom).toBe(2.0);
+    expect(parsedRaw.referenceImage.options.cropCenterX).toBe(0.25);
+
+    // Compara tamanho Zlib vs raw
+    const rawJson = serializePxForgeProject(
+      getCurrentDocument(),
+      useEditorStore.getState().palettes,
+      { compression: 'raw', referenceImage: useEditorStore.getState().referenceImage }
+    );
+    expect(saved.serializedJson!.length).toBeLessThan(rawJson.length * 0.65);
+
+    // Reseta o editor e reabre verificando restauração integral da referência e recorte
+    await useEditorStore.getState().createNewProject({ name: 'Reset', width: 8, height: 8 });
+    expect(useEditorStore.getState().referenceImage.hasReference).toBe(false);
+
+    const reopen = await useEditorStore.getState().openProjectFromPath('Projeto_Schema_V2.pxforge');
+    expect(reopen.ok).toBe(true);
+    const restoredRef = useEditorStore.getState().referenceImage;
+    expect(restoredRef.hasReference).toBe(true);
+    expect(restoredRef.name).toBe('Retrato_Cavaleiro_16x9');
+    expect(restoredRef.options.cropZoom).toBe(2.0);
+    expect(restoredRef.options.cropCenterX).toBe(0.25);
+    expect(restoredRef.options.cropCenterY).toBe(0.75);
+    expect(restoredRef.options.ditherMode).toBe('atkinson');
+    expect(restoredRef.pixelatedBuffer?.width).toBe(32);
+
+    // 3. Migração automática de arquivo legado .pxforge v1.0.0 (Cels sem encoding/raw) -> v2.0.0
+    const rawV2ForLegacy = JSON.parse(rawJson) as {
+      manifest: { schemaVersion: string; appVersion: string };
+      document: { cels: Array<Record<string, unknown>> };
+      palettes: unknown[];
+    };
+    rawV2ForLegacy.manifest.schemaVersion = '1.0.0';
+    rawV2ForLegacy.manifest.appVersion = '1.0.0';
+    for (const c of rawV2ForLegacy.document.cels) {
+      delete c.encoding;
+      delete c.uncompressedByteLength;
+    }
+    const legacyV1Json = JSON.stringify({
+      manifest: rawV2ForLegacy.manifest,
+      document: rawV2ForLegacy.document,
+      palettes: rawV2ForLegacy.palettes,
+    });
+
+    const migrated = deserializePxForgeProject(legacyV1Json);
+    expect(migrated.migratedFromVersion).toBe('1.0.0');
+    expect(migrated.manifest.schemaVersion).toBe('2.0.0');
+    expect(migrated.document.width).toBe(32);
+    expect(
+      getPixel(
+        getOrCreateCel(
+          migrated.document,
+          migrated.document.layers[0]!.id,
+          migrated.document.frames[0]!.id
+        ).buffer,
+        5,
+        5
+      )
+    ).toEqual(GOLD);
   });
 });
 

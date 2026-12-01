@@ -1,8 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../core/aseprite_codec.dart';
 import '../core/assistants_engine.dart';
+import '../core/autosave_service.dart';
+import '../core/gif_codec.dart';
+import '../core/pdi_engine.dart';
 import '../core/pixel_buffer.dart';
+import '../core/png_spritesheet_exporter.dart';
 import '../core/sprite_document.dart';
 
 enum WorkspaceMode { draw, animate, assist }
@@ -83,6 +89,11 @@ class EditorController extends ChangeNotifier {
   double referenceCropCenterX = 0.5;
   double referenceCropCenterY = 0.5;
   double referenceCropZoom = 1.0;
+  MobilePdiOptions referencePdiOptions = const MobilePdiOptions();
+
+  // Autosave em disco e recuperação de falhas
+  final MobileAutosaveService autosaveService;
+  MobileAutosaveEntry? availableDiskRecovery;
 
   ({int x, int y, int width, int height})? get effectiveCropRect {
     final orig = referenceOriginalBuffer;
@@ -106,7 +117,8 @@ class EditorController extends ChangeNotifier {
   math.Point<int>? _lastStrokePt;
   PixelBuffer? previewOverlayBuffer;
 
-  EditorController() {
+  EditorController({MobileAutosaveService? autosaveService})
+      : autosaveService = autosaveService ?? MobileAutosaveService() {
     _initDefaultProject();
   }
 
@@ -1002,61 +1014,66 @@ class EditorController extends ChangeNotifier {
 
   void _recomputeReferencePixelArt() {
     if (referenceOriginalBuffer == null) return;
-    referencePixelatedBuffer = AssistantsEngine.convertImageBufferToPixelArt(
-      source: referenceOriginalBuffer!,
-      targetWidth: width,
-      targetHeight: height,
-      palette: activePalette.colors,
-      quantizeToPalette: referenceUsePalette,
-      dithering: referenceDithering,
+    final syncedOpts = referencePdiOptions.copyWith(
+      presetId: referencePresetId,
+      quantizeToActivePalette: referenceUsePalette,
+      cleanupOrphans: referenceCleanupOrphans,
+      autoOutline: referenceAutoOutline,
       cropCenterX: referenceCropCenterX,
       cropCenterY: referenceCropCenterY,
       cropZoom: referenceCropZoom,
-      removeBackground: referenceRemoveBg,
-      cleanupOrphans: referenceCleanupOrphans,
-      autoOutline: referenceAutoOutline,
+    );
+    referencePdiOptions = syncedOpts;
+    referencePixelatedBuffer = PdiEngine.convertImageToPixelArt(
+      source: referenceOriginalBuffer!,
+      targetWidth: width,
+      targetHeight: height,
+      options: syncedOpts,
+      activePalette: activePalette.colors,
     );
   }
 
-  void applyReferencePreset(String presetId) {
-    referencePresetId = presetId;
-    if (presetId == 'clean_sprite') {
-      referenceDithering = false;
-      referenceRemoveBg = false;
-      referenceCleanupOrphans = true;
-      referenceAutoOutline = false;
-      statusMessage = 'Perfil aplicado: Sprite Limpo (Cel-Shaded).';
-    } else if (presetId == 'cutout_sprite') {
-      referenceDithering = false;
-      referenceRemoveBg = true;
-      referenceCleanupOrphans = true;
-      referenceAutoOutline = true;
-      statusMessage = 'Perfil aplicado: Recortar Fundo + Contorno 1px.';
-    } else if (presetId == 'retro_16bit') {
-      referenceDithering = true;
-      referenceRemoveBg = false;
-      referenceCleanupOrphans = false;
-      referenceAutoOutline = false;
-      statusMessage = 'Perfil aplicado: Retrô 16-Bit (Dither).';
-    }
+  void updateReferencePdiOptions(MobilePdiOptions next) {
+    referencePdiOptions = next;
+    referencePresetId = next.presetId;
+    referenceUsePalette = next.quantizeToActivePalette;
+    referenceDithering = next.ditherMode != MobileDitherMode.none;
+    referenceRemoveBg = next.removeBackground != MobileBackgroundRemovalMode.none;
+    referenceCleanupOrphans = next.cleanupOrphans;
+    referenceAutoOutline = next.autoOutline;
+    referenceCropZoom = next.cropZoom;
+    referenceCropCenterX = next.cropCenterX;
+    referenceCropCenterY = next.cropCenterY;
     _recomputeReferencePixelArt();
+    notifyListeners();
+  }
+
+  void applyReferencePreset(String presetId) {
+    final preset = kMobilePdiPresets[presetId] ?? kMobilePdiPresets['clean_sprite']!;
+    final merged = preset.copyWith(
+      cropZoom: referenceCropZoom,
+      cropCenterX: referenceCropCenterX,
+      cropCenterY: referenceCropCenterY,
+    );
+    updateReferencePdiOptions(merged);
+    final label = switch (presetId) {
+      'cutout_sprite' => 'Recortar Fundo (Flood-Border) + Contorno 1px',
+      'retro_16bit' => 'Retrô 16-Bit (Dither Atkinson)',
+      'classic_8bit' => 'Clássico 8-Bit (Bayer 4×4)',
+      'lineart_guide' => 'Guia de Traço / Lineart (Edge-Aware)',
+      _ => 'Sprite Limpo (K-Means++ Cel-Shaded)',
+    };
+    statusMessage = 'Perfil PDI aplicado: $label.';
     notifyListeners();
   }
 
   void extractReferencePaletteToStudio() {
     final pix = referencePixelatedBuffer;
     if (pix == null) return;
-    final extracted = <RGBA>[];
-    for (int y = 0; y < pix.height; y++) {
-      for (int x = 0; x < pix.width; x++) {
-        final px = pix.getPixel(x, y);
-        if (px.a < 16) continue;
-        final opaque = RGBA(px.r, px.g, px.b, 255);
-        if (!extracted.contains(opaque) && extracted.length < 24) {
-          extracted.add(opaque);
-        }
-      }
-    }
+    final extracted = PdiEngine.extractPaletteKMeansPlusPlus(
+      pix,
+      maxColors: referencePdiOptions.maxColors,
+    );
     if (extracted.isEmpty) return;
     final newPal = PalettePreset(
       id: 'pal-ref-${DateTime.now().millisecondsSinceEpoch}',
@@ -1067,7 +1084,7 @@ class EditorController extends ChangeNotifier {
     document.activePaletteId = newPal.id;
     primaryColor = extracted.first;
     statusMessage =
-        'Paleta "${newPal.name}" (${extracted.length} cores) extraída da imagem!';
+        'Paleta K-Means++ "${newPal.name}" (${extracted.length} cores) extraída!';
     notifyListeners();
   }
 
@@ -1149,19 +1166,83 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String exportPxForgeJson() => document.serializeToPxForgeJson(palettes);
+  PxForgeReferenceSnapshot? _captureReferenceSnapshot() {
+    if (!hasReferenceImage || referenceOriginalBuffer == null) return null;
+    final dmWire = switch (referenceDisplayMode) {
+      ReferenceDisplayMode.off => 'off',
+      ReferenceDisplayMode.underlay => 'underlay',
+      ReferenceDisplayMode.sideBySide => 'side_by_side',
+      ReferenceDisplayMode.both => 'both',
+    };
+    final smWire = referenceSourceMode == ReferenceSourceMode.original
+        ? 'original'
+        : 'pixelated';
+    return PxForgeReferenceSnapshot(
+      name: referenceImageName.isNotEmpty
+          ? referenceImageName
+          : 'Imagem_Referencia',
+      originalBuffer: referenceOriginalBuffer!,
+      displayMode: dmWire,
+      sourceMode: smWire,
+      opacity: (referenceOpacity * 100).round().clamp(10, 100),
+      effectiveCropRect: effectiveCropRect,
+      options: referencePdiOptions.copyWith(
+        cropZoom: referenceCropZoom,
+        cropCenterX: referenceCropCenterX,
+        cropCenterY: referenceCropCenterY,
+      ),
+    );
+  }
+
+  void _applyRestoredReference(PxForgeReferenceSnapshot? snap) {
+    if (snap == null) {
+      hasReferenceImage = false;
+      referenceImageName = '';
+      referenceOriginalBuffer = null;
+      referencePixelatedBuffer = null;
+      return;
+    }
+    hasReferenceImage = true;
+    referenceImageName = snap.name;
+    referenceOriginalBuffer = snap.originalBuffer.clone();
+    referenceDisplayMode = switch (snap.displayMode) {
+      'off' => ReferenceDisplayMode.off,
+      'underlay' => ReferenceDisplayMode.underlay,
+      'side_by_side' => ReferenceDisplayMode.sideBySide,
+      _ => ReferenceDisplayMode.both,
+    };
+    referenceSourceMode = snap.sourceMode == 'original'
+        ? ReferenceSourceMode.original
+        : ReferenceSourceMode.pixelated;
+    referenceOpacity = (snap.opacity / 100.0).clamp(0.10, 1.0);
+    updateReferencePdiOptions(snap.options);
+  }
+
+  String exportPxForgeJson({bool compressZlib = true}) =>
+      document.serializeToPxForgeJson(
+        palettes,
+        referenceImage: _captureReferenceSnapshot(),
+        compressZlib: compressZlib,
+      );
 
   bool importPxForgeJson(String rawJson) {
     try {
       stopPlayback();
-      final loaded = SpriteDocument.deserializeFromPxForgeJson(rawJson);
-      document = loaded;
+      final res = SpriteDocument.deserializeFromPxForgeJsonDetailed(rawJson);
+      document = res.document;
+      if (res.palettes.isNotEmpty) {
+        palettes = res.palettes;
+      }
       activeLayerId = document.layers.first.id;
       activeFrameId = document.frames.first.id;
       _undoStack.clear();
       _redoStack.clear();
+      _applyRestoredReference(res.referenceImage);
+      final migInfo = res.migratedFromVersion != null
+          ? ' [migrado de v${res.migratedFromVersion} → v2.0.0]'
+          : ' (v2.0.0 Zlib)';
       statusMessage =
-          'Projeto "${document.name}" (${document.width}×${document.height}) importado com CRC32 válido!';
+          'Projeto "${document.name}" (${document.width}×${document.height}) importado com CRC32 válido$migInfo!';
       notifyListeners();
       return true;
     } catch (e) {
@@ -1169,6 +1250,121 @@ class EditorController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  // --- Exportadores de Jogos & Interoperabilidade (Paridade Mobile <-> Desktop) ---
+  Uint8List exportAnimatedGifBytes({bool loop = true}) {
+    final gifFrames = document.frames
+        .map((f) => GifFrameInput(
+              buffer: document.compositeFrame(f.id),
+              durationMs: f.durationMs,
+            ))
+        .toList();
+    final bytes = GifCodec.encodeAnimatedGif(gifFrames, loop: loop);
+    statusMessage =
+        'GIF89a animado gerado (${gifFrames.length} frames, ${bytes.length} bytes).';
+    notifyListeners();
+    return bytes;
+  }
+
+  GeneratedSpritesheetBundle exportSpritesheetBundle({
+    SpritesheetExportConfig config = const SpritesheetExportConfig(),
+  }) {
+    final bundle = PngSpritesheetExporter.generateSpritesheet(document, config);
+    statusMessage =
+        'Spritesheet ${bundle.layout.sheetWidth}×${bundle.layout.sheetHeight} (${config.enginePreset.name}) gerado!';
+    notifyListeners();
+    return bundle;
+  }
+
+  Uint8List exportAsepriteBytes() {
+    final bytes = AsepriteCodec.exportAsepriteBinary(
+      document,
+      paletteColors: activePalette.colors,
+    );
+    statusMessage =
+        'Arquivo Aseprite (.ase) exportado (${bytes.length} bytes, ${document.frames.length} frames).';
+    notifyListeners();
+    return bytes;
+  }
+
+  bool importAsepriteBytes(Uint8List bytes, {String fallbackName = 'Sprite_Aseprite'}) {
+    try {
+      stopPlayback();
+      final res = AsepriteCodec.importAsepriteBinary(
+        bytes,
+        fallbackName: fallbackName,
+      );
+      document = res.document;
+      if (res.palette != null) {
+        palettes.insert(0, res.palette!);
+        document.activePaletteId = res.palette!.id;
+      }
+      activeLayerId = document.layers.first.id;
+      activeFrameId = document.frames.first.id;
+      _undoStack.clear();
+      _redoStack.clear();
+      statusMessage =
+          'Arquivo Aseprite "${document.name}" importado (${document.layers.length} camadas, ${document.frames.length} frames).';
+      notifyListeners();
+      return true;
+    } catch (e) {
+      statusMessage = 'Erro ao importar .aseprite: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // --- Autosave Atômico em Disco & Recuperação de Falhas ---
+  Future<MobileAutosaveEntry> saveAutosaveToDisk() async {
+    final entry = await autosaveService.writeAutosaveSnapshot(
+      document: document,
+      palettes: palettes,
+      referenceImage: _captureReferenceSnapshot(),
+    );
+    availableDiskRecovery = entry;
+    statusMessage =
+        'Autosave gravado em disco com CRC32 (${entry.projectName}).';
+    notifyListeners();
+    return entry;
+  }
+
+  Future<MobileAutosaveEntry?> checkDiskRecovery() async {
+    availableDiskRecovery = await autosaveService.checkAvailableRecovery();
+    notifyListeners();
+    return availableDiskRecovery;
+  }
+
+  Future<bool> recoverFromDiskAutosave() async {
+    try {
+      final session = await autosaveService.recoverFromAutosaveSnapshot();
+      stopPlayback();
+      document = session.deserialized.document;
+      if (session.deserialized.palettes.isNotEmpty) {
+        palettes = session.deserialized.palettes;
+      }
+      activeLayerId = document.layers.first.id;
+      activeFrameId = document.frames.first.id;
+      _undoStack.clear();
+      _redoStack.clear();
+      _applyRestoredReference(session.deserialized.referenceImage);
+      availableDiskRecovery = session.entry;
+      statusMessage =
+          'Sessão "${session.entry.projectName}" recuperada do disco com integridade CRC32!';
+      notifyListeners();
+      return true;
+    } catch (e) {
+      statusMessage = 'Falha ao recuperar autosave do disco: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> discardDiskAutosave() async {
+    await autosaveService.discardAutosaveSnapshot();
+    availableDiskRecovery = null;
+    statusMessage = 'Snapshot de autosave em disco descartado.';
+    notifyListeners();
   }
 
   @override

@@ -1,0 +1,1029 @@
+import {
+  generateAICandidatesSynthesized,
+  type AIProviderSettings,
+} from '../../core/ai/aiProvider';
+import {
+  analyzeAnimationStability,
+  ANIMATION_TEMPLATES,
+  buildFrameDiffBuffer,
+  generateAnimationCycleFrames,
+  generateDiscreteInBetweenBuffer,
+} from '../../core/assistants/animationAssistant';
+import {
+  analyzePixelArtIssues,
+  buildProposedCorrectionsBuffer,
+  generateGeometricShadingSuggestion,
+  generateParametricSilhouette,
+  remapBufferToPaletteRamp,
+} from '../../core/assistants/creationAssistant';
+import {
+  createDocumentSnapshotCommand,
+  createRasterPatchCommand,
+} from '../../core/commands/commandHistory';
+import {
+  captureDocumentSnapshot,
+  getOrCreateCel,
+  type AnimationTagModel,
+} from '../../core/document/spriteDocument';
+import {
+  computeAspectLockedCropRect,
+  convertImageBufferToPixelArt,
+  extractPaletteFromReferenceBuffer,
+  generateSampleRealImage,
+  hasAspectRatioMismatch,
+  IMAGE_CONVERSION_PRESETS,
+  type ImageToPixelArtOptions,
+} from '../../core/raster/imageReference';
+import {
+  clearPixelBuffer,
+  clonePixelBuffer,
+  createPixelBuffer,
+  extractSubBuffer,
+  getPixel,
+  setPixel,
+  type DirtyRect,
+} from '../../core/raster/pixelBuffer';
+import { translateBufferRegion } from '../../core/raster/transforms';
+import type { FrameSummary, LayerSummary, PalettePreset } from '../../core/types';
+import { computeLocalProjectValidation } from '../../services/tauriBridge';
+import { editorRuntime, recompositeCurrentFrame } from '../editorRuntime';
+import type { EditorSliceCreator, EditorState } from './types';
+
+export type AssistantsReferenceActions = Pick<
+  EditorState,
+  | 'runPixelArtDiagnostics'
+  | 'previewSilhouetteTemplate'
+  | 'previewAutoFixIssues'
+  | 'previewShadingSuggestion'
+  | 'previewPaletteAlternative'
+  | 'acceptAssistantProposal'
+  | 'rejectAssistantProposal'
+  | 'applyAnimationTemplate'
+  | 'insertDiscreteInBetweenFrame'
+  | 'runAnimationStabilityAnalysis'
+  | 'stabilizeFramesGroundLine'
+  | 'previewFrameDiffWithPrevious'
+  | 'configureAIProvider'
+  | 'generateAICandidatesFromPrompt'
+  | 'previewAICandidate'
+  | 'acceptAICandidate'
+  | 'clearAICandidates'
+  | 'loadReferenceImageBuffer'
+  | 'loadSampleReferenceImage'
+  | 'updateReferenceImageOptions'
+  | 'setReferenceCropDialogOpen'
+  | 'resetReferenceCrop'
+  | 'applyReferenceConversionPreset'
+  | 'extractReferencePaletteToStudio'
+  | 'setReferenceDisplayMode'
+  | 'setReferenceSourceMode'
+  | 'setReferenceOpacity'
+  | 'applyReferenceAsEditableLayer'
+  | 'clearReferenceImage'
+>;
+
+export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsReferenceActions> = (
+  set,
+  get
+) => ({
+  runPixelArtDiagnostics: () => {
+    const state = get();
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const report = analyzePixelArtIssues(activeCel.buffer);
+    set({
+      assistantAnalysisReport: report,
+      statusMessage: `Análise concluída: ${report.totalIssues} ocorrência(s) identificada(s).`,
+    });
+    return report;
+  },
+
+  previewSilhouetteTemplate: ({
+    category,
+    widthRatio = 0.65,
+    heightRatio = 0.8,
+    poseVariant = 'standard',
+    colorRegions = true,
+  }) => {
+    const state = get();
+    const activePalette =
+      state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0];
+
+    const generated = generateParametricSilhouette(state.width, state.height, {
+      category,
+      widthRatio,
+      heightRatio,
+      poseVariant,
+      colorRegions,
+      baseColor: state.primaryColor,
+      paletteColors: activePalette ? activePalette.colors : [state.primaryColor],
+    });
+
+    editorRuntime.assistantPreviewBuffer = generated;
+    if (
+      editorRuntime.overlayPixelBuffer.width !== state.width ||
+      editorRuntime.overlayPixelBuffer.height !== state.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(state.width, state.height);
+    }
+    editorRuntime.overlayPixelBuffer.data.set(generated.data);
+
+    set((prev) => ({
+      hasAssistantProposal: true,
+      assistantProposalLabel: `Silhueta (${category})`,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Preview não destrutivo gerado: Silhueta "${category}". Aceite ou descarte no Assistente.`,
+    }));
+  },
+
+  previewAutoFixIssues: (selectedTypes) => {
+    const state = get();
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const report = state.assistantAnalysisReport ?? analyzePixelArtIssues(activeCel.buffer);
+    const { correctedBuffer, modifiedCount } = buildProposedCorrectionsBuffer(
+      activeCel.buffer,
+      report,
+      selectedTypes
+    );
+
+    editorRuntime.assistantPreviewBuffer = correctedBuffer;
+    if (
+      editorRuntime.overlayPixelBuffer.width !== state.width ||
+      editorRuntime.overlayPixelBuffer.height !== state.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(state.width, state.height);
+    }
+    editorRuntime.overlayPixelBuffer.data.set(correctedBuffer.data);
+
+    set((prev) => ({
+      assistantAnalysisReport: report,
+      hasAssistantProposal: true,
+      assistantProposalLabel: `Correção de Contorno/Ruído (${modifiedCount}px)`,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Preview de correção pronto (${modifiedCount} pixel(s) ajustado(s)).`,
+    }));
+    return modifiedCount;
+  },
+
+  previewShadingSuggestion: (direction = 'top_left', intensity = 38) => {
+    const state = get();
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const { shadedBuffer, shadedPixelCount } = generateGeometricShadingSuggestion(
+      activeCel.buffer,
+      direction,
+      intensity
+    );
+
+    editorRuntime.assistantPreviewBuffer = shadedBuffer;
+    if (
+      editorRuntime.overlayPixelBuffer.width !== state.width ||
+      editorRuntime.overlayPixelBuffer.height !== state.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(state.width, state.height);
+    }
+    editorRuntime.overlayPixelBuffer.data.set(shadedBuffer.data);
+
+    set((prev) => ({
+      hasAssistantProposal: true,
+      assistantProposalLabel: `Sombreamento (${direction})`,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Preview de luz/sombra gerado (${shadedPixelCount} pixels de borda sombreados).`,
+    }));
+    return shadedPixelCount;
+  },
+
+  previewPaletteAlternative: (targetPaletteId) => {
+    const state = get();
+    const targetPalette = state.palettes.find((p) => p.id === targetPaletteId);
+    if (!targetPalette) return;
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const remapped = remapBufferToPaletteRamp(activeCel.buffer, targetPalette.colors);
+
+    editorRuntime.assistantPreviewBuffer = remapped;
+    if (
+      editorRuntime.overlayPixelBuffer.width !== state.width ||
+      editorRuntime.overlayPixelBuffer.height !== state.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(state.width, state.height);
+    }
+    editorRuntime.overlayPixelBuffer.data.set(remapped.data);
+
+    set((prev) => ({
+      hasAssistantProposal: true,
+      assistantProposalLabel: `Alternativa de Paleta (${targetPalette.name})`,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Preview de rampa de cores "${targetPalette.name}" pronto.`,
+    }));
+  },
+
+  acceptAssistantProposal: () => {
+    const state = get();
+    if (!editorRuntime.assistantPreviewBuffer) return false;
+
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de aplicar a proposta.' });
+      return false;
+    }
+
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const fullRect: DirtyRect = {
+      x: 0,
+      y: 0,
+      width: editorRuntime.currentDocument.width,
+      height: editorRuntime.currentDocument.height,
+    };
+
+    activeCel.buffer.data.set(editorRuntime.assistantPreviewBuffer.data);
+    clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+    const label = state.assistantProposalLabel ?? 'Proposta do Assistente';
+    editorRuntime.assistantPreviewBuffer = null;
+
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'ApplyAssistantProposalCommand',
+        label: `Aplicar ${label}`,
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: fullRect,
+          before: extractSubBuffer(beforeClone, fullRect),
+          after: extractSubBuffer(activeCel.buffer, fullRect),
+        },
+      })
+    );
+
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    const updatedReport = analyzePixelArtIssues(activeCel.buffer);
+
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: fullRect,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
+      assistantAnalysisReport: updatedReport,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `${label} aceita e consolidada com suporte a Undo/Redo.`,
+    }));
+    return true;
+  },
+
+  rejectAssistantProposal: () => {
+    editorRuntime.assistantPreviewBuffer = null;
+    clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+    set((prev) => ({
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: 'Proposta do assistente descartada sem alterar a arte original.',
+    }));
+  },
+
+  applyAnimationTemplate: (templateId, amplitude = 1) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      const msg = 'Desbloqueie a camada ativa antes de gerar animação assistida.';
+      set({ statusMessage: msg });
+      return { ok: false, error: msg };
+    }
+
+    const sourceCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const generation = generateAnimationCycleFrames(sourceCel.buffer, templateId, amplitude);
+    if (!generation.applicable || generation.frames.length === 0) {
+      const err = generation.reason ?? 'Template não aplicável ao quadro atual.';
+      set({ statusMessage: err });
+      return { ok: false, error: err };
+    }
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const templateDef = ANIMATION_TEMPLATES.find((t) => t.id === templateId);
+    const newFrames: FrameSummary[] = generation.frames.map((gen, idx) => ({
+      id: idx === 0 ? state.activeFrameId : `frame-${Date.now()}-${templateId}-${idx}`,
+      index: idx,
+      durationMs: gen.durationMs,
+      tag: templateId,
+    }));
+
+    // Limpa cels órfãos anteriores e reconstrói os frames do ciclo preservando as demais camadas
+    const oldFrames = [...editorRuntime.currentDocument.frames];
+    editorRuntime.currentDocument.frames = newFrames;
+
+    for (let idx = 0; idx < newFrames.length; idx++) {
+      const frame = newFrames[idx]!;
+      const genFrame = generation.frames[idx]!;
+
+      for (const layer of editorRuntime.currentDocument.layers) {
+        const cel = getOrCreateCel(editorRuntime.currentDocument, layer.id, frame.id);
+        if (layer.id === state.activeLayerId) {
+          cel.buffer.data.set(genFrame.buffer.data);
+        } else if (oldFrames[0]) {
+          // Propaga camada de fundo/referência estática para todos os frames do ciclo
+          const refCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, oldFrames[0].id);
+          cel.buffer.data.set(refCel.buffer.data);
+        }
+      }
+    }
+
+    const tagModel: AnimationTagModel = {
+      id: `tag-${templateId}-${Date.now()}`,
+      name: templateId,
+      fromFrameIndex: 0,
+      toFrameIndex: newFrames.length - 1,
+      direction: 'forward',
+    };
+    editorRuntime.currentDocument.tags = [
+      ...editorRuntime.currentDocument.tags.filter((t) => t.name !== templateId),
+      tagModel,
+    ];
+
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      newFrames[0]!.id
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'ApplyAnimationTemplateCommand',
+        label: `Aplicar Template de Animação "${templateDef?.name ?? templateId}"`,
+        before,
+        after,
+      })
+    );
+
+    recompositeCurrentFrame(newFrames[0]!.id, state.onionSkinConfig);
+
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      activeFrameId: newFrames[0]!.id,
+      selectedFrameIds: [newFrames[0]!.id],
+      activeTagId: tagModel.id,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Ciclo "${templateDef?.name ?? templateId}" gerado (${newFrames.length} frames editáveis).`,
+    }));
+
+    return { ok: true, framesGenerated: newFrames.length };
+  },
+
+  insertDiscreteInBetweenFrame: () => {
+    const state = get();
+    if (editorRuntime.currentDocument.frames.length < 2) {
+      const msg = 'São necessários pelo menos 2 frames para gerar um quadro intermediário.';
+      set({ statusMessage: msg });
+      return { ok: false, error: msg };
+    }
+
+    const currIdx = editorRuntime.currentDocument.frames.findIndex((f) => f.id === state.activeFrameId);
+    const safeIdx = currIdx === -1 ? 0 : currIdx;
+    const nextIdx = (safeIdx + 1) % editorRuntime.currentDocument.frames.length;
+
+    const frameA = editorRuntime.currentDocument.frames[safeIdx]!;
+    const frameB = editorRuntime.currentDocument.frames[nextIdx]!;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const newFrameId = `frame-inbetween-${Date.now()}`;
+    const avgDuration = Math.round((frameA.durationMs + frameB.durationMs) / 2);
+    const inBetweenFrame: FrameSummary = {
+      id: newFrameId,
+      index: safeIdx + 1,
+      durationMs: avgDuration,
+    };
+
+    const rawFrames = [...editorRuntime.currentDocument.frames];
+    rawFrames.splice(safeIdx + 1, 0, inBetweenFrame);
+    editorRuntime.currentDocument.frames = rawFrames.map((f, index) => ({ ...f, index }));
+
+    for (const layer of editorRuntime.currentDocument.layers) {
+      const celA = getOrCreateCel(editorRuntime.currentDocument, layer.id, frameA.id);
+      const celB = getOrCreateCel(editorRuntime.currentDocument, layer.id, frameB.id);
+      const midCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, newFrameId);
+      const interpolated = generateDiscreteInBetweenBuffer(celA.buffer, celB.buffer, 0.5);
+      midCel.buffer.data.set(interpolated.data);
+    }
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, newFrameId);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'InsertInBetweenFrameCommand',
+        label: `Inserir Frame Intermediário (#${safeIdx + 1} → #${nextIdx + 1})`,
+        before,
+        after,
+      })
+    );
+
+    recompositeCurrentFrame(newFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      activeFrameId: newFrameId,
+      selectedFrameIds: [newFrameId],
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Frame intermediário discreto inserido na posição #${safeIdx + 2}.`,
+    }));
+
+    return { ok: true, newFrameId };
+  },
+
+  runAnimationStabilityAnalysis: () => {
+    const state = get();
+    const frameBuffers = editorRuntime.currentDocument.frames.map((f) => ({
+      id: f.id,
+      buffer: getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, f.id).buffer,
+    }));
+
+    const report = analyzeAnimationStability(frameBuffers);
+    set({
+      stabilityReport: report,
+      statusMessage: report.isConsistent
+        ? 'Análise de estabilidade: Ciclo 100% alinhado e consistente!'
+        : `Análise de estabilidade: ${report.anomalies.length} variação(ões) detectada(s).`,
+    });
+    return report;
+  },
+
+  stabilizeFramesGroundLine: () => {
+    const state = get();
+    const report = get().runAnimationStabilityAnalysis();
+    const jitterAnomalies = report.anomalies.filter(
+      (a) => a.type === 'foot_jitter' && a.suggestedDy !== 0
+    );
+
+    if (jitterAnomalies.length === 0) {
+      set({ statusMessage: 'Todos os frames já estão alinhados à linha de base dos pés.' });
+      return 0;
+    }
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    for (const anomaly of jitterAnomalies) {
+      const targetFrame = editorRuntime.currentDocument.frames[anomaly.frameIndex];
+      if (!targetFrame) continue;
+      const cel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, targetFrame.id);
+      translateBufferRegion(cel.buffer, 0, anomaly.suggestedDy);
+    }
+
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'StabilizeAnimationGroundLineCommand',
+        label: `Estabilizar Linha dos Pés (${jitterAnomalies.length} frame(s))`,
+        before,
+        after,
+      })
+    );
+
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    const updatedReport = get().runAnimationStabilityAnalysis();
+
+    set((prev) => ({
+      isDirty: true,
+      stabilityReport: updatedReport,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `${jitterAnomalies.length} frame(s) estabilizado(s) na linha de base Y=${report.referenceGroundY}.`,
+    }));
+
+    return jitterAnomalies.length;
+  },
+
+  previewFrameDiffWithPrevious: () => {
+    const state = get();
+    const currIdx = editorRuntime.currentDocument.frames.findIndex((f) => f.id === state.activeFrameId);
+    const prevIdx =
+      currIdx > 0 ? currIdx - 1 : Math.max(0, editorRuntime.currentDocument.frames.length - 1);
+
+    const prevFrame = editorRuntime.currentDocument.frames[prevIdx];
+    const currFrame = editorRuntime.currentDocument.frames[currIdx >= 0 ? currIdx : 0];
+    if (!prevFrame || !currFrame) return 0;
+
+    const prevCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, prevFrame.id);
+    const currCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, currFrame.id);
+
+    const { diffBuffer, changedPixelsCount } = buildFrameDiffBuffer(
+      prevCel.buffer,
+      currCel.buffer
+    );
+
+    if (
+      editorRuntime.overlayPixelBuffer.width !== state.width ||
+      editorRuntime.overlayPixelBuffer.height !== state.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(state.width, state.height);
+    }
+    editorRuntime.overlayPixelBuffer.data.set(diffBuffer.data);
+    editorRuntime.assistantPreviewBuffer = null;
+
+    set((prev) => ({
+      hasAssistantProposal: true,
+      assistantProposalLabel: `Diff View (${changedPixelsCount}px alterados)`,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Diff View: ${changedPixelsCount} pixel(s) alterados entre Frame #${prevIdx + 1} e Frame #${currIdx + 1} (Verde=Novo, Vermelho=Removido).`,
+    }));
+    return changedPixelsCount;
+  },
+
+
+  configureAIProvider: (partial) =>
+    set((state) => {
+      const nextSettings: AIProviderSettings = {
+        ...state.aiSettings,
+        ...partial,
+      };
+      return {
+        aiSettings: nextSettings,
+        statusMessage: nextSettings.enabled
+          ? `Provedor generativo opcional ativo (${nextSettings.providerType}).`
+          : 'Integração de IA generativa desabilitada (100% offline).',
+      };
+    }),
+
+  generateAICandidatesFromPrompt: (prompt, maxColors = 16) => {
+    const state = get();
+    const activePalette =
+      state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0];
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+
+    const outcome = generateAICandidatesSynthesized(
+      {
+        prompt,
+        width: state.width,
+        height: state.height,
+        maxColors,
+        paletteColors: activePalette ? activePalette.colors : [state.primaryColor],
+        selectionRegion: state.selectionRect,
+        baseBuffer: activeCel.buffer,
+      },
+      state.aiSettings
+    );
+
+    if (!outcome.ok) {
+      set({ statusMessage: outcome.error ?? 'Falha ao gerar candidatos de IA.' });
+      return { ok: false, count: 0, error: outcome.error };
+    }
+
+    set((prev) => ({
+      aiCandidates: outcome.candidates,
+      aiSettings: {
+        ...prev.aiSettings,
+        callsMadeInSession: prev.aiSettings.callsMadeInSession + 1,
+      },
+      statusMessage: `${outcome.candidates.length} candidato(s) gerado(s) para revisão não destrutiva.`,
+    }));
+
+    return { ok: true, count: outcome.candidates.length };
+  },
+
+  previewAICandidate: (candidateId) => {
+    const state = get();
+    const found = state.aiCandidates.find((c) => c.id === candidateId);
+    if (!found) return false;
+
+    editorRuntime.assistantPreviewBuffer = clonePixelBuffer(found.buffer);
+    if (
+      editorRuntime.overlayPixelBuffer.width !== state.width ||
+      editorRuntime.overlayPixelBuffer.height !== state.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(state.width, state.height);
+    }
+    editorRuntime.overlayPixelBuffer.data.set(found.buffer.data);
+
+    set((prev) => ({
+      hasAssistantProposal: true,
+      assistantProposalLabel: found.variantLabel,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Visualizando "${found.variantLabel}" em preview não destrutivo.`,
+    }));
+    return true;
+  },
+
+  acceptAICandidate: (candidateId, asNewLayer = true) => {
+    const state = get();
+    const found = state.aiCandidates.find((c) => c.id === candidateId);
+    if (!found) return false;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    let targetLayerId = state.activeLayerId;
+    if (asNewLayer) {
+      const newLayer: LayerSummary = {
+        id: `layer-ai-${Date.now()}`,
+        name: `IA: ${found.variantLabel}`,
+        visible: true,
+        locked: false,
+        opacity: 100,
+        blendMode: 'normal',
+      };
+      editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
+      for (const frame of editorRuntime.currentDocument.frames) {
+        getOrCreateCel(editorRuntime.currentDocument, newLayer.id, frame.id);
+      }
+      targetLayerId = newLayer.id;
+    }
+
+    const targetCel = getOrCreateCel(editorRuntime.currentDocument, targetLayerId, state.activeFrameId);
+    targetCel.buffer.data.set(found.buffer.data);
+
+    editorRuntime.assistantPreviewBuffer = null;
+    clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      targetLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'AcceptAICandidateCommand',
+        label: `Importar Candidato IA (${found.variantLabel})`,
+        before,
+        after,
+      })
+    );
+
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: targetLayerId,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
+      acceptedAIHistory: [
+        {
+          id: found.id,
+          prompt: found.prompt,
+          variantLabel: found.variantLabel,
+          acceptedAt: new Date().toISOString(),
+        },
+        ...prev.acceptedAIHistory,
+      ],
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Candidato "${found.variantLabel}" importado como camada editável (reversível via Undo).`,
+    }));
+
+    return true;
+  },
+
+  clearAICandidates: () => {
+    editorRuntime.assistantPreviewBuffer = null;
+    clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+    set((prev) => ({
+      aiCandidates: [],
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: 'Candidatos de IA descartados.',
+    }));
+  },
+
+
+  loadReferenceImageBuffer: (
+    buffer,
+    name = 'Imagem_Referencia',
+    displayMode,
+    openCropperOnMismatch = false
+  ) => {
+    const state = get();
+    const activePal =
+      state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0];
+    const opts: ImageToPixelArtOptions = {
+      ...state.referenceImage.options,
+      cropZoom: 1.0,
+      cropCenterX: 0.5,
+      cropCenterY: 0.5,
+    };
+
+    const mismatch = hasAspectRatioMismatch(
+      buffer.width,
+      buffer.height,
+      editorRuntime.currentDocument.width,
+      editorRuntime.currentDocument.height
+    );
+    const cropRect = computeAspectLockedCropRect(
+      buffer.width,
+      buffer.height,
+      editorRuntime.currentDocument.width,
+      editorRuntime.currentDocument.height,
+      opts.cropZoom,
+      opts.cropCenterX,
+      opts.cropCenterY
+    );
+    const pixelated = convertImageBufferToPixelArt(
+      buffer,
+      editorRuntime.currentDocument.width,
+      editorRuntime.currentDocument.height,
+      opts,
+      activePal?.colors ?? [],
+      cropRect
+    );
+
+    const nextMode =
+      displayMode ??
+      (state.referenceImage.displayMode === 'off' ? 'both' : state.referenceImage.displayMode);
+
+    set({
+      referenceImage: {
+        ...state.referenceImage,
+        hasReference: true,
+        name,
+        originalBuffer: clonePixelBuffer(buffer),
+        pixelatedBuffer: pixelated,
+        effectiveCropRect: cropRect,
+        hasAspectMismatch: mismatch,
+        isCropDialogOpen: openCropperOnMismatch && mismatch,
+        displayMode: nextMode,
+        options: opts,
+      },
+      statusMessage: mismatch
+        ? `Imagem "${name}" (${buffer.width}×${buffer.height}) recortada proporcionalmente (${cropRect.width}×${cropRect.height}) e convertida para ${editorRuntime.currentDocument.width}×${editorRuntime.currentDocument.height} células sem deformação.`
+        : `Imagem "${name}" (${buffer.width}×${buffer.height}) convertida para Pixel Art (${editorRuntime.currentDocument.width}×${editorRuntime.currentDocument.height}).`,
+    });
+  },
+
+  loadSampleReferenceImage: (preset, displayMode) => {
+    const labels: Record<'portrait' | 'landscape' | 'crystal', string> = {
+      portrait: 'Retrato_Cavaleiro_16x9',
+      landscape: 'Paisagem_Crepusculo_16x9',
+      crystal: 'Cristal_Arcano_3D',
+    };
+    // Usa 160x90 (proporção 16:9 equivalente a 1920x1080) para demonstrar recorte proporcional sem distorção
+    const sampleBuf =
+      preset === 'crystal'
+        ? generateSampleRealImage(preset, 96, 96)
+        : generateSampleRealImage(preset, 160, 90);
+    get().loadReferenceImageBuffer(sampleBuf, labels[preset], displayMode, false);
+  },
+
+  updateReferenceImageOptions: (partial) => {
+    const state = get();
+    const nextOptions: ImageToPixelArtOptions = {
+      ...state.referenceImage.options,
+      ...partial,
+    };
+
+    const orig = state.referenceImage.originalBuffer;
+    if (!orig) {
+      set({
+        referenceImage: {
+          ...state.referenceImage,
+          options: nextOptions,
+        },
+      });
+      return;
+    }
+
+    const mismatch = hasAspectRatioMismatch(
+      orig.width,
+      orig.height,
+      editorRuntime.currentDocument.width,
+      editorRuntime.currentDocument.height
+    );
+    const cropRect = computeAspectLockedCropRect(
+      orig.width,
+      orig.height,
+      editorRuntime.currentDocument.width,
+      editorRuntime.currentDocument.height,
+      nextOptions.cropZoom,
+      nextOptions.cropCenterX,
+      nextOptions.cropCenterY
+    );
+
+    const activePal =
+      state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0];
+    const pixelated = convertImageBufferToPixelArt(
+      orig,
+      editorRuntime.currentDocument.width,
+      editorRuntime.currentDocument.height,
+      nextOptions,
+      activePal?.colors ?? [],
+      cropRect
+    );
+
+    set({
+      referenceImage: {
+        ...state.referenceImage,
+        options: nextOptions,
+        effectiveCropRect: cropRect,
+        hasAspectMismatch: mismatch,
+        pixelatedBuffer: pixelated,
+      },
+      statusMessage: `Enquadramento (${cropRect.width}×${cropRect.height} @ ${cropRect.x},${cropRect.y}) convertido para ${editorRuntime.currentDocument.width}×${editorRuntime.currentDocument.height} células.`,
+    });
+  },
+
+  setReferenceCropDialogOpen: (open) =>
+    set((state) => ({
+      referenceImage: {
+        ...state.referenceImage,
+        isCropDialogOpen: open,
+      },
+    })),
+
+  resetReferenceCrop: () => {
+    get().updateReferenceImageOptions({
+      cropZoom: 1.0,
+      cropCenterX: 0.5,
+      cropCenterY: 0.5,
+    });
+  },
+
+  applyReferenceConversionPreset: (presetId) => {
+    const preset = IMAGE_CONVERSION_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    get().updateReferenceImageOptions(preset.options);
+    set({
+      statusMessage: `Perfil de conversão aplicado: ${preset.label}.`,
+    });
+  },
+
+  extractReferencePaletteToStudio: () => {
+    const state = get();
+    const pixBuf = state.referenceImage.pixelatedBuffer;
+    if (!pixBuf) return null;
+
+    const extractedColors = extractPaletteFromReferenceBuffer(
+      pixBuf,
+      state.referenceImage.options.maxColors
+    );
+    if (extractedColors.length === 0) return null;
+
+    const cleanName = state.referenceImage.name || 'Imagem';
+    const newPalette: PalettePreset = {
+      id: `pal-ref-${Date.now()}`,
+      name: `Ref: ${cleanName}`,
+      author: 'PixelForge PDI',
+      license: 'Custom',
+      colors: extractedColors,
+    };
+
+    editorRuntime.currentDocument.activePaletteId = newPalette.id;
+    set((prev) => ({
+      palettes: [newPalette, ...prev.palettes],
+      activePaletteId: newPalette.id,
+      primaryColor: extractedColors[Math.floor(extractedColors.length / 2)] ?? prev.primaryColor,
+      statusMessage: `Paleta "${newPalette.name}" (${extractedColors.length} cores) extraída da imagem e ativada no estúdio!`,
+    }));
+
+    return newPalette;
+  },
+
+  setReferenceDisplayMode: (mode) =>
+    set((state) => ({
+      referenceImage: {
+        ...state.referenceImage,
+        displayMode: mode,
+      },
+      statusMessage:
+        mode === 'underlay'
+          ? 'Referência posicionada POR BAIXO do quadro de pixel para desenhar por cima.'
+          : mode === 'side_by_side'
+            ? 'Referência posicionada DO LADO do quadro de pixel.'
+            : mode === 'both'
+              ? 'Referência exibida DO LADO e POR BAIXO do quadro de pixel.'
+              : 'Guia de imagem de referência ocultada.',
+    })),
+
+  setReferenceSourceMode: (mode) =>
+    set((state) => ({
+      referenceImage: {
+        ...state.referenceImage,
+        sourceMode: mode,
+      },
+      statusMessage:
+        mode === 'pixelated'
+          ? 'Exibindo referência transformada em Pixel Art.'
+          : 'Exibindo imagem de referência original.',
+    })),
+
+  setReferenceOpacity: (opacity) =>
+    set((state) => ({
+      referenceImage: {
+        ...state.referenceImage,
+        opacity: Math.max(10, Math.min(100, Math.round(opacity))),
+      },
+    })),
+
+  applyReferenceAsEditableLayer: () => {
+    const state = get();
+    const pixBuf = state.referenceImage.pixelatedBuffer;
+    if (!pixBuf) return false;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const newLayerId = `layer-ref-${Date.now()}`;
+    const newLayerName = `PixelArt (${state.referenceImage.name || 'Imagem'})`;
+    const newLayer: LayerSummary = {
+      id: newLayerId,
+      name: newLayerName,
+      visible: true,
+      locked: false,
+      opacity: 100,
+      blendMode: 'normal',
+    };
+
+    editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
+    for (const frame of editorRuntime.currentDocument.frames) {
+      getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
+    }
+
+    const targetCel = getOrCreateCel(editorRuntime.currentDocument, newLayerId, state.activeFrameId);
+    const copyW = Math.min(editorRuntime.currentDocument.width, pixBuf.width);
+    const copyH = Math.min(editorRuntime.currentDocument.height, pixBuf.height);
+    for (let y = 0; y < copyH; y++) {
+      for (let x = 0; x < copyW; x++) {
+        setPixel(targetCel.buffer, x, y, getPixel(pixBuf, x, y));
+      }
+    }
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, newLayerId, state.activeFrameId);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'ApplyImageToPixelArtLayerCommand',
+        label: `Transformar Imagem em Camada "${newLayerName}"`,
+        before,
+        after,
+      })
+    );
+
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: newLayerId,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Imagem transformada em camada editável "${newLayerName}"!`,
+    }));
+
+    return true;
+  },
+
+  clearReferenceImage: () =>
+    set((state) => ({
+      referenceImage: {
+        ...state.referenceImage,
+        hasReference: false,
+        name: '',
+        originalBuffer: null,
+        pixelatedBuffer: null,
+        effectiveCropRect: null,
+        hasAspectMismatch: false,
+        isCropDialogOpen: false,
+      },
+      statusMessage: 'Imagem de referência removida.',
+    })),
+});

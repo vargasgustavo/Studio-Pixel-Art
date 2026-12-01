@@ -1,0 +1,903 @@
+import {
+  computeNextPlaybackStep,
+  resolvePlaybackRange,
+} from '../../core/animation/animationEngine';
+import {
+  createDocumentSnapshotCommand,
+  createRasterPatchCommand,
+} from '../../core/commands/commandHistory';
+import {
+  blendBufferSourceOver,
+  captureDocumentSnapshot,
+  getOrCreateCel,
+  type AnimationTagModel,
+} from '../../core/document/spriteDocument';
+import {
+  clearPixelBuffer,
+  clonePixelBuffer,
+  extractSubBuffer,
+  getPixel,
+  setPixel,
+  type DirtyRect,
+} from '../../core/raster/pixelBuffer';
+import type { FrameSummary, LayerSummary } from '../../core/types';
+import { computeLocalProjectValidation } from '../../services/tauriBridge';
+import { editorRuntime, recompositeCurrentFrame } from '../editorRuntime';
+import type { EditorSliceCreator, EditorState } from './types';
+
+export type LayersTimelineActions = Pick<
+  EditorState,
+  | 'selectLayer'
+  | 'addLayer'
+  | 'duplicateLayer'
+  | 'removeLayer'
+  | 'mergeLayerDown'
+  | 'toggleLayerVisibility'
+  | 'toggleLayerLock'
+  | 'setLayerOpacity'
+  | 'renameLayer'
+  | 'moveLayerOrder'
+  | 'selectFrame'
+  | 'selectCel'
+  | 'addFrame'
+  | 'duplicateFrame'
+  | 'removeFrame'
+  | 'moveFrameOrder'
+  | 'setFrameDuration'
+  | 'setBatchFrameDuration'
+  | 'copyActiveCel'
+  | 'pasteToActiveCel'
+  | 'addAnimationTag'
+  | 'removeAnimationTag'
+  | 'setActiveAnimationTag'
+  | 'setPlaybackDirection'
+  | 'togglePlayback'
+  | 'restartPlayback'
+  | 'advancePlaybackTick'
+  | 'toggleLoopPlayback'
+  | 'stepFrame'
+>;
+
+export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions> = (
+  set,
+  get
+) => ({
+  selectLayer: (layerId) =>
+    set((state) => {
+      const exists = editorRuntime.currentDocument.layers.some((l) => l.id === layerId);
+      if (!exists) return state;
+      return { activeLayerId: layerId };
+    }),
+
+  addLayer: (name) => {
+    const state = get();
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const nextIndex = editorRuntime.currentDocument.layers.length + 1;
+    const newLayer: LayerSummary = {
+      id: `layer-${Date.now()}-${nextIndex}`,
+      name: name?.trim() || `Camada ${nextIndex}`,
+      visible: true,
+      locked: false,
+      opacity: 100,
+      blendMode: 'normal',
+    };
+
+    editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
+    for (const frame of editorRuntime.currentDocument.frames) {
+      getOrCreateCel(editorRuntime.currentDocument, newLayer.id, frame.id);
+    }
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, newLayer.id, state.activeFrameId);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'AddLayerCommand',
+        label: `Criar Camada "${newLayer.name}"`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: newLayer.id,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Camada "${newLayer.name}" adicionada.`,
+    }));
+  },
+
+  duplicateLayer: (layerId) => {
+    const state = get();
+    const source = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+    if (!source) return;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const copy: LayerSummary = {
+      ...source,
+      id: `layer-${Date.now()}-copy`,
+      name: `${source.name} (Cópia)`,
+    };
+    const idx = editorRuntime.currentDocument.layers.findIndex((l) => l.id === layerId);
+    editorRuntime.currentDocument.layers.splice(idx, 0, copy);
+
+    for (const frame of editorRuntime.currentDocument.frames) {
+      const srcCel = getOrCreateCel(editorRuntime.currentDocument, source.id, frame.id);
+      const dstCel = getOrCreateCel(editorRuntime.currentDocument, copy.id, frame.id);
+      dstCel.buffer.data.set(srcCel.buffer.data);
+    }
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, copy.id, state.activeFrameId);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'DuplicateLayerCommand',
+        label: `Duplicar Camada "${source.name}"`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: copy.id,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Camada "${source.name}" duplicada.`,
+    }));
+  },
+
+  removeLayer: (layerId) => {
+    const state = get();
+    if (editorRuntime.currentDocument.layers.length <= 1) {
+      set({
+        statusMessage: 'O documento deve possuir pelo menos uma camada.',
+      });
+      return;
+    }
+
+    const removedLayer = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+    if (!removedLayer) return;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.filter((l) => l.id !== layerId);
+    for (const key of Object.keys(editorRuntime.currentDocument.cels)) {
+      if (key.startsWith(`${layerId}::`)) {
+        delete editorRuntime.currentDocument.cels[key];
+      }
+    }
+
+    const nextActive =
+      state.activeLayerId === layerId
+        ? (editorRuntime.currentDocument.layers[0]?.id ?? '')
+        : state.activeLayerId;
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, nextActive, state.activeFrameId);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'RemoveLayerCommand',
+        label: `Remover Camada "${removedLayer.name}"`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: nextActive,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: 'Camada removida.',
+    }));
+  },
+
+  mergeLayerDown: (layerId) => {
+    const state = get();
+    const upperIdx = editorRuntime.currentDocument.layers.findIndex((l) => l.id === layerId);
+    if (upperIdx === -1 || upperIdx + 1 >= editorRuntime.currentDocument.layers.length) {
+      set({ statusMessage: 'Não há camada inferior para mesclar.' });
+      return false;
+    }
+
+    const upperLayer = editorRuntime.currentDocument.layers[upperIdx]!;
+    const lowerLayer = editorRuntime.currentDocument.layers[upperIdx + 1]!;
+    if (upperLayer.locked || lowerLayer.locked) {
+      set({ statusMessage: 'Desbloqueie as camadas antes de mesclar.' });
+      return false;
+    }
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    // Mescla os Cels da camada superior sobre a inferior em cada frame
+    for (const frame of editorRuntime.currentDocument.frames) {
+      const upperCel = getOrCreateCel(editorRuntime.currentDocument, upperLayer.id, frame.id);
+      const lowerCel = getOrCreateCel(editorRuntime.currentDocument, lowerLayer.id, frame.id);
+      if (upperLayer.visible) {
+        blendBufferSourceOver(lowerCel.buffer, upperCel.buffer, upperLayer.opacity);
+      }
+    }
+
+    // Remove a camada superior e seus Cels
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.filter((l) => l.id !== upperLayer.id);
+    for (const key of Object.keys(editorRuntime.currentDocument.cels)) {
+      if (key.startsWith(`${upperLayer.id}::`)) {
+        delete editorRuntime.currentDocument.cels[key];
+      }
+    }
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, lowerLayer.id, state.activeFrameId);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'MergeLayerDownCommand',
+        label: `Mesclar "${upperLayer.name}" em "${lowerLayer.name}"`,
+        before,
+        after,
+      })
+    );
+
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: lowerLayer.id,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Camada "${upperLayer.name}" mesclada em "${lowerLayer.name}".`,
+    }));
+    return true;
+  },
+
+  toggleLayerVisibility: (layerId) => {
+    const state = get();
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, visible: !l.visible } : l
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+    }));
+  },
+
+  toggleLayerLock: (layerId) => {
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, locked: !l.locked } : l
+    );
+    set({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      isDirty: true,
+    });
+  },
+
+  setLayerOpacity: (layerId, opacity) => {
+    const state = get();
+    const clamped = Math.max(0, Math.min(100, Math.round(opacity)));
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, opacity: clamped } : l
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+    }));
+  },
+
+  renameLayer: (layerId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const state = get();
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, name: trimmed } : l
+    );
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'RenameLayerCommand',
+        label: `Renomear Camada para "${trimmed}"`,
+        before,
+        after,
+      })
+    );
+    set({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      historyStats: editorRuntime.commandHistory.getStats(),
+      isDirty: true,
+    });
+  },
+
+  moveLayerOrder: (layerId, direction) => {
+    const state = get();
+    const idx = editorRuntime.currentDocument.layers.findIndex((l) => l.id === layerId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= editorRuntime.currentDocument.layers.length) return;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const nextLayers = [...editorRuntime.currentDocument.layers];
+    const current = nextLayers[idx]!;
+    nextLayers[idx] = nextLayers[targetIdx]!;
+    nextLayers[targetIdx] = current;
+    editorRuntime.currentDocument.layers = nextLayers;
+
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'MoveLayerCommand',
+        label: `Mover Camada "${current.name}"`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+    }));
+  },
+
+  selectFrame: (frameId, extendSelection = false) =>
+    set((state) => {
+      if (!editorRuntime.currentDocument.frames.some((f) => f.id === frameId)) return state;
+      recompositeCurrentFrame(frameId, state.onionSkinConfig);
+      let nextSelected = [frameId];
+      if (extendSelection) {
+        const setIds = new Set(state.selectedFrameIds);
+        if (setIds.has(frameId) && setIds.size > 1) {
+          setIds.delete(frameId);
+        } else {
+          setIds.add(frameId);
+        }
+        nextSelected = Array.from(setIds);
+      }
+      return {
+        activeFrameId: frameId,
+        selectedFrameIds: nextSelected,
+        canvasRevision: state.canvasRevision + 1,
+      };
+    }),
+
+  selectCel: (layerId, frameId) =>
+    set((state) => {
+      if (
+        !editorRuntime.currentDocument.layers.some((l) => l.id === layerId) ||
+        !editorRuntime.currentDocument.frames.some((f) => f.id === frameId)
+      ) {
+        return state;
+      }
+      recompositeCurrentFrame(frameId, state.onionSkinConfig);
+      return {
+        activeLayerId: layerId,
+        activeFrameId: frameId,
+        selectedFrameIds: [frameId],
+        canvasRevision: state.canvasRevision + 1,
+      };
+    }),
+
+  addFrame: () => {
+    const state = get();
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const nextIndex = editorRuntime.currentDocument.frames.length;
+    const newFrame: FrameSummary = {
+      id: `frame-${Date.now()}-${nextIndex}`,
+      index: nextIndex,
+      durationMs: 100,
+    };
+    editorRuntime.currentDocument.frames = [...editorRuntime.currentDocument.frames, newFrame];
+    for (const layer of editorRuntime.currentDocument.layers) {
+      getOrCreateCel(editorRuntime.currentDocument, layer.id, newFrame.id);
+    }
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, newFrame.id);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'AddFrameCommand',
+        label: `Adicionar Frame #${nextIndex + 1}`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(newFrame.id, state.onionSkinConfig);
+
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      activeFrameId: newFrame.id,
+      selectedFrameIds: [newFrame.id],
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Frame #${nextIndex + 1} adicionado.`,
+    }));
+  },
+
+  duplicateFrame: (frameId) => {
+    const state = get();
+    const sourceIdx = editorRuntime.currentDocument.frames.findIndex((f) => f.id === frameId);
+    if (sourceIdx === -1) return;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const source = editorRuntime.currentDocument.frames[sourceIdx]!;
+    const clone: FrameSummary = {
+      ...source,
+      id: `frame-${Date.now()}-dup`,
+    };
+    const rawFrames = [...editorRuntime.currentDocument.frames];
+    rawFrames.splice(sourceIdx + 1, 0, clone);
+    editorRuntime.currentDocument.frames = rawFrames.map((f, index) => ({ ...f, index }));
+
+    for (const layer of editorRuntime.currentDocument.layers) {
+      const srcCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, source.id);
+      const dstCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, clone.id);
+      dstCel.buffer.data.set(srcCel.buffer.data);
+    }
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, clone.id);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'DuplicateFrameCommand',
+        label: `Duplicar Frame #${sourceIdx + 1}`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(clone.id, state.onionSkinConfig);
+
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      activeFrameId: clone.id,
+      selectedFrameIds: [clone.id],
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Frame #${sourceIdx + 1} duplicado.`,
+    }));
+  },
+
+  removeFrame: (frameId) => {
+    const state = get();
+    if (editorRuntime.currentDocument.frames.length <= 1) {
+      set({
+        statusMessage: 'A animação deve conter pelo menos um frame.',
+      });
+      return;
+    }
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    editorRuntime.currentDocument.frames = editorRuntime.currentDocument.frames
+      .filter((f) => f.id !== frameId)
+      .map((f, index) => ({ ...f, index }));
+
+    for (const key of Object.keys(editorRuntime.currentDocument.cels)) {
+      if (key.endsWith(`::${frameId}`)) {
+        delete editorRuntime.currentDocument.cels[key];
+      }
+    }
+
+    const nextActive =
+      state.activeFrameId === frameId
+        ? (editorRuntime.currentDocument.frames[0]?.id ?? '')
+        : state.activeFrameId;
+
+    const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, nextActive);
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'DeleteFrameCommand',
+        label: 'Remover Frame',
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(nextActive, state.onionSkinConfig);
+
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      activeFrameId: nextActive,
+      selectedFrameIds: [nextActive],
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: 'Frame removido.',
+    }));
+  },
+
+  moveFrameOrder: (frameId, direction) => {
+    const state = get();
+    const idx = editorRuntime.currentDocument.frames.findIndex((f) => f.id === frameId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= editorRuntime.currentDocument.frames.length) return;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const nextFrames = [...editorRuntime.currentDocument.frames];
+    const current = nextFrames[idx]!;
+    nextFrames[idx] = nextFrames[targetIdx]!;
+    nextFrames[targetIdx] = current;
+    editorRuntime.currentDocument.frames = nextFrames.map((f, index) => ({ ...f, index }));
+
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'MoveFrameOrderCommand',
+        label: `Reordenar Frame #${idx + 1} para #${targetIdx + 1}`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+      statusMessage: `Frame movido para a posição #${targetIdx + 1}.`,
+    }));
+  },
+
+  setFrameDuration: (frameId, durationMs) => {
+    const clamped = Math.max(16, Math.min(10000, Math.round(durationMs)));
+    editorRuntime.currentDocument.frames = editorRuntime.currentDocument.frames.map((f) =>
+      f.id === frameId ? { ...f, durationMs: clamped } : f
+    );
+    set({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      isDirty: true,
+    });
+  },
+
+  setBatchFrameDuration: (durationMs, frameIds) => {
+    const state = get();
+    const targets = new Set(
+      frameIds && frameIds.length > 0 ? frameIds : state.selectedFrameIds
+    );
+    if (targets.size === 0) return;
+    const clamped = Math.max(16, Math.min(10000, Math.round(durationMs)));
+
+    editorRuntime.currentDocument.frames = editorRuntime.currentDocument.frames.map((f) =>
+      targets.has(f.id) ? { ...f, durationMs: clamped } : f
+    );
+
+    set({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      isDirty: true,
+      statusMessage: `Duração de ${targets.size} frame(s) definida para ${clamped}ms.`,
+    });
+  },
+
+  copyActiveCel: () => {
+    const state = get();
+    const cel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    editorRuntime.copiedCelClipboard = clonePixelBuffer(cel.buffer);
+    set({
+      hasCelClipboard: true,
+      statusMessage: 'Cel copiado para a área de transferência.',
+    });
+    return true;
+  },
+
+  pasteToActiveCel: () => {
+    const state = get();
+    if (!editorRuntime.copiedCelClipboard) {
+      set({ statusMessage: 'Nenhum Cel copiado na área de transferência.' });
+      return false;
+    }
+
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Não é possível colar em uma camada bloqueada.' });
+      return false;
+    }
+
+    const targetCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(targetCel.buffer);
+    const fullRect: DirtyRect = {
+      x: 0,
+      y: 0,
+      width: editorRuntime.currentDocument.width,
+      height: editorRuntime.currentDocument.height,
+    };
+
+    const copyW = Math.min(editorRuntime.currentDocument.width, editorRuntime.copiedCelClipboard.width);
+    const copyH = Math.min(editorRuntime.currentDocument.height, editorRuntime.copiedCelClipboard.height);
+    clearPixelBuffer(targetCel.buffer);
+    for (let y = 0; y < copyH; y++) {
+      for (let x = 0; x < copyW; x++) {
+        setPixel(targetCel.buffer, x, y, getPixel(editorRuntime.copiedCelClipboard, x, y));
+      }
+    }
+
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'PasteCelCommand',
+        label: 'Colar Cel',
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: fullRect,
+          before: extractSubBuffer(beforeClone, fullRect),
+          after: extractSubBuffer(targetCel.buffer, fullRect),
+        },
+      })
+    );
+
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: fullRect,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: 'Cel colado com sucesso.',
+    }));
+    return true;
+  },
+
+  addAnimationTag: ({ name, fromFrameIndex, toFrameIndex, direction = 'forward' }) => {
+    const state = get();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const maxIdx = Math.max(0, editorRuntime.currentDocument.frames.length - 1);
+    const start = Math.max(0, Math.min(maxIdx, Math.floor(fromFrameIndex)));
+    const end = Math.max(start, Math.min(maxIdx, Math.floor(toFrameIndex)));
+
+    const newTag: AnimationTagModel = {
+      id: `tag-${Date.now()}`,
+      name: trimmed,
+      fromFrameIndex: start,
+      toFrameIndex: end,
+      direction,
+    };
+
+    editorRuntime.currentDocument.tags = [...editorRuntime.currentDocument.tags, newTag];
+    const targetIdx = direction === 'reverse' ? end : start;
+    const startFrame = editorRuntime.currentDocument.frames[targetIdx];
+    if (startFrame) {
+      recompositeCurrentFrame(startFrame.id, state.onionSkinConfig);
+    }
+
+    set((prev) => ({
+      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      activeTagId: newTag.id,
+      activeFrameId: startFrame ? startFrame.id : prev.activeFrameId,
+      selectedFrameIds: startFrame ? [startFrame.id] : prev.selectedFrameIds,
+      playbackDirection: direction,
+      pingPongSign: direction === 'reverse' ? -1 : 1,
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+      statusMessage: `Tag de animação "${trimmed}" (#${start + 1}..#${end + 1}) criada.`,
+    }));
+  },
+
+  removeAnimationTag: (tagId) => {
+    editorRuntime.currentDocument.tags = editorRuntime.currentDocument.tags.filter((t) => t.id !== tagId);
+    set((state) => ({
+      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      activeTagId: state.activeTagId === tagId ? null : state.activeTagId,
+      isDirty: true,
+      statusMessage: 'Tag de animação removida.',
+    }));
+  },
+
+  setActiveAnimationTag: (tagId) =>
+    set((state) => {
+      if (!tagId) {
+        return {
+          activeTagId: null,
+          statusMessage: 'Reprodução configurada para todos os frames do documento.',
+        };
+      }
+      const tag = editorRuntime.currentDocument.tags.find((t) => t.id === tagId);
+      if (!tag) return state;
+      const startFrame = editorRuntime.currentDocument.frames[tag.fromFrameIndex];
+      if (startFrame) {
+        recompositeCurrentFrame(startFrame.id, state.onionSkinConfig);
+      }
+      return {
+        activeTagId: tag.id,
+        playbackDirection: tag.direction,
+        activeFrameId: startFrame ? startFrame.id : state.activeFrameId,
+        canvasRevision: state.canvasRevision + 1,
+        statusMessage: `Tag ativa: "${tag.name}" (Frames #${tag.fromFrameIndex + 1} a #${tag.toFrameIndex + 1}).`,
+      };
+    }),
+
+  setPlaybackDirection: (direction) =>
+    set({
+      playbackDirection: direction,
+      pingPongSign: direction === 'reverse' ? -1 : 1,
+      statusMessage: `Direção de reprodução: ${direction.toUpperCase()}.`,
+    }),
+
+  togglePlayback: () =>
+    set((state) => ({
+      isPlaying: !state.isPlaying,
+      statusMessage: !state.isPlaying ? 'Reproduzindo animação...' : 'Reprodução pausada.',
+    })),
+
+  restartPlayback: () => {
+    const state = get();
+    const { startIndex, endIndex } = resolvePlaybackRange(editorRuntime.currentDocument, state.activeTagId);
+    const targetIdx = state.playbackDirection === 'reverse' ? endIndex : startIndex;
+    const targetFrame = editorRuntime.currentDocument.frames[targetIdx];
+    if (!targetFrame) return;
+
+    recompositeCurrentFrame(targetFrame.id, state.onionSkinConfig);
+    set((prev) => ({
+      isPlaying: false,
+      activeFrameId: targetFrame.id,
+      selectedFrameIds: [targetFrame.id],
+      pingPongSign: prev.playbackDirection === 'reverse' ? -1 : 1,
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Animação reiniciada no Frame #${targetIdx + 1}.`,
+    }));
+  },
+
+  advancePlaybackTick: () => {
+    const state = get();
+    if (editorRuntime.currentDocument.frames.length === 0) return;
+
+    const currentIdx = editorRuntime.currentDocument.frames.findIndex((f) => f.id === state.activeFrameId);
+    const safeCurrentIdx = currentIdx === -1 ? 0 : currentIdx;
+    const { startIndex, endIndex } = resolvePlaybackRange(editorRuntime.currentDocument, state.activeTagId);
+
+    const step = computeNextPlaybackStep({
+      currentIndex: safeCurrentIdx,
+      startIndex,
+      endIndex,
+      direction: state.playbackDirection,
+      loop: state.loopPlayback,
+      pingPongSign: state.pingPongSign,
+    });
+
+    const targetFrame = editorRuntime.currentDocument.frames[step.nextIndex];
+    if (!targetFrame) return;
+
+    recompositeCurrentFrame(targetFrame.id, state.onionSkinConfig);
+    set((prev) => ({
+      activeFrameId: targetFrame.id,
+      pingPongSign: step.nextPingPongSign,
+      isPlaying: step.shouldStop ? false : prev.isPlaying,
+      canvasRevision: prev.canvasRevision + 1,
+    }));
+  },
+
+  toggleLoopPlayback: () =>
+    set((state) => ({
+      loopPlayback: !state.loopPlayback,
+    })),
+
+  stepFrame: (direction) =>
+    set((state) => {
+      const idx = editorRuntime.currentDocument.frames.findIndex((f) => f.id === state.activeFrameId);
+      if (idx === -1 || editorRuntime.currentDocument.frames.length === 0) return state;
+      const { startIndex, endIndex } = resolvePlaybackRange(editorRuntime.currentDocument, state.activeTagId);
+
+      let nextIdx = direction === 'next' ? idx + 1 : idx - 1;
+      if (nextIdx > endIndex) {
+        nextIdx = state.loopPlayback ? startIndex : endIndex;
+      } else if (nextIdx < startIndex) {
+        nextIdx = state.loopPlayback ? endIndex : startIndex;
+      }
+      const target = editorRuntime.currentDocument.frames[nextIdx];
+      if (!target) return state;
+      recompositeCurrentFrame(target.id, state.onionSkinConfig);
+      return {
+        activeFrameId: target.id,
+        selectedFrameIds: [target.id],
+        canvasRevision: state.canvasRevision + 1,
+      };
+    }),
+
+});

@@ -3,7 +3,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
-pub const PXFORGE_SCHEMA_VERSION: &str = "1.0.0";
+pub const PXFORGE_SCHEMA_VERSION: &str = "2.0.0";
 pub const MAX_RECOMMENDED_DIMENSION: u32 = 512;
 pub const MAX_HARD_DIMENSION: u32 = 2048;
 pub const MAX_PROJECT_FILE_BYTES: usize = 64 * 1024 * 1024; // 64 MB
@@ -325,7 +325,7 @@ mod tests {
         let meta = get_app_metadata();
         assert_eq!(meta.product_name, "PixelForge Studio");
         assert_eq!(meta.format_extension, ".pxforge");
-        assert_eq!(meta.format_schema_version, "1.0.0");
+        assert_eq!(meta.format_schema_version, "2.0.0");
         assert!(meta.offline_ready);
         assert_eq!(meta.max_recommended_dimension, 512);
     }
