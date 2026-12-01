@@ -1,0 +1,1142 @@
+import { computeAutoFitZoomPercent } from '../../core/geometry/coordinates';
+import {
+  discardAutosaveSnapshot,
+  recoverFromAutosaveSnapshot,
+  runRasterPerformanceBenchmark,
+  writeAutosaveSnapshot,
+} from '../../core/recovery/autosaveRecovery';
+import { createDocumentSnapshotCommand } from '../../core/commands/commandHistory';
+import {
+  captureDocumentSnapshot,
+  compositeFrameLayers,
+  createSpriteDocument,
+  getOrCreateCel,
+  resizeSpriteDocument,
+} from '../../core/document/spriteDocument';
+import {
+  instantiateDocumentFromTemplate,
+  PROJECT_TEMPLATE_LIBRARY,
+} from '../../core/assets/assetLibrary';
+import {
+  exportAsepriteBinary,
+  importAsepriteBinary,
+} from '../../core/io/asepriteCodec';
+import { decodePng, encodePng } from '../../core/io/pngCodec';
+import { encodeAnimatedGif } from '../../core/io/gifCodec';
+import {
+  generatePngSequence,
+  generateSpritesheet,
+} from '../../core/io/spritesheetExporter';
+import {
+  deserializePxForgeProject,
+  serializePxForgeProject,
+} from '../../core/io/pxforgeFormat';
+import { createPixelBuffer, getPixel, setPixel } from '../../core/raster/pixelBuffer';
+import { DEFAULT_IMAGE_TO_PIXEL_OPTIONS } from '../../core/raster/imageReference';
+import type { LayerSummary } from '../../core/types';
+import {
+  computeLocalProjectValidation,
+  exportGifNative,
+  exportJsonMetadataNative,
+  exportPngNative,
+  fetchAppMetadata,
+  isTauriRuntimeAvailable,
+  loadPxForgeProjectNative,
+  sanitizeProjectNameLocal,
+  savePxForgeProjectNative,
+  validateProjectDimensionsNative,
+} from '../../services/tauriBridge';
+import {
+  editorRuntime,
+  pushRecentProject,
+  recompositeCurrentFrame,
+} from '../editorRuntime';
+import type { EditorSliceCreator, EditorState, RecentProjectEntry } from './types';
+
+export type ProjectPersistenceActions = Pick<
+  EditorState,
+  | 'initializeNativeContext'
+  | 'createNewProject'
+  | 'resizeCanvas'
+  | 'setNewProjectDialogOpen'
+  | 'setPersistenceModalOpen'
+  | 'setPreviewScale'
+  | 'markSaved'
+  | 'saveProject'
+  | 'saveProjectAs'
+  | 'openProjectFromContent'
+  | 'openProjectFromPath'
+  | 'exportActiveFramePng'
+  | 'importPngBytes'
+  | 'undo'
+  | 'redo'
+  | 'setHistoryLimits'
+  | 'exportAnimatedGif'
+  | 'exportSpritesheetBundle'
+  | 'exportPngSequenceFiles'
+  | 'toggleFavoriteTemplate'
+  | 'createProjectFromTemplate'
+  | 'importPngBatch'
+  | 'importAsepriteFile'
+  | 'exportAsepriteFile'
+  | 'triggerAutosaveSnapshot'
+  | 'recoverFromAutosave'
+  | 'discardAutosave'
+  | 'runPerformanceBenchmark'
+>;
+
+export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenceActions> = (
+  set,
+  get
+) => ({
+  initializeNativeContext: async () => {
+    if (!isTauriRuntimeAvailable()) return;
+    const metadata = await fetchAppMetadata();
+    const state = get();
+    const validation = await validateProjectDimensionsNative(
+      state.width,
+      state.height,
+      state.layers.length,
+      state.frames.length
+    );
+    set({
+      appMetadata: metadata,
+      validationInfo: validation,
+    });
+  },
+
+  createNewProject: async ({ name, width, height, paletteId }) => {
+    const sanitized = sanitizeProjectNameLocal(name);
+    if (!sanitized.ok || !sanitized.value) {
+      return { ok: false, error: sanitized.error ?? 'Nome de projeto inválido.' };
+    }
+
+    const validation = await validateProjectDimensionsNative(width, height, 1, 1);
+    if (!validation.valid) {
+      return { ok: false, error: validation.message };
+    }
+
+    const chosenPaletteId = paletteId ?? get().activePaletteId;
+    const baseLayerId = `layer-${Date.now()}`;
+    const baseFrameId = `frame-${Date.now()}`;
+
+    editorRuntime.currentDocument = createSpriteDocument({
+      name: sanitized.value,
+      width,
+      height,
+      paletteId: chosenPaletteId,
+      initialLayers: [
+        {
+          id: baseLayerId,
+          name: 'Camada 1',
+          visible: true,
+          locked: false,
+          opacity: 100,
+          blendMode: 'normal',
+        },
+      ],
+      initialFrames: [
+        {
+          id: baseFrameId,
+          index: 0,
+          durationMs: 100,
+        },
+      ],
+    });
+
+    editorRuntime.compositedFrameBuffer = createPixelBuffer(width, height);
+    editorRuntime.onionSkinBuffer = createPixelBuffer(width, height);
+    editorRuntime.overlayPixelBuffer = createPixelBuffer(width, height);
+    editorRuntime.strokeBeforeBuffer = null;
+    editorRuntime.strokeAccumulatedDirty = null;
+    editorRuntime.assistantPreviewBuffer = null;
+    editorRuntime.copiedCelClipboard = null;
+    editorRuntime.selectionPixelClipboard = null;
+    editorRuntime.commandHistory.clear();
+    recompositeCurrentFrame(baseFrameId, get().onionSkinConfig);
+
+    const autoZoom = computeAutoFitZoomPercent(width, height);
+
+    set((state) => ({
+      projectName: sanitized.value!,
+      currentFilePath: null,
+      width,
+      height,
+      isDirty: false,
+      canvasRevision: state.canvasRevision + 1,
+      overlayRevision: state.overlayRevision + 1,
+      lastDirtyRect: { x: 0, y: 0, width, height },
+      selectionRect: null,
+      hasSelectionClipboard: false,
+      hasCelClipboard: false,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      interactionStart: null,
+      lastStrokePoint: null,
+      activePaletteId: chosenPaletteId,
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: baseLayerId,
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      activeFrameId: baseFrameId,
+      selectedFrameIds: [baseFrameId],
+      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      activeTagId: null,
+      zoom: autoZoom,
+      pan: { x: 0, y: 0 },
+      isPlaying: false,
+      pingPongSign: 1,
+      isNewProjectDialogOpen: false,
+      assistantAnalysisReport: null,
+      stabilityReport: null,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
+      aiCandidates: [],
+      referenceImage: {
+        hasReference: false,
+        name: '',
+        originalBuffer: null,
+        pixelatedBuffer: null,
+        effectiveCropRect: null,
+        hasAspectMismatch: false,
+        isCropDialogOpen: false,
+        displayMode: 'both',
+        sourceMode: 'pixelated',
+        opacity: 45,
+        options: { ...DEFAULT_IMAGE_TO_PIXEL_OPTIONS },
+      },
+      validationInfo: validation,
+      statusMessage: `Projeto em branco "${sanitized.value}" (${width}×${height}) criado com sucesso.`,
+    }));
+
+    return { ok: true };
+  },
+
+  resizeCanvas: (newWidth, newHeight, anchor = 'top-left') => {
+    const state = get();
+    const targetW = Math.round(newWidth);
+    const targetH = Math.round(newHeight);
+
+    const validation = computeLocalProjectValidation(
+      targetW,
+      targetH,
+      editorRuntime.currentDocument.layers.length,
+      editorRuntime.currentDocument.frames.length
+    );
+    if (!validation.valid) {
+      set({ statusMessage: `Dimensões inválidas: ${validation.message}` });
+      return { ok: false, error: validation.message };
+    }
+
+    if (targetW === editorRuntime.currentDocument.width && targetH === editorRuntime.currentDocument.height) {
+      return { ok: true };
+    }
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    resizeSpriteDocument(editorRuntime.currentDocument, targetW, targetH, anchor);
+
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'ResizeCanvasCommand',
+        label: `Redimensionar Canvas (${before.width}×${before.height} → ${targetW}×${targetH})`,
+        before,
+        after,
+      })
+    );
+
+    editorRuntime.compositedFrameBuffer = createPixelBuffer(targetW, targetH);
+    editorRuntime.onionSkinBuffer = createPixelBuffer(targetW, targetH);
+    editorRuntime.overlayPixelBuffer = createPixelBuffer(targetW, targetH);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    const autoZoom = computeAutoFitZoomPercent(targetW, targetH);
+
+    set((prev) => ({
+      width: targetW,
+      height: targetH,
+      zoom: autoZoom,
+      pan: { x: 0, y: 0 },
+      selectionRect: null,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      validationInfo: validation,
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Canvas redimensionado de ${before.width}×${before.height} para ${targetW}×${targetH}px (${anchor === 'center' ? 'centralizado' : 'topo-esquerda'}, zoom ${autoZoom}%).`,
+    }));
+
+    if (get().referenceImage.originalBuffer) {
+      get().updateReferenceImageOptions({});
+    }
+
+    return { ok: true };
+  },
+
+
+  setNewProjectDialogOpen: (open) => set({ isNewProjectDialogOpen: open }),
+  setPersistenceModalOpen: (open) => set({ isPersistenceModalOpen: open }),
+  setPreviewScale: (scale) => set({ previewScale: scale }),
+
+  markSaved: () => {
+    void get().saveProject();
+  },
+
+  saveProject: async (explicitPath) => {
+    const state = get();
+    const targetPath =
+      explicitPath?.trim() || state.currentFilePath || `${state.projectName}.pxforge`;
+
+    try {
+      editorRuntime.currentDocument.name = state.projectName;
+      const serializedJson = serializePxForgeProject(editorRuntime.currentDocument, state.palettes, {
+        referenceImage: state.referenceImage,
+      });
+      const receipt = await savePxForgeProjectNative(targetPath, serializedJson);
+
+      const entry: RecentProjectEntry = {
+        filePath: receipt.filePath,
+        name: editorRuntime.currentDocument.name,
+        width: editorRuntime.currentDocument.width,
+        height: editorRuntime.currentDocument.height,
+        lastOpenedAt: new Date().toISOString(),
+      };
+
+      set((prev) => ({
+        currentFilePath: receipt.filePath,
+        recentProjects: pushRecentProject(prev.recentProjects, entry),
+        isDirty: false,
+        statusMessage: `Projeto salvo atomicamente em "${receipt.filePath}" (${receipt.bytesWritten} bytes).`,
+      }));
+
+      return { ok: true, filePath: receipt.filePath, serializedJson };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({
+        statusMessage: `Erro ao salvar projeto: ${msg}`,
+      });
+      return { ok: false, error: msg };
+    }
+  },
+
+  saveProjectAs: async (filePath) => {
+    return await get().saveProject(filePath);
+  },
+
+  openProjectFromContent: (rawJson, filePath) => {
+    try {
+      const {
+        document: loadedDoc,
+        palettes: loadedPalettes,
+        referenceImage: loadedReference,
+        migratedFromVersion,
+      } = deserializePxForgeProject(rawJson);
+
+      editorRuntime.currentDocument = loadedDoc;
+      editorRuntime.compositedFrameBuffer = createPixelBuffer(loadedDoc.width, loadedDoc.height);
+      editorRuntime.onionSkinBuffer = createPixelBuffer(loadedDoc.width, loadedDoc.height);
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(loadedDoc.width, loadedDoc.height);
+      editorRuntime.strokeBeforeBuffer = null;
+      editorRuntime.strokeAccumulatedDirty = null;
+      editorRuntime.commandHistory.clear();
+
+      const firstLayerId = loadedDoc.layers[0]?.id ?? '';
+      const firstFrameId = loadedDoc.frames[0]?.id ?? '';
+      recompositeCurrentFrame(firstFrameId, get().onionSkinConfig);
+
+      const resolvedPath = filePath?.trim() || `${loadedDoc.name}.pxforge`;
+      const entry: RecentProjectEntry = {
+        filePath: resolvedPath,
+        name: loadedDoc.name,
+        width: loadedDoc.width,
+        height: loadedDoc.height,
+        lastOpenedAt: new Date().toISOString(),
+      };
+
+      const emptyRef = {
+        hasReference: false,
+        name: '',
+        originalBuffer: null,
+        pixelatedBuffer: null,
+        effectiveCropRect: null,
+        hasAspectMismatch: false,
+        isCropDialogOpen: false,
+        displayMode: 'both' as const,
+        sourceMode: 'pixelated' as const,
+        opacity: 45,
+        options: { ...DEFAULT_IMAGE_TO_PIXEL_OPTIONS },
+      };
+
+      const migrationSuffix = migratedFromVersion
+        ? ` [migrado automaticamente de .pxforge v${migratedFromVersion} → v2.0.0]`
+        : '';
+
+      set((prev) => ({
+        projectName: loadedDoc.name,
+        currentFilePath: resolvedPath,
+        recentProjects: pushRecentProject(prev.recentProjects, entry),
+        width: loadedDoc.width,
+        height: loadedDoc.height,
+        colorMode: loadedDoc.colorMode,
+        palettes: loadedPalettes,
+        activePaletteId: loadedDoc.activePaletteId,
+        layers: loadedDoc.layers.map((l) => ({ ...l })),
+        activeLayerId: firstLayerId,
+        frames: loadedDoc.frames.map((f) => ({ ...f })),
+        activeFrameId: firstFrameId,
+        selectedFrameIds: [firstFrameId],
+        tags: loadedDoc.tags.map((t) => ({ ...t })),
+        activeTagId: null,
+        selectionRect: null,
+        referenceImage: loadedReference ?? emptyRef,
+        isDirty: false,
+        isPlaying: false,
+        pingPongSign: 1,
+        isPersistenceModalOpen: false,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        overlayRevision: prev.overlayRevision + 1,
+        validationInfo: computeLocalProjectValidation(
+          loadedDoc.width,
+          loadedDoc.height,
+          loadedDoc.layers.length,
+          loadedDoc.frames.length
+        ),
+        statusMessage: `Projeto "${loadedDoc.name}" carregado com sucesso (${loadedDoc.layers.length} camadas, ${loadedDoc.frames.length} frames).${migrationSuffix}`,
+      }));
+
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({
+        statusMessage: `Falha ao abrir projeto: ${msg}`,
+      });
+      return { ok: false, error: msg };
+    }
+  },
+
+  openProjectFromPath: async (filePath) => {
+    try {
+      const rawJson = await loadPxForgeProjectNative(filePath);
+      return get().openProjectFromContent(rawJson, filePath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({
+        statusMessage: `Falha ao ler arquivo "${filePath}": ${msg}`,
+      });
+      return { ok: false, error: msg };
+    }
+  },
+
+  exportActiveFramePng: async (scale = 1, filePath) => {
+    const state = get();
+    try {
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      const pngBytes = encodePng(editorRuntime.compositedFrameBuffer, scale);
+      const targetPath =
+        filePath?.trim() || `${state.projectName}_frame_${state.activeFrameId}.png`;
+      const receipt = await exportPngNative(targetPath, pngBytes);
+      set({
+        statusMessage: `PNG exportado com sucesso: "${receipt.filePath}" (${receipt.bytesWritten} bytes, escala ${scale}x).`,
+      });
+      return { ok: true, pngBytes, filePath: receipt.filePath };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({
+        statusMessage: `Erro ao exportar PNG: ${msg}`,
+      });
+      return { ok: false, error: msg };
+    }
+  },
+
+  importPngBytes: (pngBytes, mode = 'layer', layerOrDocName) => {
+    const state = get();
+    try {
+      const decodedBuffer = decodePng(pngBytes);
+
+      if (mode === 'document') {
+        const docName = layerOrDocName?.trim() || 'PNG_Importado';
+        const layerId = `layer-${Date.now()}`;
+        const frameId = `frame-${Date.now()}`;
+
+        editorRuntime.currentDocument = createSpriteDocument({
+          name: docName,
+          width: decodedBuffer.width,
+          height: decodedBuffer.height,
+          paletteId: state.activePaletteId,
+          initialLayers: [
+            {
+              id: layerId,
+              name: 'PNG Base',
+              visible: true,
+              locked: false,
+              opacity: 100,
+              blendMode: 'normal',
+            },
+          ],
+          initialFrames: [{ id: frameId, index: 0, durationMs: 100 }],
+        });
+
+        const cel = getOrCreateCel(editorRuntime.currentDocument, layerId, frameId);
+        cel.buffer.data.set(decodedBuffer.data);
+
+        editorRuntime.compositedFrameBuffer = createPixelBuffer(decodedBuffer.width, decodedBuffer.height);
+        editorRuntime.onionSkinBuffer = createPixelBuffer(decodedBuffer.width, decodedBuffer.height);
+        editorRuntime.overlayPixelBuffer = createPixelBuffer(decodedBuffer.width, decodedBuffer.height);
+        editorRuntime.commandHistory.clear();
+        recompositeCurrentFrame(frameId, state.onionSkinConfig);
+
+        set((prev) => ({
+          projectName: docName,
+          currentFilePath: null,
+          width: decodedBuffer.width,
+          height: decodedBuffer.height,
+          layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+          activeLayerId: layerId,
+          frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+          activeFrameId: frameId,
+          selectedFrameIds: [frameId],
+          tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+          activeTagId: null,
+          selectionRect: null,
+          isDirty: true,
+          historyStats: editorRuntime.commandHistory.getStats(),
+          canvasRevision: prev.canvasRevision + 1,
+          overlayRevision: prev.overlayRevision + 1,
+          validationInfo: computeLocalProjectValidation(
+            decodedBuffer.width,
+            decodedBuffer.height,
+            1,
+            1
+          ),
+          statusMessage: `PNG importado como novo documento (${decodedBuffer.width}×${decodedBuffer.height}).`,
+        }));
+
+        return { ok: true };
+      }
+
+      const before = captureDocumentSnapshot(
+        editorRuntime.currentDocument,
+        state.activeLayerId,
+        state.activeFrameId
+      );
+
+      const newLayerId = `layer-png-${Date.now()}`;
+      const newLayerName =
+        layerOrDocName?.trim() || `PNG (${decodedBuffer.width}×${decodedBuffer.height})`;
+      const newLayer: LayerSummary = {
+        id: newLayerId,
+        name: newLayerName,
+        visible: true,
+        locked: false,
+        opacity: 100,
+        blendMode: 'normal',
+      };
+
+      editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
+      for (const frame of editorRuntime.currentDocument.frames) {
+        getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
+      }
+
+      const targetCel = getOrCreateCel(editorRuntime.currentDocument, newLayerId, state.activeFrameId);
+      const copyW = Math.min(editorRuntime.currentDocument.width, decodedBuffer.width);
+      const copyH = Math.min(editorRuntime.currentDocument.height, decodedBuffer.height);
+
+      for (let y = 0; y < copyH; y++) {
+        for (let x = 0; x < copyW; x++) {
+          setPixel(targetCel.buffer, x, y, getPixel(decodedBuffer, x, y));
+        }
+      }
+
+      const after = captureDocumentSnapshot(editorRuntime.currentDocument, newLayerId, state.activeFrameId);
+      editorRuntime.commandHistory.push(
+        createDocumentSnapshotCommand({
+          type: 'ImportPngLayerCommand',
+          label: `Importar PNG "${newLayerName}"`,
+          before,
+          after,
+        })
+      );
+
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+      set((prev) => ({
+        layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+        activeLayerId: newLayerId,
+        isDirty: true,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        validationInfo: computeLocalProjectValidation(
+          prev.width,
+          prev.height,
+          editorRuntime.currentDocument.layers.length,
+          editorRuntime.currentDocument.frames.length
+        ),
+        statusMessage: `PNG importado na camada "${newLayerName}".`,
+      }));
+
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({
+        statusMessage: `Falha ao importar PNG: ${msg}`,
+      });
+      return { ok: false, error: msg };
+    }
+  },
+
+  undo: () => {
+    const state = get();
+    const outcome = editorRuntime.commandHistory.undo(editorRuntime.currentDocument);
+    if (!outcome) {
+      set({ statusMessage: 'Nada para desfazer.' });
+      return false;
+    }
+
+    const nextLayerId =
+      outcome.result && outcome.result.activeLayerId
+        ? outcome.result.activeLayerId
+        : state.activeLayerId;
+    const nextFrameId =
+      outcome.result && outcome.result.activeFrameId
+        ? outcome.result.activeFrameId
+        : state.activeFrameId;
+
+    const validLayerId = editorRuntime.currentDocument.layers.some((l) => l.id === nextLayerId)
+      ? nextLayerId
+      : (editorRuntime.currentDocument.layers[0]?.id ?? '');
+    const validFrameId = editorRuntime.currentDocument.frames.some((f) => f.id === nextFrameId)
+      ? nextFrameId
+      : (editorRuntime.currentDocument.frames[0]?.id ?? '');
+
+    if (
+      editorRuntime.overlayPixelBuffer.width !== editorRuntime.currentDocument.width ||
+      editorRuntime.overlayPixelBuffer.height !== editorRuntime.currentDocument.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(editorRuntime.currentDocument.width, editorRuntime.currentDocument.height);
+    }
+    recompositeCurrentFrame(validFrameId, state.onionSkinConfig);
+    const stats = editorRuntime.commandHistory.getStats();
+
+    set((prev) => ({
+      width: editorRuntime.currentDocument.width,
+      height: editorRuntime.currentDocument.height,
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      activeLayerId: validLayerId,
+      activeFrameId: validFrameId,
+      selectedFrameIds: [validFrameId],
+      historyStats: stats,
+      isDirty: stats.canUndo,
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Desfeito: ${outcome.command.label}`,
+    }));
+    return true;
+  },
+
+  redo: () => {
+    const state = get();
+    const outcome = editorRuntime.commandHistory.redo(editorRuntime.currentDocument);
+    if (!outcome) {
+      set({ statusMessage: 'Nada para refazer.' });
+      return false;
+    }
+
+    const nextLayerId =
+      outcome.result && outcome.result.activeLayerId
+        ? outcome.result.activeLayerId
+        : state.activeLayerId;
+    const nextFrameId =
+      outcome.result && outcome.result.activeFrameId
+        ? outcome.result.activeFrameId
+        : state.activeFrameId;
+
+    const validLayerId = editorRuntime.currentDocument.layers.some((l) => l.id === nextLayerId)
+      ? nextLayerId
+      : (editorRuntime.currentDocument.layers[0]?.id ?? '');
+    const validFrameId = editorRuntime.currentDocument.frames.some((f) => f.id === nextFrameId)
+      ? nextFrameId
+      : (editorRuntime.currentDocument.frames[0]?.id ?? '');
+
+    if (
+      editorRuntime.overlayPixelBuffer.width !== editorRuntime.currentDocument.width ||
+      editorRuntime.overlayPixelBuffer.height !== editorRuntime.currentDocument.height
+    ) {
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(editorRuntime.currentDocument.width, editorRuntime.currentDocument.height);
+    }
+    recompositeCurrentFrame(validFrameId, state.onionSkinConfig);
+    const stats = editorRuntime.commandHistory.getStats();
+
+    set((prev) => ({
+      width: editorRuntime.currentDocument.width,
+      height: editorRuntime.currentDocument.height,
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      activeLayerId: validLayerId,
+      activeFrameId: validFrameId,
+      selectedFrameIds: [validFrameId],
+      historyStats: stats,
+      isDirty: true,
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      statusMessage: `Refeito: ${outcome.command.label}`,
+    }));
+    return true;
+  },
+
+  setHistoryLimits: (options) => {
+    editorRuntime.commandHistory.setLimits(options);
+    set({
+      historyStats: editorRuntime.commandHistory.getStats(),
+    });
+  },
+
+
+  exportAnimatedGif: async (filePath) => {
+    const state = get();
+    try {
+      const gifFrames = editorRuntime.currentDocument.frames.map((frame) => {
+        const buf = createPixelBuffer(editorRuntime.currentDocument.width, editorRuntime.currentDocument.height);
+        compositeFrameLayers(editorRuntime.currentDocument, frame.id, buf);
+        return {
+          buffer: buf,
+          durationMs: frame.durationMs,
+        };
+      });
+
+      const gifBytes = encodeAnimatedGif(gifFrames, state.loopPlayback);
+      const targetPath = filePath?.trim() || `${state.projectName}.gif`;
+      const receipt = await exportGifNative(targetPath, gifBytes);
+
+      set({
+        statusMessage: `GIF animado exportado com sucesso: "${receipt.filePath}" (${gifFrames.length} frames, ${receipt.bytesWritten} bytes).`,
+      });
+      return { ok: true, gifBytes, filePath: receipt.filePath };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao exportar GIF: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  exportSpritesheetBundle: async (config, baseFilePath) => {
+    const state = get();
+    try {
+      const cleanBase =
+        baseFilePath?.trim().replace(/\.(png|json)$/i, '') ||
+        `${state.projectName}_spritesheet`;
+      const pngPath = `${cleanBase}.png`;
+      const jsonPath = `${cleanBase}.json`;
+
+      const bundle = generateSpritesheet(editorRuntime.currentDocument, {
+        ...config,
+        imageFileName: pngPath,
+      });
+
+      await exportPngNative(pngPath, bundle.pngBytes);
+      await exportJsonMetadataNative(jsonPath, bundle.metadataJson);
+
+      set({
+        statusMessage: `Spritesheet (${bundle.layout.sheetWidth}×${bundle.layout.sheetHeight}) e JSON (${config.enginePreset}) exportados: "${pngPath}" + "${jsonPath}".`,
+      });
+      return { ok: true, bundle, pngPath, jsonPath };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao exportar Spritesheet: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  exportPngSequenceFiles: async (scale = 1) => {
+    try {
+      const items = generatePngSequence(editorRuntime.currentDocument, scale);
+      for (const item of items) {
+        await exportPngNative(item.fileName, item.pngBytes);
+      }
+      set({
+        statusMessage: `Sequência de ${items.length} arquivo(s) PNG exportada com sucesso.`,
+      });
+      return { ok: true, items };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao exportar sequência PNG: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  toggleFavoriteTemplate: (templateId) =>
+    set((state) => {
+      const exists = state.favoriteTemplateIds.includes(templateId);
+      const nextFavs = exists
+        ? state.favoriteTemplateIds.filter((id) => id !== templateId)
+        : [...state.favoriteTemplateIds, templateId];
+      return {
+        favoriteTemplateIds: nextFavs,
+        statusMessage: exists
+          ? 'Template removido dos favoritos.'
+          : 'Template adicionado aos favoritos.',
+      };
+    }),
+
+  createProjectFromTemplate: (templateId, customName) => {
+    const template = PROJECT_TEMPLATE_LIBRARY.find((t) => t.id === templateId);
+    if (!template) {
+      return { ok: false, error: `Template "${templateId}" não encontrado.` };
+    }
+
+    const instantiated = instantiateDocumentFromTemplate(template, customName);
+    editorRuntime.currentDocument = instantiated;
+    editorRuntime.compositedFrameBuffer = createPixelBuffer(instantiated.width, instantiated.height);
+    editorRuntime.onionSkinBuffer = createPixelBuffer(instantiated.width, instantiated.height);
+    editorRuntime.overlayPixelBuffer = createPixelBuffer(instantiated.width, instantiated.height);
+    editorRuntime.strokeBeforeBuffer = null;
+    editorRuntime.strokeAccumulatedDirty = null;
+    editorRuntime.assistantPreviewBuffer = null;
+    editorRuntime.commandHistory.clear();
+
+    const firstLayerId =
+      instantiated.layers.length > 1
+        ? instantiated.layers[1]!.id
+        : (instantiated.layers[0]?.id ?? '');
+    const firstFrameId = instantiated.frames[0]?.id ?? '';
+    recompositeCurrentFrame(firstFrameId, get().onionSkinConfig);
+
+    set((prev) => ({
+      projectName: instantiated.name,
+      currentFilePath: null,
+      width: instantiated.width,
+      height: instantiated.height,
+      activePaletteId: instantiated.activePaletteId,
+      layers: instantiated.layers.map((l) => ({ ...l })),
+      activeLayerId: firstLayerId,
+      frames: instantiated.frames.map((f) => ({ ...f })),
+      activeFrameId: firstFrameId,
+      selectedFrameIds: [firstFrameId],
+      tags: instantiated.tags.map((t) => ({ ...t })),
+      activeTagId: instantiated.tags[0]?.id ?? null,
+      selectionRect: null,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
+      isDirty: false,
+      isPlaying: false,
+      isNewProjectDialogOpen: false,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        instantiated.width,
+        instantiated.height,
+        instantiated.layers.length,
+        instantiated.frames.length
+      ),
+      statusMessage: `Projeto criado a partir do template "${template.name}".`,
+    }));
+
+    return { ok: true };
+  },
+
+  importPngBatch: (items, mode = 'frames') => {
+    const state = get();
+    if (!items || items.length === 0) {
+      return { ok: false, importedCount: 0, error: 'Nenhum arquivo PNG informado para importação em lote.' };
+    }
+
+    try {
+      const before = captureDocumentSnapshot(
+        editorRuntime.currentDocument,
+        state.activeLayerId,
+        state.activeFrameId
+      );
+
+      let importedCount = 0;
+
+      if (mode === 'frames') {
+        for (const item of items) {
+          const decoded = decodePng(item.bytes);
+          const nextIdx = editorRuntime.currentDocument.frames.length;
+          const newFrameId = `frame-batch-${Date.now()}-${nextIdx}`;
+          editorRuntime.currentDocument.frames.push({
+            id: newFrameId,
+            index: nextIdx,
+            durationMs: 100,
+          });
+
+          for (const layer of editorRuntime.currentDocument.layers) {
+            getOrCreateCel(editorRuntime.currentDocument, layer.id, newFrameId);
+          }
+
+          const targetCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, newFrameId);
+          const copyW = Math.min(editorRuntime.currentDocument.width, decoded.width);
+          const copyH = Math.min(editorRuntime.currentDocument.height, decoded.height);
+          for (let y = 0; y < copyH; y++) {
+            for (let x = 0; x < copyW; x++) {
+              setPixel(targetCel.buffer, x, y, getPixel(decoded, x, y));
+            }
+          }
+          importedCount++;
+        }
+      } else {
+        for (const item of items) {
+          const decoded = decodePng(item.bytes);
+          const newLayerId = `layer-batch-${Date.now()}-${importedCount}`;
+          const newLayer: LayerSummary = {
+            id: newLayerId,
+            name: item.name.replace(/\.png$/i, '') || `Batch ${importedCount + 1}`,
+            visible: true,
+            locked: false,
+            opacity: 100,
+            blendMode: 'normal',
+          };
+          editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
+          for (const frame of editorRuntime.currentDocument.frames) {
+            getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
+          }
+          const targetCel = getOrCreateCel(
+            editorRuntime.currentDocument,
+            newLayerId,
+            state.activeFrameId
+          );
+          const copyW = Math.min(editorRuntime.currentDocument.width, decoded.width);
+          const copyH = Math.min(editorRuntime.currentDocument.height, decoded.height);
+          for (let y = 0; y < copyH; y++) {
+            for (let x = 0; x < copyW; x++) {
+              setPixel(targetCel.buffer, x, y, getPixel(decoded, x, y));
+            }
+          }
+          importedCount++;
+        }
+      }
+
+      const lastFrameId =
+        editorRuntime.currentDocument.frames[editorRuntime.currentDocument.frames.length - 1]?.id ?? state.activeFrameId;
+      const topLayerId = editorRuntime.currentDocument.layers[0]?.id ?? state.activeLayerId;
+
+      const after = captureDocumentSnapshot(editorRuntime.currentDocument, topLayerId, lastFrameId);
+      editorRuntime.commandHistory.push(
+        createDocumentSnapshotCommand({
+          type: 'ImportPngBatchCommand',
+          label: `Importar Lote PNG (${importedCount} arquivos)`,
+          before,
+          after,
+        })
+      );
+
+      recompositeCurrentFrame(lastFrameId, state.onionSkinConfig);
+
+      set((prev) => ({
+        layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+        frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+        activeLayerId: topLayerId,
+        activeFrameId: lastFrameId,
+        selectedFrameIds: [lastFrameId],
+        isDirty: true,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        validationInfo: computeLocalProjectValidation(
+          prev.width,
+          prev.height,
+          editorRuntime.currentDocument.layers.length,
+          editorRuntime.currentDocument.frames.length
+        ),
+        statusMessage: `Importação em lote concluída: ${importedCount} arquivo(s) PNG importado(s) como ${mode === 'frames' ? 'frames' : 'camadas'}.`,
+      }));
+
+      return { ok: true, importedCount };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro na importação em lote: ${msg}` });
+      return { ok: false, importedCount: 0, error: msg };
+    }
+  },
+
+  importAsepriteFile: (bytes, fileName) => {
+    try {
+      const cleanName =
+        fileName?.trim().replace(/\.(ase|aseprite)$/i, '') || 'Projeto_Aseprite';
+      const result = importAsepriteBinary(bytes, cleanName);
+
+      editorRuntime.currentDocument = result.document;
+      editorRuntime.compositedFrameBuffer = createPixelBuffer(
+        result.document.width,
+        result.document.height
+      );
+      editorRuntime.onionSkinBuffer = createPixelBuffer(result.document.width, result.document.height);
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(
+        result.document.width,
+        result.document.height
+      );
+      editorRuntime.strokeBeforeBuffer = null;
+      editorRuntime.strokeAccumulatedDirty = null;
+      editorRuntime.assistantPreviewBuffer = null;
+      editorRuntime.commandHistory.clear();
+
+      const firstLayerId = result.document.layers[0]?.id ?? '';
+      const firstFrameId = result.document.frames[0]?.id ?? '';
+      recompositeCurrentFrame(firstFrameId, get().onionSkinConfig);
+
+      set((prev) => {
+        const nextPalettes = result.palette
+          ? [...prev.palettes.filter((p) => p.id !== result.palette!.id), result.palette]
+          : prev.palettes;
+        const activePalId = result.palette ? result.palette.id : prev.activePaletteId;
+
+        return {
+          projectName: result.document.name,
+          currentFilePath: null,
+          width: result.document.width,
+          height: result.document.height,
+          palettes: nextPalettes,
+          activePaletteId: activePalId,
+          layers: result.document.layers.map((l) => ({ ...l })),
+          activeLayerId: firstLayerId,
+          frames: result.document.frames.map((f) => ({ ...f })),
+          activeFrameId: firstFrameId,
+          selectedFrameIds: [firstFrameId],
+          tags: result.document.tags.map((t) => ({ ...t })),
+          activeTagId: result.document.tags[0]?.id ?? null,
+          lastCompatibilityWarnings: result.warnings,
+          isDirty: true,
+          isPersistenceModalOpen: false,
+          historyStats: editorRuntime.commandHistory.getStats(),
+          canvasRevision: prev.canvasRevision + 1,
+          overlayRevision: prev.overlayRevision + 1,
+          validationInfo: computeLocalProjectValidation(
+            result.document.width,
+            result.document.height,
+            result.document.layers.length,
+            result.document.frames.length
+          ),
+          statusMessage:
+            result.warnings.length > 0
+              ? `Aseprite "${result.document.name}" importado com ${result.warnings.length} aviso(s) de compatibilidade.`
+              : `Aseprite "${result.document.name}" importado integralmente (${result.document.layers.length} camadas, ${result.document.frames.length} frames).`,
+        };
+      });
+
+      return {
+        ok: true,
+        warnings: result.warnings,
+        unsupportedFeatures: result.unsupportedFeatures,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao importar .aseprite: ${msg}` });
+      return { ok: false, warnings: [], unsupportedFeatures: [], error: msg };
+    }
+  },
+
+  exportAsepriteFile: () => {
+    const state = get();
+    try {
+      const activePal =
+        state.palettes.find((p) => p.id === state.activePaletteId) ?? state.palettes[0];
+      const bytes = exportAsepriteBinary(
+        editorRuntime.currentDocument,
+        activePal ? activePal.colors : []
+      );
+      const fileName = `${state.projectName}.aseprite`;
+      set({
+        statusMessage: `Arquivo Aseprite "${fileName}" gerado (${bytes.byteLength} bytes).`,
+      });
+      return { ok: true, bytes, fileName };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao exportar .aseprite: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+
+  triggerAutosaveSnapshot: () => {
+    const state = get();
+    editorRuntime.currentDocument.name = state.projectName;
+    const entry = writeAutosaveSnapshot(
+      editorRuntime.currentDocument,
+      state.palettes,
+      state.currentFilePath,
+      state.referenceImage
+    );
+    set({
+      availableRecovery: entry,
+      statusMessage: `Autosave gravado com sucesso (${new Date(entry.savedAt).toLocaleTimeString()}).`,
+    });
+    return entry;
+  },
+
+  recoverFromAutosave: () => {
+    try {
+      const {
+        document: recoveredDoc,
+        palettes: recoveredPalettes,
+        referenceImage: recoveredReference,
+        entry,
+      } = recoverFromAutosaveSnapshot();
+
+      editorRuntime.currentDocument = recoveredDoc;
+      editorRuntime.compositedFrameBuffer = createPixelBuffer(recoveredDoc.width, recoveredDoc.height);
+      editorRuntime.onionSkinBuffer = createPixelBuffer(recoveredDoc.width, recoveredDoc.height);
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(recoveredDoc.width, recoveredDoc.height);
+      editorRuntime.commandHistory.clear();
+
+      const firstLayerId = recoveredDoc.layers[0]?.id ?? '';
+      const firstFrameId = recoveredDoc.frames[0]?.id ?? '';
+      recompositeCurrentFrame(firstFrameId, get().onionSkinConfig);
+
+      set((prev) => ({
+        projectName: recoveredDoc.name,
+        currentFilePath: entry.originPath,
+        width: recoveredDoc.width,
+        height: recoveredDoc.height,
+        palettes: recoveredPalettes,
+        activePaletteId: recoveredDoc.activePaletteId,
+        layers: recoveredDoc.layers.map((l) => ({ ...l })),
+        activeLayerId: firstLayerId,
+        frames: recoveredDoc.frames.map((f) => ({ ...f })),
+        activeFrameId: firstFrameId,
+        selectedFrameIds: [firstFrameId],
+        tags: recoveredDoc.tags.map((t) => ({ ...t })),
+        ...(recoveredReference ? { referenceImage: recoveredReference } : {}),
+        isDirty: true,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        overlayRevision: prev.overlayRevision + 1,
+        statusMessage: `Sessão "${entry.projectName}" recuperada de ${entry.savedAt}.`,
+      }));
+
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Falha ao recuperar autosave: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  discardAutosave: () => {
+    discardAutosaveSnapshot();
+    set({
+      availableRecovery: null,
+      statusMessage: 'Snapshot de recuperação descartado.',
+    });
+  },
+
+  runPerformanceBenchmark: () => {
+    const result = runRasterPerformanceBenchmark(editorRuntime.currentDocument);
+    set({
+      lastBenchmark: result,
+      statusMessage: `Benchmark (${result.resolution}): Stroke ${result.strokeLatencyMs}ms | Fill ${result.floodFillLatencyMs}ms | Comp ${result.compositionLatencyMs}ms (${result.estimatedViewportFps} FPS).`,
+    });
+    return result;
+  },
+
+});

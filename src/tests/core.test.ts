@@ -87,7 +87,7 @@ describe('Validação de Fronteira e Ponte Tauri (RNF-003, RNF-005, RNF-006)', (
   it('retorna metadados da aplicação validados pelo schema Zod', async () => {
     const meta = await fetchAppMetadata();
     expect(meta.formatExtension).toBe('.pxforge');
-    expect(meta.formatSchemaVersion).toBe('1.0.0');
+    expect(meta.formatSchemaVersion).toBe('2.0.0');
     expect(meta.offlineReady).toBe(true);
   });
 });

@@ -1,7 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
+
+const String kPxForgeSupportedSchemaVersion = '2.0.0';
+const String kPxForgeAppVersion = '2.0.0';
 
 class LayerModel {
   final String id;
@@ -517,14 +522,56 @@ final List<int> _crc32Table = () {
   return table;
 }();
 
-String computeCrc32Hex(Uint8List bytes) {
+int computeCrc32Int(List<int> bytes) {
   int crc = 0xFFFFFFFF;
   for (int i = 0; i < bytes.length; i++) {
-    final b = bytes[i];
+    final b = bytes[i] & 0xFF;
     crc = (_crc32Table[(crc ^ b) & 0xFF] ^ (crc >>> 8)) & 0xFFFFFFFF;
   }
-  final out = (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
+  return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
+}
+
+String computeCrc32Hex(List<int> bytes) {
+  final out = computeCrc32Int(bytes);
   return out.toRadixString(16).padLeft(8, '0').toUpperCase();
+}
+
+class PxForgeReferenceSnapshot {
+  final String name;
+  final PixelBuffer originalBuffer;
+  final String displayMode; // 'off' | 'underlay' | 'side_by_side' | 'both'
+  final String sourceMode; // 'pixelated' | 'original'
+  final int opacity; // 10..100
+  final ({int x, int y, int width, int height})? effectiveCropRect;
+  final MobilePdiOptions options;
+
+  const PxForgeReferenceSnapshot({
+    required this.name,
+    required this.originalBuffer,
+    required this.displayMode,
+    required this.sourceMode,
+    required this.opacity,
+    required this.effectiveCropRect,
+    required this.options,
+  });
+}
+
+class DeserializedPxForgeDocument {
+  final SpriteDocument document;
+  final List<PalettePreset> palettes;
+  final String schemaVersion;
+  final String appVersion;
+  final PxForgeReferenceSnapshot? referenceImage;
+  final String? migratedFromVersion;
+
+  const DeserializedPxForgeDocument({
+    required this.document,
+    required this.palettes,
+    required this.schemaVersion,
+    required this.appVersion,
+    this.referenceImage,
+    this.migratedFromVersion,
+  });
 }
 
 class SpriteDocumentSnapshot {
@@ -755,15 +802,23 @@ class SpriteDocument {
     return out;
   }
 
-  /// Exporta o projeto para o formato `.pxforge` v1.0.0 compatível com a versão Desktop.
-  String serializeToPxForgeJson(List<PalettePreset> palettes) {
+  /// Exporta o projeto para o formato `.pxforge` Schema `2.0.0` (compressão Zlib RFC-1950 + CRC32
+  /// + persistência de imagem de referência e enquadramento proporcional), compatível com o Desktop.
+  String serializeToPxForgeJson(
+    List<PalettePreset> palettes, {
+    PxForgeReferenceSnapshot? referenceImage,
+    bool compressZlib = true,
+  }) {
     final nowIso = DateTime.now().toUtc().toIso8601String();
+    final encoding = compressZlib ? 'zlib' : 'raw';
     final serializedCels = <Map<String, dynamic>>[];
 
     for (final layer in layers) {
       for (final frame in frames) {
         if (!hasCelContent(layer.id, frame.id)) continue;
         final cel = getOrCreateCel(layer.id, frame.id);
+        final payloadBytes =
+            compressZlib ? zlib.encode(cel.buffer.data) : cel.buffer.data;
         serializedCels.add({
           'id': cel.id,
           'layerId': cel.layerId,
@@ -772,18 +827,45 @@ class SpriteDocument {
           'offsetY': cel.offsetY,
           'width': cel.buffer.width,
           'height': cel.buffer.height,
+          'encoding': encoding,
+          'uncompressedByteLength': cel.buffer.data.length,
           'checksumCrc32': computeCrc32Hex(cel.buffer.data),
-          'rgbaBase64': base64Encode(cel.buffer.data),
+          'rgbaBase64': base64Encode(payloadBytes),
         });
       }
     }
 
-    final payload = {
+    Map<String, dynamic>? serializedRef;
+    if (referenceImage != null) {
+      final orig = referenceImage.originalBuffer;
+      final refPayload = compressZlib ? zlib.encode(orig.data) : orig.data;
+      serializedRef = {
+        'name': referenceImage.name,
+        'width': orig.width,
+        'height': orig.height,
+        'encoding': encoding,
+        'checksumCrc32': computeCrc32Hex(orig.data),
+        'rgbaBase64': base64Encode(refPayload),
+        'displayMode': referenceImage.displayMode,
+        'sourceMode': referenceImage.sourceMode,
+        'opacity': referenceImage.opacity.clamp(10, 100),
+        if (referenceImage.effectiveCropRect != null)
+          'effectiveCropRect': {
+            'x': referenceImage.effectiveCropRect!.x,
+            'y': referenceImage.effectiveCropRect!.y,
+            'width': referenceImage.effectiveCropRect!.width,
+            'height': referenceImage.effectiveCropRect!.height,
+          },
+        'options': referenceImage.options.toJson(),
+      };
+    }
+
+    final payload = <String, dynamic>{
       'manifest': {
         'magic': 'PXFORGE_STUDIO_PROJECT',
-        'schemaVersion': '1.0.0',
+        'schemaVersion': kPxForgeSupportedSchemaVersion,
         'appName': 'PixelForge Studio Mobile',
-        'appVersion': '1.6.0',
+        'appVersion': kPxForgeAppVersion,
         'createdAt': nowIso,
         'updatedAt': nowIso,
       },
@@ -803,21 +885,30 @@ class SpriteDocument {
         'cels': serializedCels,
       },
       'palettes': palettes.map((p) => p.toJson()).toList(),
+      'referenceImage': ?serializedRef,
     };
 
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  /// Importa e valida arquivo `.pxforge` v1.0.0 verificando checksum CRC32 por Cel.
-  static SpriteDocument deserializeFromPxForgeJson(String rawJson) {
+  /// Importa e valida arquivo `.pxforge` (`2.0.0` com Zlib + referência, ou migração automática da `1.0.0`),
+  /// verificando checksum CRC32 por Cel e imagem de referência.
+  static DeserializedPxForgeDocument deserializeFromPxForgeJsonDetailed(
+    String rawJson,
+  ) {
     final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
     final manifest = decoded['manifest'] as Map<String, dynamic>?;
     if (manifest == null || manifest['magic'] != 'PXFORGE_STUDIO_PROJECT') {
       throw const FormatException('Arquivo .pxforge inválido.');
     }
-    if (manifest['schemaVersion'] != '1.0.0') {
+
+    final rawSchemaVersion = (manifest['schemaVersion'] as String?) ?? '';
+    String? migratedFrom;
+    if (rawSchemaVersion == '1.0.0') {
+      migratedFrom = '1.0.0';
+    } else if (rawSchemaVersion != kPxForgeSupportedSchemaVersion) {
       throw FormatException(
-          'Versão de schema incompatível: ${manifest['schemaVersion']}');
+          'Versão de schema incompatível: $rawSchemaVersion');
     }
 
     final docJson = decoded['document'] as Map<String, dynamic>;
@@ -832,6 +923,28 @@ class SpriteDocument {
         .toList();
     final parsedTags = ((docJson['tags'] as List<dynamic>?) ?? [])
         .map((e) => AnimationTagModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+
+    final parsedPalettes = ((decoded['palettes'] as List<dynamic>?) ?? [])
+        .map((e) {
+          final m = e as Map<String, dynamic>;
+          final cols = ((m['colors'] as List<dynamic>?) ?? [])
+              .map((c) {
+                final cm = c as Map<String, dynamic>;
+                return RGBA(
+                  (cm['r'] as num).toInt(),
+                  (cm['g'] as num).toInt(),
+                  (cm['b'] as num).toInt(),
+                  (cm['a'] as num?)?.toInt() ?? 255,
+                );
+              })
+              .toList();
+          return PalettePreset(
+            id: (m['id'] as String?) ?? 'pal-imported',
+            name: (m['name'] as String?) ?? 'Paleta Importada',
+            colors: cols.isNotEmpty ? cols : kDefaultPalettes.first.colors,
+          );
+        })
         .toList();
 
     final doc = SpriteDocument(
@@ -853,22 +966,86 @@ class SpriteDocument {
       }
     }
 
+    final expectedBytes = w * h * 4;
     final celsList = (docJson['cels'] as List<dynamic>?) ?? [];
     for (final cItem in celsList) {
       final cMap = cItem as Map<String, dynamic>;
       final layerId = cMap['layerId'] as String;
       final frameId = cMap['frameId'] as String;
+      final encoding = (cMap['encoding'] as String?) ?? 'raw';
       final expectedCrc = (cMap['checksumCrc32'] as String).toUpperCase();
-      final bytes = base64Decode(cMap['rgbaBase64'] as String);
+      final rawDecoded = base64Decode(cMap['rgbaBase64'] as String);
+      final bytes = encoding == 'zlib'
+          ? Uint8List.fromList(zlib.decode(rawDecoded))
+          : Uint8List.fromList(rawDecoded);
+
+      if (bytes.length != expectedBytes) {
+        throw FormatException(
+          'Tamanho inválido no Cel ${cMap['id']}: ${bytes.length} != $expectedBytes.',
+        );
+      }
+
       final actualCrc = computeCrc32Hex(bytes);
       if (actualCrc != expectedCrc) {
         throw FormatException(
             'Corrupção detectada no Cel ${cMap['id']}: CRC32 inválido.');
       }
       final cel = doc.getOrCreateCel(layerId, frameId);
-      cel.buffer = PixelBuffer(w, h, Uint8List.fromList(bytes));
+      cel.buffer = PixelBuffer(w, h, bytes);
     }
 
-    return doc;
+    PxForgeReferenceSnapshot? restoredRef;
+    final refJson = decoded['referenceImage'] as Map<String, dynamic>?;
+    if (refJson != null) {
+      final rw = (refJson['width'] as num).toInt();
+      final rh = (refJson['height'] as num).toInt();
+      final enc = (refJson['encoding'] as String?) ?? 'raw';
+      final expectedRefCrc = (refJson['checksumCrc32'] as String).toUpperCase();
+      final rawRef = base64Decode(refJson['rgbaBase64'] as String);
+      final refBytes = enc == 'zlib'
+          ? Uint8List.fromList(zlib.decode(rawRef))
+          : Uint8List.fromList(rawRef);
+      if (refBytes.length != rw * rh * 4 ||
+          computeCrc32Hex(refBytes) != expectedRefCrc) {
+        throw const FormatException(
+            'Corrupção detectada na imagem de referência (.pxforge).');
+      }
+      final cropMap = refJson['effectiveCropRect'] as Map<String, dynamic>?;
+      final cropRect = cropMap != null
+          ? (
+              x: (cropMap['x'] as num).toInt(),
+              y: (cropMap['y'] as num).toInt(),
+              width: (cropMap['width'] as num).toInt(),
+              height: (cropMap['height'] as num).toInt(),
+            )
+          : null;
+      final optsMap =
+          (refJson['options'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      restoredRef = PxForgeReferenceSnapshot(
+        name: (refJson['name'] as String?) ?? 'Imagem_Referencia',
+        originalBuffer: PixelBuffer(rw, rh, refBytes),
+        displayMode: (refJson['displayMode'] as String?) ?? 'both',
+        sourceMode: (refJson['sourceMode'] as String?) ?? 'pixelated',
+        opacity: ((refJson['opacity'] as num?)?.toInt() ?? 45).clamp(10, 100),
+        effectiveCropRect: cropRect,
+        options: MobilePdiOptions.fromJson(optsMap),
+      );
+    }
+
+    return DeserializedPxForgeDocument(
+      document: doc,
+      palettes: parsedPalettes.isNotEmpty
+          ? parsedPalettes
+          : kDefaultPalettes.map((p) => p.clone()).toList(),
+      schemaVersion: kPxForgeSupportedSchemaVersion,
+      appVersion: (manifest['appVersion'] as String?) ?? kPxForgeAppVersion,
+      referenceImage: restoredRef,
+      migratedFromVersion: migratedFrom,
+    );
+  }
+
+  /// Mantém compatibilidade com chamadores existentes que aguardam apenas `SpriteDocument`.
+  static SpriteDocument deserializeFromPxForgeJson(String rawJson) {
+    return deserializeFromPxForgeJsonDetailed(rawJson).document;
   }
 }

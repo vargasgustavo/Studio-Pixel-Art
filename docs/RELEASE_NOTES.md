@@ -1,8 +1,26 @@
-# Notas de Lançamento — PixelForge Studio v1.6.0 (Edição Espírito do Pixel)
+# Notas de Lançamento — PixelForge Studio v2.0.0 (Arquitetura 2.0 & Paridade Total Desktop ↔ Mobile)
 
 **Data de Lançamento:** Dezembro de 2026  
-**Versão:** `1.6.0` (Schema `.pxforge`: `1.0.0` — 100% retrocompatível)  
+**Versão:** `2.0.0` (Schema `.pxforge`: `2.0.0` — com migração automática e transparente de projetos `1.0.0`)  
 **Plataformas:** Windows 11 x64 (Portátil `.exe`, Instalador NSIS `.exe`, Instalador `.msi` via Tauri 2) e Android (`.apk` via Flutter 3).
+
+---
+
+## Principais Evoluções da v2.0.0
+
+1. **`.pxforge` Schema `2.0.0` (Compressão Zlib + Imagem de Referência/Recorte + Migração v1.0.0):**
+   - Cels comprimidos via **Zlib RFC-1950/1951** (economia superior a 75%–95% em sprites típicos) mantendo checksum **CRC32** individual sobre os dados descomprimidos.
+   - A imagem de referência, o enquadramento de recorte proporcional (`effectiveCropRect`, `cropZoom`, `cropCenterX`, `cropCenterY`) e as opções PDI são agora salvos e restaurados dentro do próprio `.pxforge` tanto no PC quanto no Android.
+   - Projetos legados `.pxforge v1.0.0` são detectados e migrados automaticamente para `v2.0.0` ao abrir.
+2. **Refatoração Modular & Bundle Vite Otimizado (`< 500 kB`):**
+   - `editorStore.ts` (4.784 linhas) fatiado por domínio em 4 slices + `editorRuntime.ts`; `main.dart` (3.047 linhas) fatiado em 7 módulos em `mobile_flutter/lib/widgets/`.
+   - Code-splitting no Vite 8 reduziu o chunk inicial de `646 kB` para `112,49 kB` sem nenhum aviso de tamanho de bundle.
+3. **Paridade Funcional Completa Mobile ↔ Desktop:**
+   - O aplicativo Android agora conta com o mesmo motor PDI completo do Desktop (**K-Means++**, **Flood-Border**, **Atkinson**, **Bayer 4×4**, **Edge-Aware**, 5 presets), exportação **GIF89a**, **Spritesheet PNG+JSON** (Godot/Unity/Unreal), **Aseprite (`.ase`)** e **Autosave Atômico em Disco** com validação CRC32.
+4. **Cobertura de Testes Ampliada (123 testes automatizados):**
+   - **Desktop (Vitest + RTL):** 85 testes em 14 suítes (`typecheck`, `eslint` e `vite build` zerados).
+   - **Backend Nativo (Rust/Cargo):** 5 testes de segurança e persistência atômica aprovados.
+   - **Mobile (Flutter):** 33 testes em 6 suítes dedicadas (`PixelBuffer`, `SpriteDocument`/codecs, gestos multi-toque, assistentes/PDI, autosave/recuperação em disco e integração completa), com `flutter analyze` limpo.
 
 ---
 

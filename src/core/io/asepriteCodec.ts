@@ -10,7 +10,7 @@ import {
   setPixel,
 } from '../raster/pixelBuffer';
 import type { FrameSummary, LayerSummary, PalettePreset, RGBA } from '../types';
-import { computeAdler32 } from './pngCodec';
+import { deflateZlib, inflateZlib } from './zlibCodec';
 
 export const ASE_FILE_MAGIC = 0xa5e0;
 export const ASE_FRAME_MAGIC = 0xf1fa;
@@ -76,63 +76,7 @@ function readAseString(
  * Descomprime blocos Zlib/DEFLATE usados em Cels comprimidos do Aseprite (celType === 2).
  */
 function decompressAseZlib(zlibBytes: Uint8Array, expectedLength: number): Uint8Array {
-  if (zlibBytes.length < 6) {
-    throw new Error('Dados ZLIB de Cel no arquivo .aseprite truncados.');
-  }
-
-  const out = new Uint8Array(expectedLength);
-  let outPos = 0;
-  let bytePos = 2;
-  let bitPos = 0;
-
-  const readBits = (count: number): number => {
-    let val = 0;
-    for (let i = 0; i < count; i++) {
-      if (bytePos >= zlibBytes.length - 4) {
-        throw new Error('Fim inesperado no fluxo ZLIB do Cel .aseprite.');
-      }
-      const bit = ((zlibBytes[bytePos] ?? 0) >>> bitPos) & 1;
-      val |= bit << i;
-      bitPos++;
-      if (bitPos === 8) {
-        bitPos = 0;
-        bytePos++;
-      }
-    }
-    return val;
-  };
-
-  const alignToByte = () => {
-    if (bitPos !== 0) {
-      bitPos = 0;
-      bytePos++;
-    }
-  };
-
-  let isFinal = 0;
-  do {
-    isFinal = readBits(1);
-    const btype = readBits(2);
-    if (btype === 0) {
-      alignToByte();
-      const len = readU16LE(zlibBytes, bytePos);
-      const nlen = readU16LE(zlibBytes, bytePos + 2);
-      bytePos += 4;
-      if ((len ^ 0xffff) !== nlen) {
-        throw new Error('Bloco stored ZLIB corrompido no arquivo .aseprite.');
-      }
-      const copyLen = Math.min(len, expectedLength - outPos);
-      out.set(zlibBytes.subarray(bytePos, bytePos + copyLen), outPos);
-      bytePos += len;
-      outPos += copyLen;
-    } else {
-      throw new Error(
-        'Cel comprimido usa tabela Huffman externa; salve ou exporte com blocos padrão.'
-      );
-    }
-  } while (isFinal === 0 && outPos < expectedLength);
-
-  return out;
+  return inflateZlib(zlibBytes, expectedLength);
 }
 
 /**
@@ -504,37 +448,9 @@ function buildAseChunk(chunkType: number, payload: number[]): number[] {
   return chunk;
 }
 
-function wrapZlibStoredForAse(raw: Uint8Array): number[] {
-  const out: number[] = [0x78, 0x01];
-  const maxBlock = 65535;
-  const numBlocks = Math.max(1, Math.ceil(raw.length / maxBlock));
-
-  for (let b = 0; b < numBlocks; b++) {
-    const start = b * maxBlock;
-    const end = Math.min(start + maxBlock, raw.length);
-    const len = end - start;
-    const isFinal = b === numBlocks - 1 ? 1 : 0;
-    out.push(isFinal);
-    writeU16LEToArr(out, len);
-    writeU16LEToArr(out, ~len & 0xffff);
-    for (let i = start; i < end; i++) {
-      out.push(raw[i]!);
-    }
-  }
-
-  const adler = computeAdler32(raw);
-  out.push(
-    (adler >>> 24) & 0xff,
-    (adler >>> 16) & 0xff,
-    (adler >>> 8) & 0xff,
-    adler & 0xff
-  );
-  return out;
-}
-
 /**
  * Exporta um SpriteDocument RGBA 32bpp para o formato binário `.aseprite` (RF-091),
- * preservando camadas, durações de frames, tags de animação e cels comprimidos (ZLIB stored).
+ * preservando camadas, durações de frames, tags de animação e cels comprimidos em Zlib.
  */
 export function exportAsepriteBinary(
   doc: SpriteDocument,
@@ -638,7 +554,7 @@ export function exportAsepriteBinary(
         }
       }
 
-      const compressed = wrapZlibStoredForAse(rawRgba);
+      const compressed = deflateZlib(rawRgba);
       for (const b of compressed) celPayload.push(b);
 
       chunks.push(buildAseChunk(ASE_CHUNK_CEL, celPayload));
