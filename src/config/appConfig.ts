@@ -10,7 +10,7 @@ export interface ApplicationIdentityConfig {
 export const DEFAULT_APP_CONFIG: ApplicationIdentityConfig = {
   appName: 'PixelForge Studio',
   shortName: 'PixelForge',
-  version: '1.0.0',
+  version: '1.6.0',
   nativeProjectExtension: '.pxforge',
   schemaVersion: '1.0.0',
   defaultLocale: 'pt-BR',

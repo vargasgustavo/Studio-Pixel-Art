@@ -783,7 +783,7 @@ class SpriteDocument {
         'magic': 'PXFORGE_STUDIO_PROJECT',
         'schemaVersion': '1.0.0',
         'appName': 'PixelForge Studio Mobile',
-        'appVersion': '1.0.0',
+        'appVersion': '1.6.0',
         'createdAt': nowIso,
         'updatedAt': nowIso,
       },
