@@ -1,0 +1,391 @@
+{
+  "manifest": {
+    "magic": "PXFORGE_STUDIO_PROJECT",
+    "schemaVersion": "2.0.0",
+    "appName": "PixelForge Studio",
+    "appVersion": "2.0.0",
+    "createdAt": "2026-12-02T15:00:00.000Z",
+    "updatedAt": "2026-12-02T15:00:00.000Z"
+  },
+  "document": {
+    "id": "fogueira-no-vale",
+    "name": "Fogueira no Vale",
+    "width": 40,
+    "height": 32,
+    "colorMode": "rgba",
+    "activePaletteId": "vale-ao-luar",
+    "layers": [
+      {
+        "id": "camada-1",
+        "name": "Fagulhas e chama",
+        "visible": true,
+        "locked": false,
+        "opacity": 100,
+        "blendMode": "normal"
+      },
+      {
+        "id": "camada-2",
+        "name": "Lenha e pedras",
+        "visible": true,
+        "locked": false,
+        "opacity": 100,
+        "blendMode": "normal"
+      },
+      {
+        "id": "camada-3",
+        "name": "Montanhas e pinheiros",
+        "visible": true,
+        "locked": false,
+        "opacity": 100,
+        "blendMode": "normal"
+      },
+      {
+        "id": "camada-4",
+        "name": "Céu e lua",
+        "visible": true,
+        "locked": false,
+        "opacity": 100,
+        "blendMode": "normal"
+      }
+    ],
+    "frames": [
+      {
+        "id": "quadro-1",
+        "index": 0,
+        "durationMs": 145,
+        "tag": "Chama"
+      },
+      {
+        "id": "quadro-2",
+        "index": 1,
+        "durationMs": 110,
+        "tag": "Chama"
+      },
+      {
+        "id": "quadro-3",
+        "index": 2,
+        "durationMs": 165,
+        "tag": "Chama"
+      },
+      {
+        "id": "quadro-4",
+        "index": 3,
+        "durationMs": 125,
+        "tag": "Chama"
+      }
+    ],
+    "tags": [
+      {
+        "id": "tag-chama",
+        "name": "Chama",
+        "fromFrameIndex": 0,
+        "toFrameIndex": 3,
+        "direction": "forward"
+      }
+    ],
+    "cels": [
+      {
+        "id": "cel-0-0",
+        "layerId": "camada-1",
+        "frameId": "quadro-1",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "2F6E759A",
+        "rgbaBase64": "eJzt1DsKgDAQhOGcTrC0yLG8UsBDabuS6OomBNsdw/wQEKuP8RECY4wxxkZKUhRvw5/alwl6r+xDM8o6P56eD8WrNsQNg/HlPa0PwWp3yz41em/ZPlMk35cNyaeW4krxOnrdvItevspmj9nSy1jZju099z3v77cYez7H3drQ/82MjdoJOVz7qw=="
+      },
+      {
+        "id": "cel-0-1",
+        "layerId": "camada-2",
+        "frameId": "quadro-1",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "2FE784AC",
+        "rgbaBase64": "eJxjYBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRgE+YGDg/B8X3lvgCcYgNj3dJCpnjOKOLm9rOIa5CR0jq6fEXmSMTd4sIBqMkd2Gy03IONTCBaweWT8+u5HtxyaHDSOHQVVqARiD7P6/LhWMsbkLFq4g94HUe7hGo5hDrN2kug9kDwyjhxNyfIP4yG5Ddh+6+bCwxecGmBpc6rDlA1hYItuNLobsH2LtIgYTox+b3djEqG3vYMEAq+OrHw=="
+      },
+      {
+        "id": "cel-0-2",
+        "layerId": "camada-3",
+        "frameId": "quadro-1",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "0B1814E2",
+        "rgbaBase64": "eJzt0j0KAkEMBeA5g5UH2NLCztJqwRvY2Np7Ds/gXVciRELIz4wzrggv8ECYJPPtrqWgUCgUCoVClbLZHZfRO6/3x0IZsWu0j22fGvVM5mvxs2l/ub3SYpT9PEN3c3p92mYls+nnynzUS2c1+1sSzW0Pp/dvy0fnclb6LGOrLQv7pE0aPb/e8Q1bj2+az+Y3iEIznFobxbLxO6Jz3ql9nMgn+7x4/ZmPz70euUffVeOKkt1d65M9vSbPJ/fr99LyDCN91reJfJbf2wFf/B/4pW/Nu9fwI/+bJ2mlSvw="
+      },
+      {
+        "id": "cel-0-3",
+        "layerId": "camada-4",
+        "frameId": "quadro-1",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "C3A25B7C",
+        "rgbaBase64": "eJwTkTb9LzKKRyRumLEJQ6y6bxVJZiCr93BPwcCkuglmHshtP88vxOpGcjDMPZ8Pdv//f3clHKO7kRT/U8ttMPeB3AbD+NxILYzNr7j8j+4+ZDciu4+aYUJK2BPjPkJpCpffSc0T2OxBTn/I7kPPJwMZfuhuxJWHkcNDWtODbhhb+UIPe0H+pac/B8rOwYxHw4M2WNkidBSP4lGMA+t4JY7iUTyKR/EoHsXDDgMAhdGB5g=="
+      },
+      {
+        "id": "cel-1-0",
+        "layerId": "camada-1",
+        "frameId": "quadro-2",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "16464335",
+        "rgbaBase64": "eJzt00EKgCAQhWFPF7Rs4bG6ktChamtYTung/j3w/SCEmz6GMQSllFKKo5xiRhvU3J3bQruDxcboM5P3oax5X7v/mot5fsXM7jMjg6f99j6k0e/aY0vxPY0PZWzn9c3NfM6J9g1t1Yc2drbr+E+9Y9jBoY/oDaPfglKzdgP2lO0g"
+      },
+      {
+        "id": "cel-1-1",
+        "layerId": "camada-2",
+        "frameId": "quadro-2",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "2FE784AC",
+        "rgbaBase64": "eJxjYBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRgE+YGDg/B8X3lvgCcYgNj3dJCpnjOKOLm9rOIa5CR0jq6fEXmSMTd4sIBqMkd2Gy03IONTCBaweWT8+u5HtxyaHDSOHQVVqARiD7P6/LhWMsbkLFq4g94HUe7hGo5hDrN2kug9kDwyjhxNyfIP4yG5Ddh+6+bCwxecGmBpc6rDlA1hYItuNLobsH2LtIgYTox+b3djEqG3vYMEAq+OrHw=="
+      },
+      {
+        "id": "cel-1-2",
+        "layerId": "camada-3",
+        "frameId": "quadro-2",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "0B1814E2",
+        "rgbaBase64": "eJzt0j0KAkEMBeA5g5UH2NLCztJqwRvY2Np7Ds/gXVciRELIz4wzrggv8ECYJPPtrqWgUCgUCoVClbLZHZfRO6/3x0IZsWu0j22fGvVM5mvxs2l/ub3SYpT9PEN3c3p92mYls+nnynzUS2c1+1sSzW0Pp/dvy0fnclb6LGOrLQv7pE0aPb/e8Q1bj2+az+Y3iEIznFobxbLxO6Jz3ql9nMgn+7x4/ZmPz70euUffVeOKkt1d65M9vSbPJ/fr99LyDCN91reJfJbf2wFf/B/4pW/Nu9fwI/+bJ2mlSvw="
+      },
+      {
+        "id": "cel-1-3",
+        "layerId": "camada-4",
+        "frameId": "quadro-2",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "C3A25B7C",
+        "rgbaBase64": "eJwTkTb9LzKKRyRumLEJQ6y6bxVJZiCr93BPwcCkuglmHshtP88vxOpGcjDMPZ8Pdv//f3clHKO7kRT/U8ttMPeB3AbD+NxILYzNr7j8j+4+ZDciu4+aYUJK2BPjPkJpCpffSc0T2OxBTn/I7kPPJwMZfuhuxJWHkcNDWtODbhhb+UIPe0H+pac/B8rOwYxHw4M2WNkidBSP4lGMA+t4JY7iUTyKR/EoHsXDDgMAhdGB5g=="
+      },
+      {
+        "id": "cel-2-0",
+        "layerId": "camada-1",
+        "frameId": "quadro-3",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "FA267AE1",
+        "rgbaBase64": "eJzt0zEKgDAQRNGcTrC0yLG8kuChtI2IbhzFoIU4q8yHBbF6bJIQlFJKKXW31MXENnyh1Nba0wMNTeV6j7PPs9F8JSPbbjZ8L2zTMfOZ0duZo+/qvN8ObR58eN+yrYvL2Dc4mb6dDQd2SfWZZ+y3Wf8x7182nvlIeyuF78GTS6k/NwEtcN0n"
+      },
+      {
+        "id": "cel-2-1",
+        "layerId": "camada-2",
+        "frameId": "quadro-3",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "2FE784AC",
+        "rgbaBase64": "eJxjYBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRgE+YGDg/B8X3lvgCcYgNj3dJCpnjOKOLm9rOIa5CR0jq6fEXmSMTd4sIBqMkd2Gy03IONTCBaweWT8+u5HtxyaHDSOHQVVqARiD7P6/LhWMsbkLFq4g94HUe7hGo5hDrN2kug9kDwyjhxNyfIP4yG5Ddh+6+bCwxecGmBpc6rDlA1hYItuNLobsH2LtIgYTox+b3djEqG3vYMEAq+OrHw=="
+      },
+      {
+        "id": "cel-2-2",
+        "layerId": "camada-3",
+        "frameId": "quadro-3",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "0B1814E2",
+        "rgbaBase64": "eJzt0j0KAkEMBeA5g5UH2NLCztJqwRvY2Np7Ds/gXVciRELIz4wzrggv8ECYJPPtrqWgUCgUCoVClbLZHZfRO6/3x0IZsWu0j22fGvVM5mvxs2l/ub3SYpT9PEN3c3p92mYls+nnynzUS2c1+1sSzW0Pp/dvy0fnclb6LGOrLQv7pE0aPb/e8Q1bj2+az+Y3iEIznFobxbLxO6Jz3ql9nMgn+7x4/ZmPz70euUffVeOKkt1d65M9vSbPJ/fr99LyDCN91reJfJbf2wFf/B/4pW/Nu9fwI/+bJ2mlSvw="
+      },
+      {
+        "id": "cel-2-3",
+        "layerId": "camada-4",
+        "frameId": "quadro-3",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "C3A25B7C",
+        "rgbaBase64": "eJwTkTb9LzKKRyRumLEJQ6y6bxVJZiCr93BPwcCkuglmHshtP88vxOpGcjDMPZ8Pdv//f3clHKO7kRT/U8ttMPeB3AbD+NxILYzNr7j8j+4+ZDciu4+aYUJK2BPjPkJpCpffSc0T2OxBTn/I7kPPJwMZfuhuxJWHkcNDWtODbhhb+UIPe0H+pac/B8rOwYxHw4M2WNkidBSP4lGMA+t4JY7iUTyKR/EoHsXDDgMAhdGB5g=="
+      },
+      {
+        "id": "cel-3-0",
+        "layerId": "camada-1",
+        "frameId": "quadro-4",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "01C4EE73",
+        "rgbaBase64": "eJzt1DsKwCAQRVFXF7BM4bLckuCiktZg4pA4mvoN+C5MY3Xw5xxjjLHVKikUtIExSx37ZuZNlOgHS/VpoyXzzGcpyzb3c+ZWqntXfZaMct9ktA953oMthWei79aRPrHc+ya+iRPpm9qaT4xQn3jO/E5bQ/833b37+oD7ptPvBO1hbJUuxhbRJw=="
+      },
+      {
+        "id": "cel-3-1",
+        "layerId": "camada-2",
+        "frameId": "quadro-4",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "2FE784AC",
+        "rgbaBase64": "eJxjYBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRgE+YGDg/B8X3lvgCcYgNj3dJCpnjOKOLm9rOIa5CR0jq6fEXmSMTd4sIBqMkd2Gy03IONTCBaweWT8+u5HtxyaHDSOHQVVqARiD7P6/LhWMsbkLFq4g94HUe7hGo5hDrN2kug9kDwyjhxNyfIP4yG5Ddh+6+bCwxecGmBpc6rDlA1hYItuNLobsH2LtIgYTox+b3djEqG3vYMEAq+OrHw=="
+      },
+      {
+        "id": "cel-3-2",
+        "layerId": "camada-3",
+        "frameId": "quadro-4",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "0B1814E2",
+        "rgbaBase64": "eJzt0j0KAkEMBeA5g5UH2NLCztJqwRvY2Np7Ds/gXVciRELIz4wzrggv8ECYJPPtrqWgUCgUCoVClbLZHZfRO6/3x0IZsWu0j22fGvVM5mvxs2l/ub3SYpT9PEN3c3p92mYls+nnynzUS2c1+1sSzW0Pp/dvy0fnclb6LGOrLQv7pE0aPb/e8Q1bj2+az+Y3iEIznFobxbLxO6Jz3ql9nMgn+7x4/ZmPz70euUffVeOKkt1d65M9vSbPJ/fr99LyDCN91reJfJbf2wFf/B/4pW/Nu9fwI/+bJ2mlSvw="
+      },
+      {
+        "id": "cel-3-3",
+        "layerId": "camada-4",
+        "frameId": "quadro-4",
+        "offsetX": 0,
+        "offsetY": 0,
+        "width": 40,
+        "height": 32,
+        "encoding": "zlib",
+        "uncompressedByteLength": 5120,
+        "checksumCrc32": "C3A25B7C",
+        "rgbaBase64": "eJwTkTb9LzKKRyRumLEJQ6y6bxVJZiCr93BPwcCkuglmHshtP88vxOpGcjDMPZ8Pdv//f3clHKO7kRT/U8ttMPeB3AbD+NxILYzNr7j8j+4+ZDciu4+aYUJK2BPjPkJpCpffSc0T2OxBTn/I7kPPJwMZfuhuxJWHkcNDWtODbhhb+UIPe0H+pac/B8rOwYxHw4M2WNkidBSP4lGMA+t4JY7iUTyKR/EoHsXDDgMAhdGB5g=="
+      }
+    ]
+  },
+  "palettes": [
+    {
+      "id": "vale-ao-luar",
+      "name": "Vale ao luar",
+      "author": "PixelForge Studio",
+      "license": "",
+      "colors": [
+        {
+          "r": 20,
+          "g": 27,
+          "b": 53,
+          "a": 255
+        },
+        {
+          "r": 35,
+          "g": 56,
+          "b": 85,
+          "a": 255
+        },
+        {
+          "r": 48,
+          "g": 92,
+          "b": 112,
+          "a": 255
+        },
+        {
+          "r": 101,
+          "g": 138,
+          "b": 156,
+          "a": 255
+        },
+        {
+          "r": 18,
+          "g": 44,
+          "b": 63,
+          "a": 255
+        },
+        {
+          "r": 72,
+          "g": 69,
+          "b": 91,
+          "a": 255
+        },
+        {
+          "r": 122,
+          "g": 101,
+          "b": 112,
+          "a": 255
+        },
+        {
+          "r": 189,
+          "g": 112,
+          "b": 73,
+          "a": 255
+        },
+        {
+          "r": 245,
+          "g": 81,
+          "b": 70,
+          "a": 255
+        },
+        {
+          "r": 255,
+          "g": 141,
+          "b": 73,
+          "a": 255
+        },
+        {
+          "r": 255,
+          "g": 190,
+          "b": 85,
+          "a": 255
+        },
+        {
+          "r": 255,
+          "g": 233,
+          "b": 145,
+          "a": 255
+        },
+        {
+          "r": 255,
+          "g": 221,
+          "b": 169,
+          "a": 255
+        },
+        {
+          "r": 255,
+          "g": 246,
+          "b": 193,
+          "a": 255
+        }
+      ]
+    }
+  ]
+}

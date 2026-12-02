@@ -1,109 +1,80 @@
+<p align="center">
+  <img src="public/icon.png" alt="Ícone do PixelForge Studio" width="80">
+</p>
+
 # PixelForge Studio
 
-**Plataforma Desktop Inteligente para Criação, Edição e Animação 2D em Pixel Art**
+Crie pixel art, dê movimento aos seus desenhos e prepare imagens para jogos 2D. O PixelForge Studio é um editor em português para **Windows e Android** que funciona offline.
 
-> **Princípio Central:** O software deve ajudar o artista a criar, não retirar dele o controle sobre sua própria arte.
+[**Baixar a versão mais recente**][releases] · [Fazer o primeiro desenho](#seu-primeiro-desenho) · [Ver o editor em ação](#o-editor-em-ação)
 
----
+![Modo Draw no Windows com a cena Fogueira no Vale, quatro camadas e uma paleta de cores](docs/screenshots/01-desenho.jpg)
 
-## 1. Visão Geral
+## Baixar e abrir
 
-O **PixelForge Studio** é uma aplicação desktop **local-first, modular e offline-first** construída com **Tauri 2 (Rust)** e **React + TypeScript (strict)**, projetada para unir a precisão de um editor profissional de pixel art e animação por quadros (*frames*) com assistentes determinísticos e contextuais de criação.
+Na [página da versão mais recente][releases], procure a seção **Assets** (arquivos para baixar) e escolha uma opção.
 
-### Diferenciais Principais
-- **Motor Raster Pixel-Perfect:** Manipulação direta de buffers `Uint8ClampedArray` RGBA sem interpolação indesejada (`nearest-neighbor` garantido).
-- **Três Modos Integrados sobre o Mesmo Documento:**
-  - **Draw Mode:** Foco total em desenho, camadas e paletas.
-  - **Animate Mode:** Foco em timeline de frames, reprodução, *onion skinning* e tags.
-  - **Assist Mode:** Assistentes determinísticos offline (silhueta, análise de contorno, detecção de *jaggies*/*banding*/pixels isolados, sombreamento geométrico e templates de movimento).
-- **Arquitetura Híbrida Eficiente:** Operações interativas em tempo real na memória do motor raster em TypeScript e operações nativas, validação de pacotes e persistência atômica (`.pxforge`) em Rust.
+| Onde você vai usar | Qual arquivo baixar | Como abrir |
+| --- | --- | --- |
+| **Windows 11 (64 bits)** | **Instalador_Setup** (.exe) | Abra o arquivo e siga as etapas da instalação. |
+| **Windows sem instalar** | **Portatil** (.exe) | Abra o arquivo baixado para iniciar o editor. |
+| **Windows com instalador MSI** | **Instalador** (.msi) | Use se você precisa desse tipo de instalador. |
+| **Android** | **Mobile** (.apk) | Baixe o arquivo no celular, toque nele e siga as instruções do Android. |
 
----
+## Seu primeiro desenho
 
-## 2. Stack Tecnológica
+1. No Windows, clique em **Novo** e escolha uma tela pequena, como **32 × 32 pixels**.
+2. No modo **Draw**, escolha uma cor no painel da direita. Use o **Lápis** para pintar um quadradinho por vez. Experimente desenhar uma estrela ou um coração.
+3. Adicione uma **camada** para desenhar um detalhe por cima. Pense nela como uma folha transparente sobre o desenho. Use o ícone de olho para ocultar ou mostrar essa parte.
+4. Use **Arquivos → Salvar Como** para criar um arquivo **.pxforge**. Assim você pode voltar depois e editar as camadas. Para compartilhar o desenho como imagem, escolha **Arquivos → Exportar Frame PNG**.
 
-| Camada | Tecnologias |
-|---|---|
-| **Host Desktop & Nativo** | Tauri 2, Rust (`stable-x86_64-pc-windows-msvc`), Serde |
-| **Interface & Estado** | React 19, TypeScript (`strict: true`), Vite 8, Zustand 5, Zod 4, Lucide Icons |
-| **Estilização** | CSS Modules / CSS Custom Properties (`--pf-*`), Temas Escuro (padrão) e Claro |
-| **Renderização** | HTML5 Canvas 2D Determinístico (`image-rendering: pixelated`), Buffers Tipados RGBA |
-| **Qualidade & Testes** | Vitest, React Testing Library, JSDOM, ESLint, Prettier, Cargo Test, Clippy |
+O exemplo **Fogueira no Vale** tem quatro camadas e quatro quadros. Baixe o projeto e abra em **Arquivos → Selecionar .pxforge**. Em **Animate**, clique em **Play** para ver a chama se mover. [Baixar Fogueira no Vale][demo]
 
----
+## O editor em ação
 
-## 3. Pré-requisitos do Ambiente
+As capturas mostram a versão 2.0.0 para Windows.
 
-- **Sistema Operacional Prioritário:** Windows 11 x64 (compatível com Linux e macOS)
-- **Node.js:** v22+ LTS ou v24+ (`v24.16.0` verificado)
-- **Rust Toolchain:** `stable-x86_64-pc-windows-msvc` (`rustc` / `cargo` 1.85+)
-- **C++ Build Tools:** Visual Studio 2022 Build Tools com workload *Desktop development with C++* e Windows 10/11 SDK
-- **Runtime Web:** Microsoft Edge WebView2 Runtime (nativo no Windows 11)
+### Animar quadro a quadro
 
----
+Cada quadro é uma imagem da animação. No modo **Animate**, adicione ou duplique um quadro na faixa inferior, mude alguns pixels e clique em **Play** para ver o movimento. O **Onion Skin** mostra os quadros vizinhos de forma transparente para ajudar você a comparar posições.
 
-## 4. Instalação e Execução
+![Modo Animate com o segundo quadro da fogueira selecionado e quatro quadros na linha do tempo](docs/screenshots/02-animacao.jpg)
 
-```bash
-# 1. Instalar dependências do frontend
-npm install
+### Transformar uma imagem em pixel art
 
-# 2. Executar o ambiente de desenvolvimento web/UI rápido
-npm run dev
+No painel **Imagem Real → Pixel Art**, escolha um arquivo **PNG, JPG ou WebP**. Ajuste a área que quer manter e compare a imagem original com a prévia. A imagem pode servir de guia para desenhar por cima ou virar uma camada editável. No modo **Assist**, também há ferramentas para criar silhuetas, aplicar contornos e revisar pixels isolados.
 
-# 3. Executar a aplicação desktop completa via Tauri 2
+![Janela de recorte com a imagem original de um lado e o resultado em pixel art do outro](docs/screenshots/03-conversao.png)
+
+### Salvar, compartilhar e levar para um jogo
+
+- **.pxforge** guarda o projeto para continuar editando.
+- **PNG** salva um quadro como imagem. **GIF** reúne os quadros em uma animação pronta para compartilhar.
+- **Spritesheet + JSON** junta os quadros em uma única imagem e inclui um arquivo que indica onde cada quadro está. Há opções para Godot, Unity e Unreal.
+- **Aseprite** permite importar e exportar arquivos de trabalho compatíveis.
+
+![Opções no menu Arquivos para exportar uma folha de quadros, um GIF animado, uma sequência PNG ou um quadro avulso](docs/screenshots/04-exportacao.png)
+
+## Ajuda e documentação
+
+No Windows, abra **Ajuda** ou pressione **F1** para encontrar os tutoriais e o tour guiado.
+
+[Manual do usuário](docs/USER_MANUAL.md) · [Atalhos de teclado](docs/SHORTCUTS.md) · [Notas das versões][all-releases]
+
+<details>
+<summary>Para quem quer desenvolver ou compilar o projeto</summary>
+
+O editor para Windows usa Tauri, Rust e React. O aplicativo para Android usa Flutter. No Windows, use Node.js 22 ou 24, Rust, as ferramentas de compilação C++ do Visual Studio e o WebView2.
+
+~~~bash
+npm ci
 npm run tauri:dev
+~~~
 
-# 4. Executar verificação de tipos, lint e suíte de testes
-npm run typecheck
-npm run lint
-npm run test
-cargo test --manifest-path src-tauri/Cargo.toml
+Use **npm run dev** para visualizar a interface no navegador e **npm run tauri:build** para gerar os instaladores. [Aplicativo Android](mobile_flutter/) · [Arquitetura](ARCHITECTURE.md) · [Requisitos](REQUIREMENTS.md) · [Testes](TESTING.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Checksums](SHA256SUMS.txt).
 
-# 5. Gerar build de produção
-npm run build
-```
+</details>
 
----
-
-## 5. Estrutura do Repositório
-
-```text
-pixelforge-studio/
-├── src/
-│   ├── app/                  # Componente raiz e orquestração da Workspace
-│   ├── components/
-│   │   ├── layout/           # TopMenuBar, StatusBar, RightDock, WorkspaceLayout
-│   │   ├── canvas/           # CanvasViewport interativo pixel-perfect
-│   │   ├── timeline/         # TimelinePanel (frames, cels, playback, onion skin)
-│   │   ├── layers/           # LayerPanel (visibilidade, bloqueio, opacidade, ordem)
-│   │   ├── palette/          # PalettePanel (swatches RGBA, presets, adição de cores)
-│   │   ├── tools/            # ToolBar (ferramentas de desenho e seletor primário/secundário)
-│   │   ├── dialogs/          # NewProjectDialog e modais de confirmação
-│   │   └── assistants/       # AssistantPanel (diagnóstico e criação assistida)
-│   ├── config/               # Identidade configurável da aplicação (appConfig)
-│   ├── core/                 # Domínio, tipos, schemas Zod e paletas padrão
-│   ├── hooks/                # Hooks de atalhos globais (useGlobalShortcuts)
-│   ├── services/             # Ponte IPC com Tauri 2 (tauriBridge)
-│   ├── store/                # Estado global Zustand (editorStore)
-│   ├── styles/               # Tokens visuais e estilos globais do tema criativo
-│   └── tests/                # Testes unitários e de integração (Vitest + RTL)
-├── src-tauri/                # Backend nativo em Rust (Tauri 2)
-│   ├── src/                  # Comandos nativos, validações de segurança e testes Cargo
-│   ├── capabilities/         # Permissões de segurança mínimas do Tauri 2
-│   └── Cargo.toml            # Manifesto Rust
-└── docs/                     # Documentação arquitetural, requisitos, ADRs, roadmap e testes
-```
-
----
-
-## 6. Documentação Oficial (V2.0.0)
-
-- [Manual do Usuário (docs/USER_MANUAL.md)](./docs/USER_MANUAL.md) e [Referência de Atalhos (docs/SHORTCUTS.md)](./docs/SHORTCUTS.md)
-- [Notas de Lançamento v2.0.0 (docs/RELEASE_NOTES.md)](./docs/RELEASE_NOTES.md) e [Checksums SHA-256 (SHA256SUMS.txt)](./SHA256SUMS.txt)
-- [Projeto Exemplo Oficial (`assets/examples/guerreiro_medieval.pxforge`)](./assets/examples/guerreiro_medieval.pxforge)
-- [Requisitos de Software (REQUIREMENTS.md)](./REQUIREMENTS.md) e [Detalhamento SRS](./docs/requirements/software-requirements.md)
-- [Arquitetura do Sistema (ARCHITECTURE.md)](./ARCHITECTURE.md) e [Visão Técnica](./docs/architecture/overview.md)
-- [Master Roadmap (ROADMAP.md)](./ROADMAP.md) e [Backlog Detalhado](./docs/roadmap/master-roadmap.md)
-- [Estratégia de Testes (TESTING.md)](./TESTING.md) e [Plano de Validação](./docs/testing/test-strategy.md)
-- [Registro de Alterações (CHANGELOG.md)](./CHANGELOG.md)
+[releases]: https://github.com/vargasgustavo/PixelArtForge-Studio/releases/latest
+[all-releases]: https://github.com/vargasgustavo/PixelArtForge-Studio/releases
+[demo]: assets/examples/fogueira_no_vale.pxforge?raw=true
