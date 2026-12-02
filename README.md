@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="public/icon.png" alt="Ícone do PixelForge Studio" width="80">
+  <img src="public/icon.png" alt="Ícone do Studio Pixel Art" width="80">
 </p>
 
-# PixelForge Studio
+# Studio Pixel Art
 
-Crie pixel art, dê movimento aos seus desenhos e prepare imagens para jogos 2D. O PixelForge Studio é um editor em português para **Windows e Android** que funciona offline.
+Crie pixel art, dê movimento aos seus desenhos e prepare imagens para jogos 2D. O Studio Pixel Art é um editor em português para **Windows e Android** que funciona offline.
 
 [**Baixar a versão mais recente**][releases] · [Fazer o primeiro desenho](#seu-primeiro-desenho) · [Ver o editor em ação](#o-editor-em-ação)
 
@@ -75,6 +75,6 @@ Use **npm run dev** para visualizar a interface no navegador e **npm run tauri:b
 
 </details>
 
-[releases]: https://github.com/vargasgustavo/PixelArtForge-Studio/releases/latest
-[all-releases]: https://github.com/vargasgustavo/PixelArtForge-Studio/releases
+[releases]: https://github.com/vargasgustavo/Studio-Pixel-Art/releases/latest
+[all-releases]: https://github.com/vargasgustavo/Studio-Pixel-Art/releases
 [demo]: assets/examples/fogueira_no_vale.pxforge?raw=true
