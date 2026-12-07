@@ -1,8 +1,31 @@
-# Notas de Lançamento — PixelForge Studio v2.0.1 (Hardening Carbon, Persistência Atômica Completa & Paridade Total 2.0)
+# Notas de Lançamento — PixelForge Studio v2.1.0 (Paridade Completa Android APK ↔ Desktop, Renderização GPU & SAF Nativo)
 
 **Data de Lançamento:** Dezembro de 2026  
-**Versão:** `2.0.1` (Schema `.pxforge`: `2.0.0` — com migração automática e transparente de projetos `1.0.0`)  
-**Plataformas:** Windows 11 x64 (Portátil `.exe`, Instalador NSIS `.exe`, Instalador `.msi` via Tauri 2) e Android (`.apk` `2.0.1+9` via Flutter 3).
+**Versão:** `2.1.0` (Schema `.pxforge`: `2.0.0` — com migração automática e transparente de projetos `1.0.0`)  
+**Plataformas:** Windows 11 x64 (Portátil `.exe`, Instalador NSIS `.exe`, Instalador `.msi` via Tauri 2) e Android (`.apk` `2.1.0+10` via Flutter 3).
+
+---
+
+## Novidades e Correções da v2.1.0
+
+1. **Galeria e Arquivos Reais no Android (Storage Access Framework):**
+   - Importação de fotos reais (`PNG/JPG/WebP`) da galeria/arquivos do celular diretamente para o conversor **Imagem Real → Pixel Art (PDI completo)**.
+   - Exportação e salvamento real no dispositivo para **`.pxforge`**, **Frame PNG**, **GIF89a**, **Aseprite (`.aseprite`)** e **Spritesheets completos (PNG + JSON para Godot e Unity)**, além de abertura nativa de `.pxforge` e `.aseprite`.
+2. **Renderização GPU Rápida & Gestos Precisos no Mobile:**
+   - Canvas rasterizado em cache `ui.Image` (`FilterQuality.none`) + quadriculado `ImageShader` GPU e memoização de buffers compostos.
+   - Pinça de zoom ancorada no ponto focal real dos dedos, pincéis pares (`2px`/`4px`) alinhados ao Desktop, recorte fiel na referência *Original* e Toast com auto-dismiss (`2.6s`).
+3. **Design System Unificado (*Espírito do Pixel* + *Slate Clean*) & Ergonomia Mobile:**
+   - Paleta consistente `#F43F5E` / `#FBBF24` / `#06B6D4` no Modo Escuro e Tema Claro completo (incluindo Central de Ajuda, Splash, modais e Status Bar Android).
+   - Alvos de toque ampliados, botões para recolher **Timeline** e **Painel Inferior**, dropdowns estilizados e layout responsivo sem overflow em retrato (`360×640`) e paisagem (`640×360`).
+4. **Paridade Completa de Ferramentas & Painéis no APK:**
+   - **Seleção Retangular** com Copiar, Recortar, Colar, Mover Seleção e Apagar Seleção.
+   - **Camadas completas:** Opacidade (`0–100%`), Blend Modes (`Normal`, `Multiply`, `Add`, `Overlay`), Renomear, Duplicar, Subir/Descer e Mesclar Abaixo.
+   - **Timeline avançada:** Duração editável (`ms`), Loop, Direção (`→` / `←` / `⇄ Ping-Pong`) e **Preview Ao Vivo (`1x/2x/4x`)**.
+   - **Paleta & Assistentes:** Círculo Cromático com **HEX, Saturação, Brilho e Harmonias clicáveis**, **Reduzir 8 cores (K-Means++)**, **Direção da Luz** e **Opacidade da Guia**.
+5. **Qualidade & Testes Automatizados (144 testes):**
+   - **Desktop (Vitest + RTL):** 90 testes em 15 suítes (`typecheck`, `eslint` e `vite build` zerados).
+   - **Backend Nativo (Rust/Cargo):** 6 testes aprovados.
+   - **Mobile (Flutter):** 48 testes em 8 suítes dedicadas (`flutter analyze` zerado).
 
 ---
 

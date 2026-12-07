@@ -1,0 +1,334 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pixelforge_mobile/core/android_file_bridge.dart';
+import 'package:pixelforge_mobile/core/pixel_buffer.dart';
+import 'package:pixelforge_mobile/core/png_spritesheet_exporter.dart';
+import 'package:pixelforge_mobile/main.dart';
+import 'package:pixelforge_mobile/state/editor_controller.dart';
+import 'package:pixelforge_mobile/theme/studio_theme.dart';
+
+Future<void> _pumpPastSplash(
+  WidgetTester tester,
+  EditorController ctrl,
+) async {
+  await tester.pumpWidget(PixelForgeMobileApp(controller: ctrl));
+  await tester.tap(find.byKey(const Key('btn-skip-mobile-splash')));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  tearDown(() {
+    AndroidFileBridge.testPickOverride = null;
+    AndroidFileBridge.testSaveOverride = null;
+  });
+
+  group('Correções Críticas & Estilização do APK (Paridade Desktop)', () {
+    test('stampBrush 2px e 4px usa offset (size - 1) ~/ 2 idêntico ao Desktop', () {
+      final buf = PixelBuffer(10, 10);
+      const coral = RGBA(244, 63, 94);
+      buf.stampBrush(5, 5, 2, coral);
+      expect(buf.getPixel(5, 5), coral);
+      expect(buf.getPixel(6, 5), coral);
+      expect(buf.getPixel(5, 6), coral);
+      expect(buf.getPixel(6, 6), coral);
+      expect(buf.getPixel(4, 5).a, 0);
+      expect(buf.getPixel(5, 4).a, 0);
+    });
+
+    test('referência em modo Original aplica recorte efetivo sem distorcer 16:9 em 1:1', () {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Square32', newWidth: 32, newHeight: 32);
+      final widePhoto = PixelBuffer(160, 90);
+      widePhoto.drawRectangle(0, 0, 159, 89, const RGBA(6, 182, 212), filled: true);
+      ctrl.loadReferenceImageBuffer(widePhoto, 'Foto_16_9');
+      ctrl.setReferenceSourceMode(ReferenceSourceMode.original);
+
+      final activeRef = ctrl.activeReferenceBuffer!;
+      // Recorte aspect-locked de 160x90 para grade 32x32 deve ser 90x90 (1:1), não 160x90!
+      expect(activeRef.width, equals(90));
+      expect(activeRef.height, equals(90));
+
+      // Ao aplicar zoom de recorte 2x, o recorte original reduz para 45x45
+      ctrl.setReferenceCrop(zoom: 2.0);
+      final zoomedRef = ctrl.activeReferenceBuffer!;
+      expect(zoomedRef.width, equals(45));
+      expect(zoomedRef.height, equals(45));
+      ctrl.dispose();
+    });
+
+    test('setZoomScale com pivô focal mantém o ponto sob os dedos fixo no viewport', () {
+      final ctrl = EditorController();
+      ctrl.zoomScale = 4.0;
+      ctrl.panOffset = Offset.zero;
+
+      // Ponto focal em (80, -40) relativo ao centro do stage, dobrando o zoom para 8.0
+      ctrl.setZoomScale(
+        8.0,
+        focalLocalOffset: const Offset(80, -40),
+      );
+      expect(ctrl.zoomScale, equals(8.0));
+      // panOffset_new = focal - (focal - 0) * 2 = -focal = (-80, 40)
+      expect(ctrl.panOffset.dx, closeTo(-80.0, 0.01));
+      expect(ctrl.panOffset.dy, closeTo(40.0, 0.01));
+      ctrl.dispose();
+    });
+
+    test('importRealImageBytes decodifica PNG real e converte para Pixel Art', () async {
+      final ctrl = EditorController();
+      final src = PixelBuffer(24, 16);
+      src.drawRectangle(0, 0, 23, 15, const RGBA(244, 63, 94), filled: true);
+      final pngBytes = PngSpritesheetExporter.encodePngRgba(src, scale: 1);
+
+      final ok = await ctrl.importRealImageBytes(pngBytes, 'minha_foto.png');
+      expect(ok, isTrue);
+      expect(ctrl.hasReferenceImage, isTrue);
+      expect(ctrl.referenceImageName, equals('minha_foto'));
+      expect(ctrl.referenceOriginalBuffer!.width, equals(24));
+      expect(ctrl.referenceOriginalBuffer!.height, equals(16));
+      ctrl.dispose();
+    });
+
+    testWidgets('Abrir Galeria importa foto real via SAF e Spritesheet Godot salva PNG + JSON', (tester) async {
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      // 1. Prepara PNG real retornado pela ponte nativa Android
+      final samplePhoto = PixelBuffer(20, 20);
+      samplePhoto.drawRectangle(0, 0, 19, 19, const RGBA(16, 185, 129), filled: true);
+      final pngBytes = PngSpritesheetExporter.encodePngRgba(samplePhoto, scale: 1);
+
+      List<String>? requestedMimes;
+      AndroidFileBridge.testPickOverride = (mimes) async {
+        requestedMimes = mimes;
+        return NativeIoResult.ok(
+          PickedNativeFile(name: 'galeria_heroi.png', bytes: pngBytes),
+        );
+      };
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('btn-mobile-import-real-image')));
+        // Aguarda a decodificação assíncrona real do PNG em dart:ui
+        for (int i = 0; i < 20 && !ctrl.hasReferenceImage; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+      });
+      await tester.pumpAndSettle();
+
+      expect(requestedMimes, contains('image/png'));
+      expect(ctrl.hasReferenceImage, isTrue);
+      expect(ctrl.referenceImageName, equals('galeria_heroi'));
+
+      // 2. Exportação Spritesheet Godot grava TANTO o PNG quanto o JSON reais
+      final savedFiles = <(String name, String mime, int size)>[];
+      AndroidFileBridge.testSaveOverride = (name, mime, bytes) async {
+        savedFiles.add((name, mime, bytes.length));
+        return NativeIoResult.ok(
+          SavedNativeFile(name: name, uri: 'content://downloads/$name'),
+        );
+      };
+
+      await tester.tap(find.byKey(const Key('btn-pxforge-io')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn-mobile-export-spritesheet-godot')));
+      await tester.pumpAndSettle();
+
+      expect(savedFiles.any((f) => f.$2 == 'image/png' && f.$3 > 32), isTrue);
+      expect(savedFiles.any((f) => f.$2 == 'application/json' && f.$3 > 20), isTrue);
+    });
+
+    testWidgets('Toast não bloqueia o canvas ao abrir e desaparece automaticamente após 2.6s', (tester) async {
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      // Ao abrir o estúdio, toast não deve nascer travado cobrindo o canvas
+      expect(find.byKey(const Key('mobile-feedback-toast')), findsNothing);
+
+      // Ao disparar uma ação (zoom), toast aparece imediatamente
+      ctrl.zoomIn();
+      await tester.pump();
+      expect(find.byKey(const Key('mobile-feedback-toast')), findsOneWidget);
+
+      // Após 2.7s, desaparece automaticamente
+      await tester.pump(const Duration(milliseconds: 2700));
+      expect(find.byKey(const Key('mobile-feedback-toast')), findsNothing);
+    });
+
+    testWidgets('Tema Claro respeita paleta Slate Clean na Central de Ajuda mesmo em paisagem 640x360', (tester) async {
+      tester.view.physicalSize = const Size(640, 360);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final ctrl = EditorController();
+      ctrl.toggleTheme(); // Light mode
+      await _pumpPastSplash(tester, ctrl);
+
+      final helpBtn = find.byKey(const Key('btn-mobile-help'));
+      await tester.ensureVisible(helpBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(helpBtn);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final alert = tester.widget<AlertDialog>(find.byType(AlertDialog));
+      expect(alert.backgroundColor, equals(StudioThemePalette.light.bgPanel));
+
+      await tester.tap(find.byKey(const Key('btn-close-mobile-help')));
+      await tester.pumpAndSettle();
+
+      // Recolher Timeline e Inspetor libera área do canvas sem erros
+      final toggleTl = find.byKey(const Key('btn-toggle-timeline'));
+      await tester.ensureVisible(toggleTl);
+      await tester.tap(toggleTl);
+      final toggleInsp = find.byKey(const Key('btn-toggle-inspector'));
+      await tester.ensureVisible(toggleInsp);
+      await tester.tap(toggleInsp);
+      await tester.pump();
+      expect(find.byKey(const Key('btn-play-pause')), findsNothing);
+      expect(find.byKey(const Key('inspector-tab-0')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('Seleção Retangular suporta Copiar, Recortar, Mover região selecionada, Colar e Undo', () {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'SelTest', newWidth: 16, newHeight: 16);
+      const coral = RGBA(244, 63, 94);
+      ctrl.setPrimaryColor(coral);
+      ctrl.paintSinglePixel(2, 2);
+      ctrl.paintSinglePixel(3, 3);
+
+      // Seleciona região (2,2)..(3,3)
+      ctrl.setActiveTool(MobileToolId.selectRect);
+      ctrl.beginStroke(2, 2);
+      ctrl.updateStroke(3, 3);
+      ctrl.endStroke();
+      expect(ctrl.selectionRect, isNotNull);
+      expect(ctrl.selectionRect!.width, equals(2));
+      expect(ctrl.selectionRect!.height, equals(2));
+
+      // Copia e recorta
+      ctrl.copySelection();
+      expect(ctrl.hasSelectionClipboard, isTrue);
+      ctrl.cutSelection();
+      expect(ctrl.activeCelBuffer.getPixel(2, 2).a, equals(0));
+      expect(ctrl.activeCelBuffer.getPixel(3, 3).a, equals(0));
+
+      // Cola novamente e move apenas a seleção +4 em X
+      ctrl.pasteSelection();
+      expect(ctrl.activeCelBuffer.getPixel(2, 2), equals(coral));
+      ctrl.setActiveTool(MobileToolId.move);
+      ctrl.beginStroke(2, 2);
+      ctrl.updateStroke(6, 2);
+      ctrl.endStroke();
+      expect(ctrl.activeCelBuffer.getPixel(2, 2).a, equals(0));
+      expect(ctrl.activeCelBuffer.getPixel(6, 2), equals(coral));
+      expect(ctrl.activeCelBuffer.getPixel(7, 3), equals(coral));
+
+      // Undo restaura antes do movimento
+      ctrl.undo();
+      expect(ctrl.activeCelBuffer.getPixel(2, 2), equals(coral));
+      ctrl.dispose();
+    });
+
+    test('Camadas completas: Opacidade, Blend Mode, Renomear, Duplicar, Reordenar e Mesclar Abaixo', () {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'LayersFull', newWidth: 16, newHeight: 16);
+      const red = RGBA(200, 40, 40);
+      const blue = RGBA(40, 80, 220);
+
+      ctrl.setPrimaryColor(red);
+      ctrl.paintSinglePixel(4, 4);
+      ctrl.renameLayer(ctrl.activeLayerId, 'Base');
+      expect(ctrl.activeLayer.name, equals('Base'));
+
+      // Duplica camada e altera blend mode + opacidade
+      ctrl.duplicateActiveLayer();
+      expect(ctrl.document.layers.length, equals(2));
+      expect(ctrl.activeLayer.name, equals('Base (Cópia)'));
+      ctrl.setLayerBlendMode(ctrl.activeLayerId, 'multiply');
+      ctrl.setLayerOpacity(ctrl.activeLayerId, 50);
+      expect(ctrl.activeLayer.blendMode, equals('multiply'));
+      expect(ctrl.activeLayer.opacity, equals(50));
+
+      // Pinta outro pixel na camada superior e testa Descer / Subir
+      ctrl.setPrimaryColor(blue);
+      ctrl.paintSinglePixel(5, 5);
+      final topId = ctrl.activeLayerId;
+      ctrl.moveActiveLayerDown();
+      expect(ctrl.document.layers.last.id, equals(topId));
+      ctrl.moveActiveLayerUp();
+      expect(ctrl.document.layers.first.id, equals(topId));
+
+      // Mescla abaixo preservando pixels de ambas as camadas
+      ctrl.mergeActiveLayerDown();
+      expect(ctrl.document.layers.length, equals(1));
+      expect(ctrl.activeCelBuffer.getPixel(4, 4).a, equals(255));
+      expect(ctrl.activeCelBuffer.getPixel(5, 5).a, greaterThan(0));
+
+      // Undo desfaz a mesclagem restaurando 2 camadas
+      ctrl.undo();
+      expect(ctrl.document.layers.length, equals(2));
+      ctrl.dispose();
+    });
+
+    test('Quantize K-Means++ e Timeline (Ping-Pong, Reverse, Loop e Duração)', () {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'QuantAnim', newWidth: 16, newHeight: 16);
+      for (int i = 0; i < 16; i++) {
+        ctrl.activeCelBuffer.setPixel(i, 0, RGBA(i * 16, 255 - i * 16, 120));
+      }
+      ctrl.quantizeActiveCel(maxColors: 4);
+      final distinct = <RGBA>{};
+      for (int i = 0; i < 16; i++) {
+        distinct.add(ctrl.activeCelBuffer.getPixel(i, 0));
+      }
+      expect(distinct.length, lessThanOrEqualTo(4));
+
+      // Timeline controles
+      ctrl.addFrame();
+      ctrl.addFrame();
+      ctrl.setActiveFrameDuration(180);
+      expect(ctrl.activeFrame.durationMs, equals(180));
+      ctrl.cyclePlaybackDirection();
+      expect(ctrl.playbackDirection, equals(PlaybackDirection.reverse));
+      ctrl.cyclePlaybackDirection();
+      expect(ctrl.playbackDirection, equals(PlaybackDirection.pingPong));
+      ctrl.toggleLoopPlayback();
+      expect(ctrl.loopPlayback, isFalse);
+      ctrl.dispose();
+    });
+
+    testWidgets('UI expõe Preview Ao Vivo, Duração de Frame e Círculo Cromático com HEX', (tester) async {
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      // Abre Preview Ao Vivo
+      final previewBtn = find.byKey(const Key('btn-mobile-live-preview'));
+      await tester.ensureVisible(previewBtn);
+      await tester.tap(previewBtn);
+      await tester.pump();
+      expect(find.byKey(const Key('mobile-live-preview-panel')), findsOneWidget);
+
+      // Ajusta duração do frame via modal
+      final durBtn = find.byKey(const Key('btn-mobile-frame-duration'));
+      await tester.ensureVisible(durBtn);
+      await tester.tap(durBtn);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('input-frame-duration-ms')), '220');
+      await tester.tap(find.byKey(const Key('btn-confirm-frame-duration')));
+      await tester.pumpAndSettle();
+      expect(ctrl.activeFrame.durationMs, equals(220));
+
+      // Abre Círculo Cromático na aba Paleta e digita código HEX direto
+      await tester.tap(find.byKey(const Key('inspector-tab-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Círculo Cromático'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('input-chromatic-hex')), '#06B6D4');
+      await tester.pump();
+      expect(ctrl.primaryColor, equals(const RGBA(6, 182, 212)));
+    });
+  });
+}

@@ -14,6 +14,21 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
         (c.referenceDisplayMode == ReferenceDisplayMode.underlay ||
             c.referenceDisplayMode == ReferenceDisplayMode.both);
 
+    // Dimensões proporcionais da caixa de referência lateral (sem distorção)
+    double sideRefW = 120.0;
+    double sideRefH = 120.0;
+    double sideRefScale = 1.0;
+    if (refBuf != null && refBuf.width > 0 && refBuf.height > 0) {
+      const maxBox = 160.0;
+      final fitW = math.min(displayW, maxBox);
+      final fitH = math.min(displayH, maxBox);
+      final sX = fitW / refBuf.width;
+      final sY = fitH / refBuf.height;
+      sideRefScale = math.max(0.05, math.min(sX, sY));
+      sideRefW = math.max(16.0, refBuf.width * sideRefScale);
+      sideRefH = math.max(16.0, refBuf.height * sideRefScale);
+    }
+
     final activeLayer = c.activeLayer;
     final showToast = c.feedbackRevision > _dismissedFeedbackRev &&
         c.statusMessage.isNotEmpty;
@@ -21,7 +36,8 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
     final isWarnToast = msgLower.contains('bloquead') ||
         msgLower.contains('oculta') ||
         msgLower.contains('nada para') ||
-        msgLower.contains('erro');
+        msgLower.contains('erro') ||
+        msgLower.contains('falha');
     final isSuccessToast = !isWarnToast &&
         (msgLower.contains('criad') ||
             msgLower.contains('desfeito') ||
@@ -32,9 +48,19 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
             msgLower.contains('capturad') ||
             msgLower.contains('gerado') ||
             msgLower.contains('gravado') ||
+            msgLower.contains('salvo') ||
+            msgLower.contains('importad') ||
+            msgLower.contains('convertida') ||
             msgLower.contains('recuperad'));
 
+    final toastAccent = isWarnToast
+        ? t.danger
+        : isSuccessToast
+            ? t.success
+            : t.accent;
+
     return Stack(
+      key: _stageAreaKey,
       children: [
         Listener(
           behavior: HitTestBehavior.opaque,
@@ -114,9 +140,22 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                     (details.scale - 1.0).abs() < 0.04) {
                   return;
                 }
+                // Calcula pivô focal relativo ao centro do stage para o sprite não fugir dos dedos
+                Offset? focalLocalOffset;
+                final stageBox =
+                    _stageAreaKey.currentContext?.findRenderObject();
+                if (stageBox is RenderBox && stageBox.hasSize) {
+                  final localFocal = stageBox.globalToLocal(details.focalPoint);
+                  final stageCenter = Offset(
+                    stageBox.size.width / 2.0,
+                    stageBox.size.height / 2.0,
+                  );
+                  focalLocalOffset = localFocal - stageCenter;
+                }
                 c.setZoomScale(
                   _pinchBaseZoom * details.scale,
                   focalDelta: details.focalPointDelta,
+                  focalLocalOffset: focalLocalOffset,
                 );
                 return;
               }
@@ -166,9 +205,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               child: Container(
                 width: double.infinity,
                 height: double.infinity,
-                color: c.isDarkTheme
-                    ? const Color(0xFF07090E)
-                    : const Color(0xFFCBD5E1),
+                color: t.bgViewport,
                 child: Center(
                   child: Transform.translate(
                     offset: c.panOffset,
@@ -185,37 +222,41 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                                 key: const Key('mobile-reference-side-panel'),
                                 padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
-                                  color: widget.bgPanel,
+                                  color: t.bgPanel,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                      color: const Color(0xFFF59E0B)),
+                                  border: Border.all(color: t.accentBorder),
                                 ),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      'Ref: ${c.referenceImageName} (${c.referenceSourceMode == ReferenceSourceMode.pixelated ? "Pixel Art" : "Original"})',
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFFF59E0B),
+                                    ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 168),
+                                      child: Text(
+                                        'Ref: ${c.referenceImageName} (${c.referenceSourceMode == ReferenceSourceMode.pixelated ? "Pixel Art" : "Original"})',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: t.accent,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(height: 4),
                                     SizedBox(
-                                      width: math.min(displayW, 160.0),
-                                      height: math.min(displayH, 160.0),
+                                      width: sideRefW,
+                                      height: sideRefH,
                                       child: CustomPaint(
-                                        size: Size(
-                                          math.min(displayW, 160.0),
-                                          math.min(displayH, 160.0),
-                                        ),
+                                        size: Size(sideRefW, sideRefH),
                                         painter: PixelCanvasPainter(
                                           composited: refBuf,
-                                          scale: math.min(displayW, 160.0) /
-                                              refBuf.width,
+                                          compositedImage: _referenceSlot.image,
+                                          checkerTile:
+                                              _checkerCache.tileFor(t.isDark),
+                                          scale: sideRefScale,
                                           showGrid: false,
-                                          isDark: c.isDarkTheme,
+                                          isDark: t.isDark,
+                                          renderRevision: c.referenceRevision,
                                         ),
                                       ),
                                     ),
@@ -228,10 +269,22 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                             width: displayW,
                             height: displayH,
                             decoration: BoxDecoration(
+                              border: Border.all(
+                                color: t.accent.withValues(alpha: 0.65),
+                                width: 1,
+                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.45),
+                                  color: t.isDark
+                                      ? t.accent.withValues(alpha: 0.22)
+                                      : Colors.black.withValues(alpha: 0.16),
                                   blurRadius: 20,
+                                ),
+                                BoxShadow(
+                                  color: Colors.black
+                                      .withValues(alpha: t.isDark ? 0.55 : 0.14),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 8),
                                 ),
                               ],
                             ),
@@ -240,15 +293,26 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                               size: Size(displayW, displayH),
                               painter: PixelCanvasPainter(
                                 composited: c.compositedFrameBuffer,
+                                compositedImage: _compositedSlot.image,
                                 referenceUnderlay:
                                     showUnderlayRef ? refBuf : null,
+                                referenceUnderlayImage: showUnderlayRef
+                                    ? _referenceSlot.image
+                                    : null,
                                 referenceOpacity: c.referenceOpacity,
-                                onion:
-                                    c.showOnionSkin ? c.onionSkinBuffer : null,
+                                onion: c.showOnionSkin
+                                    ? c.onionSkinBuffer
+                                    : null,
+                                onionImage:
+                                    c.showOnionSkin ? _onionSlot.image : null,
                                 overlay: c.previewOverlayBuffer,
+                                overlayImage: _overlaySlot.image,
+                                checkerTile: _checkerCache.tileFor(t.isDark),
+                                selectionRect: c.selectionRect,
                                 scale: c.zoomScale,
                                 showGrid: c.showGrid,
-                                isDark: c.isDarkTheme,
+                                isDark: t.isDark,
+                                renderRevision: c.renderRevision,
                               ),
                             ),
                           ),
@@ -262,82 +326,89 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
           ),
         ),
 
-        // Banner Rápido de Desbloqueio quando a Camada Ativa está Bloqueada ou Oculta
+        // Banner Rápido de Desbloqueio (respeita margem direita do Zoom Pill em telas estreitas)
         if (activeLayer.locked || !activeLayer.visible)
           Positioned(
             left: 10,
+            right: 170,
             top: 8,
-            child: InkWell(
-              key: const Key('btn-mobile-unlock-layer-banner'),
-              onTap: () {
-                if (activeLayer.locked) {
-                  c.toggleLayerLock(activeLayer.id);
-                }
-                if (!activeLayer.visible) {
-                  c.toggleLayerVisibility(activeLayer.id);
-                }
-              },
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xEE1A1016),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: const Color(0xFFF43F5E)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      activeLayer.locked ? Icons.lock_open : Icons.visibility,
-                      size: 13,
-                      color: const Color(0xFFF43F5E),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      activeLayer.locked
-                          ? 'Camada Bloqueada (Toque para liberar)'
-                          : 'Camada Oculta (Toque para exibir)',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFFFDA4AF),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                key: const Key('btn-mobile-unlock-layer-banner'),
+                onTap: () {
+                  if (activeLayer.locked) {
+                    c.toggleLayerLock(activeLayer.id);
+                  }
+                  if (!activeLayer.visible) {
+                    c.toggleLayerVisibility(activeLayer.id);
+                  }
+                },
+                borderRadius: BorderRadius.circular(99),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: t.dangerBg,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: t.danger),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        activeLayer.locked ? Icons.lock_open : Icons.visibility,
+                        size: 14,
+                        color: t.danger,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          activeLayer.locked
+                              ? 'Camada Bloqueada (Liberar)'
+                              : 'Camada Oculta (Exibir)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                            color: t.dangerText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
 
-        // Floating HUD Feedback Toast
+        // Floating HUD Feedback Toast (auto-dismiss após 2.6s + fechamento por toque)
         if (showToast)
           Positioned(
             left: 12,
             right: 12,
-            bottom: 8,
+            bottom: 10,
             child: Center(
               child: InkWell(
                 key: const Key('mobile-feedback-toast'),
-                onTap: () => _refreshUi(
-                    () => _dismissedFeedbackRev = c.feedbackRevision),
+                onTap: () {
+                  _toastAutoDismissTimer?.cancel();
+                  _refreshUi(
+                      () => _dismissedFeedbackRev = c.feedbackRevision);
+                },
                 borderRadius: BorderRadius.circular(99),
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
-                    color: const Color(0xEB0F141E),
+                    color: t.bgHud,
                     borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                      color: isWarnToast
-                          ? const Color(0xFFF43F5E)
-                          : isSuccessToast
-                              ? const Color(0xFF10B981)
-                              : const Color(0xFFF59E0B),
-                    ),
-                    boxShadow: const [
+                    border: Border.all(color: toastAccent),
+                    boxShadow: [
                       BoxShadow(
-                        color: Color(0x88000000),
+                        color: Colors.black
+                            .withValues(alpha: t.isDark ? 0.5 : 0.16),
                         blurRadius: 12,
                       ),
                     ],
@@ -351,12 +422,8 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                             : isSuccessToast
                                 ? Icons.check_circle_outline
                                 : Icons.touch_app_outlined,
-                        size: 14,
-                        color: isWarnToast
-                            ? const Color(0xFFF43F5E)
-                            : isSuccessToast
-                                ? const Color(0xFF10B981)
-                                : const Color(0xFFF59E0B),
+                        size: 15,
+                        color: toastAccent,
                       ),
                       const SizedBox(width: 6),
                       Flexible(
@@ -364,10 +431,10 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                           c.statusMessage,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10.5,
+                          style: TextStyle(
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFFF8FAFC),
+                            color: t.textPrimary,
                           ),
                         ),
                       ),
@@ -378,7 +445,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
             ),
           ),
 
-        // Floating HUD Zoom Pill
+        // Floating HUD Zoom Pill (alvos de toque confortáveis >= 30x30dp)
         Positioned(
           right: 10,
           top: 8,
@@ -388,11 +455,17 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               c.resetViewport();
             },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               decoration: BoxDecoration(
-                color: widget.bgPanel.withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: widget.borderCol),
+                color: t.bgHud,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: t.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: t.isDark ? 0.35 : 0.1),
+                    blurRadius: 8,
+                  ),
+                ],
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -400,41 +473,207 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                   InkWell(
                     key: const Key('btn-mobile-zoom-out'),
                     onTap: c.zoomOut,
-                    child: Icon(Icons.remove,
-                        size: 16, color: widget.textSecondary),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(Icons.remove, size: 17, color: t.textSecondary),
+                    ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
                       '${(c.zoomScale * 100).round()}%',
                       key: const Key('mobile-zoom-readout'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFFF59E0B),
+                        color: t.accent,
                       ),
                     ),
                   ),
                   InkWell(
                     key: const Key('btn-mobile-zoom-in'),
                     onTap: c.zoomIn,
-                    child:
-                        Icon(Icons.add, size: 16, color: widget.textSecondary),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(Icons.add, size: 17, color: t.textSecondary),
+                    ),
                   ),
-                  const SizedBox(width: 6),
                   InkWell(
                     key: const Key('btn-mobile-zoom-reset'),
                     onTap: c.resetViewport,
-                    child: Icon(Icons.center_focus_strong,
-                        size: 15, color: widget.textSecondary),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(Icons.center_focus_strong,
+                          size: 16, color: t.textSecondary),
+                    ),
                   ),
                 ],
               ),
             ),
           ),
         ),
+
+        // Mini Painel Flutuante de Preview Ao Vivo (Paridade com AnimationPreviewPanel do Desktop)
+        if (c.showLivePreview)
+          Positioned(
+            right: 10,
+            bottom: 10,
+            child: _buildLivePreviewCard(),
+          ),
       ],
+    );
+  }
+
+  Widget _buildLivePreviewCard() {
+    final maxDim = math.max(1, math.max(c.width, c.height));
+    final desiredScale = c.livePreviewScale.toDouble();
+    final clampedScale = math.min(desiredScale, 96.0 / maxDim);
+    final pvW = math.max(24.0, c.width * clampedScale);
+    final pvH = math.max(24.0, c.height * clampedScale);
+    final frameIdx =
+        c.document.frames.indexWhere((f) => f.id == c.activeFrameId);
+    final safeIdx = frameIdx < 0 ? 0 : frameIdx;
+
+    return Container(
+      key: const Key('mobile-live-preview-panel'),
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: t.bgHud,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: t.accentBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: t.isDark ? 0.5 : 0.16),
+            blurRadius: 14,
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.visibility_outlined, size: 12, color: t.accent),
+              const SizedBox(width: 4),
+              Text(
+                'Preview ${c.livePreviewScale}x',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: t.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              for (final sc in [1, 2, 4])
+                Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: InkWell(
+                    onTap: () => c.setLivePreviewScale(sc),
+                    borderRadius: BorderRadius.circular(4),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: c.livePreviewScale == sc
+                            ? t.accentSoft
+                            : t.bgElevated,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color:
+                              c.livePreviewScale == sc ? t.accent : t.border,
+                        ),
+                      ),
+                      child: Text(
+                        '${sc}x',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: c.livePreviewScale == sc
+                              ? t.accent
+                              : t.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 4),
+              InkWell(
+                key: const Key('btn-mobile-close-live-preview'),
+                onTap: c.toggleLivePreview,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Icon(Icons.close, size: 13, color: t.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: t.bgViewport,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: t.border),
+            ),
+            child: SizedBox(
+              width: pvW,
+              height: pvH,
+              child: CustomPaint(
+                size: Size(pvW, pvH),
+                painter: PixelCanvasPainter(
+                  composited: c.compositedFrameBuffer,
+                  compositedImage: _compositedSlot.image,
+                  checkerTile: _checkerCache.tileFor(t.isDark),
+                  scale: clampedScale,
+                  showGrid: false,
+                  isDark: t.isDark,
+                  renderRevision: c.renderRevision,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '#${safeIdx + 1}/${c.document.frames.length} • ${c.activeFrame.durationMs}ms',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 9.5,
+                  color: t.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: c.togglePlayback,
+                borderRadius: BorderRadius.circular(4),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(
+                    c.isPlaying ? Icons.pause : Icons.play_arrow,
+                    size: 14,
+                    color: t.accent,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: c.restartPlayback,
+                borderRadius: BorderRadius.circular(4),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(Icons.replay, size: 13, color: t.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

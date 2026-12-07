@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'core/android_file_bridge.dart';
 import 'core/assistants_engine.dart';
 import 'core/brand_emblem_data.dart';
 import 'core/pixel_buffer.dart';
 import 'core/png_spritesheet_exporter.dart';
+import 'core/sprite_document.dart';
 import 'state/editor_controller.dart';
+import 'theme/studio_theme.dart';
 import 'widgets/canvas_painters.dart';
 import 'widgets/splash_overlay.dart';
 
@@ -58,41 +61,38 @@ class _PixelForgeMobileAppState extends State<PixelForgeMobileApp> {
   @override
   Widget build(BuildContext context) {
     final dark = _ctrl.isDarkTheme;
-    final bgApp = dark ? const Color(0xFF0C0812) : const Color(0xFFE2E8F0);
-    final bgPanel = dark ? const Color(0xFF150F1F) : const Color(0xFFF8FAFC);
-    final bgElevated = dark ? const Color(0xFF261B38) : const Color(0xFFFFFFFF);
-    final borderCol = dark ? const Color(0xFF35254D) : const Color(0xFFCBD5E1);
-    final textPrimary =
-        dark ? const Color(0xFFFFF1F2) : const Color(0xFF0F172A);
-    final textSecondary =
-        dark ? const Color(0xFFCBD5E1) : const Color(0xFF334155);
-    const accent = Color(0xFFF43F5E);
-    const cyan = Color(0xFF06B6D4);
+    final palette = StudioThemePalette.of(dark);
+
+    final themeData = ThemeData(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      scaffoldBackgroundColor: palette.bgApp,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: palette.accent,
+        brightness: dark ? Brightness.dark : Brightness.light,
+        primary: palette.accent,
+        secondary: palette.turquoise,
+        surface: palette.bgPanel,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: palette.bgPanel,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: palette.border),
+        ),
+      ),
+      useMaterial3: true,
+    );
 
     return MaterialApp(
       title: 'PixelForge Studio Mobile',
       debugShowCheckedModeBanner: false,
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-      theme: ThemeData(
-        brightness: dark ? Brightness.dark : Brightness.light,
-        scaffoldBackgroundColor: bgApp,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: accent,
-          brightness: dark ? Brightness.dark : Brightness.light,
-          primary: accent,
-          secondary: cyan,
-          surface: bgPanel,
-        ),
-        useMaterial3: true,
-      ),
+      theme: themeData,
+      darkTheme: themeData,
       home: PixelForgeMobileHome(
         ctrl: _ctrl,
-        bgApp: bgApp,
-        bgPanel: bgPanel,
-        bgElevated: bgElevated,
-        borderCol: borderCol,
-        textPrimary: textPrimary,
-        textSecondary: textSecondary,
+        palette: palette,
       ),
     );
   }
@@ -100,22 +100,12 @@ class _PixelForgeMobileAppState extends State<PixelForgeMobileApp> {
 
 class PixelForgeMobileHome extends StatefulWidget {
   final EditorController ctrl;
-  final Color bgApp;
-  final Color bgPanel;
-  final Color bgElevated;
-  final Color borderCol;
-  final Color textPrimary;
-  final Color textSecondary;
+  final StudioThemePalette palette;
 
   const PixelForgeMobileHome({
     super.key,
     required this.ctrl,
-    required this.bgApp,
-    required this.bgPanel,
-    required this.bgElevated,
-    required this.borderCol,
-    required this.textPrimary,
-    required this.textSecondary,
+    required this.palette,
   });
 
   @override
@@ -126,10 +116,13 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
     with WidgetsBindingObserver {
   int _bottomInspectorTab = 0; // 0: Camadas, 1: Paleta, 2: Assistentes
   SilhouetteCategory _selectedCategory = SilhouetteCategory.humanoid;
-  final LightDirection _selectedLight = LightDirection.topLeft;
+  LightDirection _selectedLight = LightDirection.topLeft;
   String _selectedAnimTemplate = 'walk';
   bool _isSplashOpen = true;
+  bool _inspectorCollapsed = false;
+  bool _timelineCollapsed = false;
 
+  final GlobalKey _stageAreaKey = GlobalKey();
   final GlobalKey _canvasPaintKey = GlobalKey();
   final Map<int, Offset> _activePointers = {};
   int _maxPointersInGesture = 0;
@@ -137,20 +130,63 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
   double _maxPointerTravel = 0.0;
   double _pinchBaseZoom = 10.0;
   bool _isMultiTouchPinching = false;
-  int _dismissedFeedbackRev = -1;
+
+  late int _dismissedFeedbackRev;
+  int _lastObservedFeedbackRev = 0;
+  Timer? _toastAutoDismissTimer;
+
+  // Caches GPU (ui.Image) — evita dezenas de milhares de drawRect por frame
+  final PixelRasterSlot _compositedSlot = PixelRasterSlot();
+  final PixelRasterSlot _onionSlot = PixelRasterSlot();
+  final PixelRasterSlot _overlaySlot = PixelRasterSlot();
+  final PixelRasterSlot _referenceSlot = PixelRasterSlot();
+  final CheckerboardTileCache _checkerCache = CheckerboardTileCache();
+  int _overlayRevision = 0;
+  PixelBuffer? _lastOverlayRef;
 
   EditorController get c => widget.ctrl;
+  StudioThemePalette get t => widget.palette;
 
   @override
   void initState() {
     super.initState();
+    _dismissedFeedbackRev = c.feedbackRevision;
+    _lastObservedFeedbackRev = c.feedbackRevision;
+    c.addListener(_onControllerNotification);
     WidgetsBinding.instance.addObserver(this);
     unawaited(c.checkDiskRecovery());
   }
 
+  void _onControllerNotification() {
+    if (!mounted) return;
+    if (c.feedbackRevision != _lastObservedFeedbackRev) {
+      _lastObservedFeedbackRev = c.feedbackRevision;
+      _scheduleToastAutoDismiss(c.feedbackRevision);
+    }
+  }
+
+  void _scheduleToastAutoDismiss(int rev) {
+    _toastAutoDismissTimer?.cancel();
+    _toastAutoDismissTimer = Timer(const Duration(milliseconds: 2600), () {
+      if (!mounted) return;
+      if (c.feedbackRevision == rev && _dismissedFeedbackRev < rev) {
+        setState(() {
+          _dismissedFeedbackRev = rev;
+        });
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _toastAutoDismissTimer?.cancel();
+    c.removeListener(_onControllerNotification);
     WidgetsBinding.instance.removeObserver(this);
+    _compositedSlot.dispose();
+    _onionSlot.dispose();
+    _overlaySlot.dispose();
+    _referenceSlot.dispose();
+    _checkerCache.dispose();
     super.dispose();
   }
 
@@ -175,33 +211,73 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
     }
   }
 
+  void _syncGpuCaches() {
+    void onDecoded() {
+      if (mounted) setState(() {});
+    }
+
+    _checkerCache.ensureLoaded(t.isDark, onDecoded);
+    _compositedSlot.sync(c.compositedFrameBuffer, c.renderRevision, onDecoded);
+    _onionSlot.sync(
+      c.showOnionSkin ? c.onionSkinBuffer : null,
+      c.renderRevision,
+      onDecoded,
+    );
+    if (!identical(c.previewOverlayBuffer, _lastOverlayRef)) {
+      _lastOverlayRef = c.previewOverlayBuffer;
+      _overlayRevision++;
+    }
+    _overlaySlot.sync(c.previewOverlayBuffer, _overlayRevision, onDecoded);
+    _referenceSlot.sync(
+      c.hasReferenceImage ? c.activeReferenceBuffer : null,
+      c.referenceRevision,
+      onDecoded,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: widget.bgApp,
-      body: Stack(
-        children: [
-          SafeArea(
-            child: Column(
-              children: [
-                _buildTopBar(context),
-                _buildModeAndToolBar(context),
-                Expanded(
-                  child: _buildCanvasStage(context),
-                ),
-                _buildTimelineStrip(context),
-                _buildBottomInspector(context),
-                _buildStatusBar(),
-              ],
+    _syncGpuCaches();
+    final overlayStyle = t.isDark
+        ? SystemUiOverlayStyle.light.copyWith(
+            statusBarColor: t.bgApp,
+            systemNavigationBarColor: t.bgApp,
+            systemNavigationBarIconBrightness: Brightness.light,
+          )
+        : SystemUiOverlayStyle.dark.copyWith(
+            statusBarColor: t.bgApp,
+            systemNavigationBarColor: t.bgApp,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Scaffold(
+        backgroundColor: t.bgApp,
+        body: Stack(
+          children: [
+            SafeArea(
+              child: Column(
+                children: [
+                  _buildTopBar(context),
+                  _buildModeAndToolBar(context),
+                  Expanded(
+                    child: _buildCanvasStage(context),
+                  ),
+                  if (!_timelineCollapsed) _buildTimelineStrip(context),
+                  if (!_inspectorCollapsed) _buildBottomInspector(context),
+                  _buildStatusBar(),
+                ],
+              ),
             ),
-          ),
-          if (_isSplashOpen)
-            PixelBootSplashOverlay(
-              ctrl: c,
-              isDarkTheme: c.isDarkTheme,
-              onComplete: () => _refreshUi(() => _isSplashOpen = false),
-            ),
-        ],
+            if (_isSplashOpen)
+              PixelBootSplashOverlay(
+                ctrl: c,
+                isDarkTheme: c.isDarkTheme,
+                onComplete: () => _refreshUi(() => _isSplashOpen = false),
+              ),
+          ],
+        ),
       ),
     );
   }

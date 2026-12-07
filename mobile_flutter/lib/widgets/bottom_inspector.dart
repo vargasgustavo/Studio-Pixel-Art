@@ -1,6 +1,34 @@
 part of '../main.dart';
 
 extension _BottomInspectorExt on _PixelForgeMobileHomeState {
+  Future<void> _handleImportRealImage(BuildContext context) async {
+    final picked = await AndroidFileBridge.pickImage();
+    if (!mounted) return;
+
+    switch (picked.status) {
+      case NativeIoStatus.ok:
+        final file = picked.data!;
+        await c.importRealImageBytes(
+          file.bytes,
+          file.name,
+          displayMode: ReferenceDisplayMode.both,
+        );
+        return;
+      case NativeIoStatus.cancelled:
+        return;
+      case NativeIoStatus.unavailable:
+        // Fallback em ambiente sem Activity Android (ex.: testes automatizados / desktop preview)
+        c.loadSampleRealImage('portrait', displayMode: ReferenceDisplayMode.both);
+        return;
+      case NativeIoStatus.error:
+        c.statusMessage =
+            'Falha ao abrir imagem da galeria: ${picked.errorMessage ?? "erro desconhecido"}';
+        c.feedbackRevision++;
+        _refreshUi(() {});
+        return;
+    }
+  }
+
   Widget _buildBottomInspector(BuildContext context) {
     final mq = MediaQuery.of(context);
     final usableHeight =
@@ -10,46 +38,52 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
     }
     final isCompactHeight = usableHeight < 480;
     final inspectorHeight =
-        isCompactHeight ? math.max(106.0, usableHeight * 0.32) : 178.0;
+        isCompactHeight ? math.max(106.0, usableHeight * 0.32) : 202.0;
 
     return Container(
       height: inspectorHeight,
       decoration: BoxDecoration(
-        color: widget.bgPanel,
-        border: Border(top: BorderSide(color: widget.borderCol)),
+        color: t.bgPanel,
+        border: Border(top: BorderSide(color: t.border)),
       ),
       child: Column(
         children: [
           // 1. DESTAQUE: Barra Rápida Imagem Real -> Pixel Art & PDI Completo (5 perfis + K-Means++)
           if (!isCompactHeight)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: const BoxDecoration(
-                color: Color(0x1AF59E0B),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: t.goldSoft,
                 border: Border(
-                  bottom: BorderSide(color: Color(0x55F59E0B)),
+                  bottom: BorderSide(color: t.gold.withValues(alpha: 0.38)),
                 ),
               ),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    const Icon(Icons.auto_awesome,
-                        size: 13, color: Color(0xFFF59E0B)),
+                    Icon(Icons.auto_awesome, size: 14, color: t.gold),
                     const SizedBox(width: 4),
-                    const Text(
-                      'DESTAQUE • Imagem Real → Pixel Art:',
+                    Text(
+                      'Imagem Real → Pixel Art:',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFFF59E0B),
+                        color: t.gold,
                       ),
                     ),
                     const SizedBox(width: 6),
                     _actionChip(
-                      label: 'Importar Imagem',
+                      key: const Key('btn-mobile-import-real-image'),
+                      label: 'Abrir Galeria',
                       icon: Icons.add_photo_alternate_outlined,
                       active: c.hasReferenceImage,
+                      onTap: () => unawaited(_handleImportRealImage(context)),
+                    ),
+                    _actionChip(
+                      key: const Key('btn-mobile-import-sample-image'),
+                      label: 'Exemplo',
+                      icon: Icons.photo_library_outlined,
                       onTap: () => c.loadSampleRealImage('portrait',
                           displayMode: ReferenceDisplayMode.both),
                     ),
@@ -132,7 +166,8 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: widget.borderCol)),
+              color: t.bgPanelHeader,
+              border: Border(bottom: BorderSide(color: t.border)),
             ),
             child: Row(
               children: [
@@ -145,7 +180,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                     Icons.palette_outlined),
                 const SizedBox(width: 6),
                 _inspectorTabBtn(
-                    2, 'Assistentes Inteligentes', Icons.auto_awesome),
+                    2, 'Assistentes', Icons.auto_awesome),
               ],
             ),
           ),
@@ -170,14 +205,15 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
       child: InkWell(
         key: Key('inspector-tab-$idx'),
         onTap: () => _refreshUi(() => _bottomInspectorTab = idx),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(6),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          constraints: const BoxConstraints(minHeight: 28),
+          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
           decoration: BoxDecoration(
-            color: active ? widget.bgElevated : Colors.transparent,
-            borderRadius: BorderRadius.circular(5),
+            color: active ? t.accentSoft : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(
-              color: active ? const Color(0xFFF59E0B) : Colors.transparent,
+              color: active ? t.accent : Colors.transparent,
             ),
           ),
           child: Row(
@@ -185,8 +221,8 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             children: [
               Icon(
                 icon,
-                size: 13,
-                color: active ? const Color(0xFFF59E0B) : widget.textSecondary,
+                size: 14,
+                color: active ? t.accent : t.textSecondary,
               ),
               const SizedBox(width: 4),
               Flexible(
@@ -196,8 +232,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
-                    color:
-                        active ? const Color(0xFFF59E0B) : widget.textSecondary,
+                    color: active ? t.accent : t.textSecondary,
                   ),
                 ),
               ),
@@ -209,100 +244,230 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
   }
 
   Widget _buildLayersInspector() {
-    return Row(
+    final active = c.activeLayer;
+    final activeIdx =
+        c.document.layers.indexWhere((l) => l.id == c.activeLayerId);
+    final canMoveUp = activeIdx > 0;
+    final canMoveDown =
+        activeIdx >= 0 && activeIdx < c.document.layers.length - 1;
+
+    return Column(
       children: [
-        Expanded(
-          child: ListView.separated(
-            itemCount: c.document.layers.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 4),
-            itemBuilder: (_, idx) {
-              final layer = c.document.layers[idx];
-              final selected = layer.id == c.activeLayerId;
-              return InkWell(
-                onTap: () => c.selectLayer(layer.id),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? const Color(0x22F59E0B)
-                        : widget.bgElevated,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(
-                      color: selected
-                          ? const Color(0xFFF59E0B)
-                          : widget.borderCol,
-                    ),
+        // Barra de Propriedades da Camada Ativa (Opacidade, Blend Mode, Renomear, Duplicar, Ordem, Mesclar)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              Text(
+                'Opac. ${active.opacity}%',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: t.textSecondary,
+                ),
+              ),
+              SizedBox(
+                width: 92,
+                height: 28,
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 2.5,
+                    thumbShape:
+                        const RoundSliderThumbShape(enabledThumbRadius: 6),
+                    overlayShape:
+                        const RoundSliderOverlayShape(overlayRadius: 12),
                   ),
-                  child: Row(
-                    children: [
-                      InkWell(
-                        onTap: () => c.toggleLayerVisibility(layer.id),
-                        child: Icon(
-                          layer.visible
-                              ? Icons.visibility
-                              : Icons.visibility_off,
-                          size: 15,
-                          color: widget.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      InkWell(
-                        onTap: () => c.toggleLayerLock(layer.id),
-                        child: Icon(
-                          layer.locked ? Icons.lock : Icons.lock_open,
-                          size: 14,
-                          color: widget.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          layer.name,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: widget.textPrimary,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${layer.opacity}%',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10,
-                          color: widget.textSecondary,
-                        ),
-                      ),
-                    ],
+                  child: Slider(
+                    key: const Key('slider-mobile-layer-opacity'),
+                    value: active.opacity.toDouble(),
+                    min: 0,
+                    max: 100,
+                    onChanged: (v) =>
+                        c.setLayerOpacity(active.id, v.round()),
                   ),
                 ),
-              );
-            },
+              ),
+              const SizedBox(width: 4),
+              _styledDropdown<String>(
+                value: const {'normal', 'multiply', 'add', 'overlay'}
+                        .contains(active.blendMode)
+                    ? active.blendMode
+                    : 'normal',
+                items: const [
+                  DropdownMenuItem(value: 'normal', child: Text('Normal')),
+                  DropdownMenuItem(value: 'multiply', child: Text('Multiply')),
+                  DropdownMenuItem(value: 'add', child: Text('Add')),
+                  DropdownMenuItem(value: 'overlay', child: Text('Overlay')),
+                ],
+                onChanged: (mode) {
+                  if (mode != null) {
+                    c.setLayerBlendMode(active.id, mode);
+                  }
+                },
+              ),
+              const SizedBox(width: 6),
+              _actionChip(
+                key: const Key('btn-mobile-layer-rename'),
+                label: 'Renomear',
+                icon: Icons.edit_outlined,
+                onTap: () => _showRenameLayerDialog(context, active),
+              ),
+              _actionChip(
+                key: const Key('btn-mobile-layer-duplicate'),
+                label: 'Duplicar',
+                icon: Icons.copy_all_outlined,
+                onTap: c.duplicateActiveLayer,
+              ),
+              if (canMoveUp)
+                _actionChip(
+                  key: const Key('btn-mobile-layer-up'),
+                  label: 'Subir',
+                  icon: Icons.arrow_upward,
+                  onTap: c.moveActiveLayerUp,
+                ),
+              if (canMoveDown) ...[
+                _actionChip(
+                  key: const Key('btn-mobile-layer-down'),
+                  label: 'Descer',
+                  icon: Icons.arrow_downward,
+                  onTap: c.moveActiveLayerDown,
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-layer-merge'),
+                  label: 'Mesclar ↓',
+                  icon: Icons.merge_type,
+                  active: true,
+                  onTap: c.mergeActiveLayerDown,
+                ),
+              ],
+            ],
           ),
         ),
-        const SizedBox(width: 8),
-        SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
+        const SizedBox(height: 5),
+        Expanded(
+          child: Row(
             children: [
-              _actionChip(
-                label: '+ Camada',
-                icon: Icons.add,
-                onTap: c.addLayer,
+              Expanded(
+                child: ListView.separated(
+                  itemCount: c.document.layers.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 5),
+                  itemBuilder: (_, idx) {
+                    final layer = c.document.layers[idx];
+                    final selected = layer.id == c.activeLayerId;
+                    return InkWell(
+                      onTap: () => c.selectLayer(layer.id),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: selected ? t.accentSoft : t.bgElevated,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: selected ? t.accent : t.border,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            InkWell(
+                              onTap: () => c.toggleLayerVisibility(layer.id),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  layer.visible
+                                      ? Icons.visibility
+                                      : Icons.visibility_off,
+                                  size: 16,
+                                  color: layer.visible
+                                      ? t.textSecondary
+                                      : t.danger,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => c.toggleLayerLock(layer.id),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  layer.locked ? Icons.lock : Icons.lock_open,
+                                  size: 15,
+                                  color: layer.locked
+                                      ? t.danger
+                                      : t.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                layer.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: t.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (layer.blendMode != 'normal')
+                              Padding(
+                                padding: const EdgeInsets.only(right: 5),
+                                child: Text(
+                                  layer.blendMode.toUpperCase(),
+                                  style: TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color: t.turquoise,
+                                  ),
+                                ),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Text(
+                                '${layer.opacity}%',
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 10,
+                                  color: t.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-              const SizedBox(height: 4),
-              _actionChip(
-                label: 'Limpar',
-                icon: Icons.cleaning_services_outlined,
-                onTap: c.clearActiveCel,
-              ),
-              const SizedBox(height: 4),
-              _actionChip(
-                label: 'Excluir',
-                icon: Icons.delete_outline,
-                onTap: c.removeActiveLayer,
+              const SizedBox(width: 8),
+              SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _actionChip(
+                      label: '+ Camada',
+                      icon: Icons.add,
+                      onTap: c.addLayer,
+                    ),
+                    const SizedBox(height: 4),
+                    _actionChip(
+                      label: 'Limpar',
+                      icon: Icons.cleaning_services_outlined,
+                      onTap: c.clearActiveCel,
+                    ),
+                    const SizedBox(height: 4),
+                    _actionChip(
+                      label: 'Excluir',
+                      icon: Icons.delete_outline,
+                      onTap: c.removeActiveLayer,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -316,11 +481,11 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
       children: [
         Expanded(
           child: GridView.builder(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 8,
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 46,
               crossAxisSpacing: 5,
               mainAxisSpacing: 5,
-              childAspectRatio: 1.5,
+              childAspectRatio: 1.35,
             ),
             itemCount: c.activePalette.colors.length,
             itemBuilder: (_, idx) {
@@ -330,17 +495,18 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               return InkWell(
                 onTap: () => c.setPrimaryColor(swatch),
                 onLongPress: () => c.setSecondaryColor(swatch),
+                borderRadius: BorderRadius.circular(5),
                 child: Container(
                   decoration: BoxDecoration(
                     color: swatch.toColor(),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(5),
                     border: Border.all(
                       color: isPrimary
-                          ? const Color(0xFFF59E0B)
+                          ? t.accent
                           : isSecondary
-                              ? const Color(0xFF38BDF8)
-                              : widget.borderCol,
-                      width: (isPrimary || isSecondary) ? 2.0 : 1.0,
+                              ? t.turquoise
+                              : t.border,
+                      width: (isPrimary || isSecondary) ? 2.2 : 1.0,
                     ),
                   ),
                 ),
@@ -348,7 +514,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             },
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 5),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -365,33 +531,45 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   padding: const EdgeInsets.only(right: 4),
                   child: InkWell(
                     onTap: () => c.selectPalette(preset.id),
+                    borderRadius: BorderRadius.circular(6),
                     child: Container(
+                      constraints: const BoxConstraints(minHeight: 28),
+                      alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 3),
+                          horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
                         color: c.document.activePaletteId == preset.id
-                            ? const Color(0x28F59E0B)
-                            : widget.bgElevated,
-                        borderRadius: BorderRadius.circular(4),
+                            ? t.accentSoft
+                            : t.bgElevated,
+                        borderRadius: BorderRadius.circular(6),
                         border: Border.all(
                           color: c.document.activePaletteId == preset.id
-                              ? const Color(0xFFF59E0B)
-                              : widget.borderCol,
+                              ? t.accent
+                              : t.border,
                         ),
                       ),
                       child: Text(
                         preset.name,
                         style: TextStyle(
-                          fontSize: 9.5,
+                          fontSize: 10,
+                          fontWeight: c.document.activePaletteId == preset.id
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: c.document.activePaletteId == preset.id
-                              ? const Color(0xFFF59E0B)
-                              : widget.textSecondary,
+                              ? t.accent
+                              : t.textSecondary,
                         ),
                       ),
                     ),
                   ),
                 ),
               const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-quantize-8'),
+                label: 'Reduzir 8 cores',
+                icon: Icons.auto_fix_normal,
+                onTap: () => c.quantizeActiveCel(maxColors: 8),
+              ),
               _actionChip(
                 label: 'Trocar Cor Global',
                 icon: Icons.find_replace,
@@ -401,6 +579,37 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _styledDropdown<T>({
+    required T value,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+  }) {
+    return Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: t.bgElevated,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: t.border),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isDense: true,
+          dropdownColor: t.bgElevated,
+          iconEnabledColor: t.textSecondary,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: t.textPrimary,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
     );
   }
 
@@ -414,15 +623,20 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             child: Row(
               children: [
                 _actionChip(
-                  label: 'Importar Imagem → Pixel Art',
+                  label: 'Abrir Foto da Galeria',
                   icon: Icons.add_photo_alternate_outlined,
                   active: c.hasReferenceImage,
+                  onTap: () => unawaited(_handleImportRealImage(context)),
+                ),
+                _actionChip(
+                  label: 'Foto Exemplo',
+                  icon: Icons.photo_library_outlined,
                   onTap: () => c.loadSampleRealImage('portrait',
                       displayMode: ReferenceDisplayMode.both),
                 ),
                 if (c.hasReferenceImage) ...[
                   _actionChip(
-                    label: 'Enquadrar Recorte',
+                    label: 'Enquadrar & Opacidade',
                     icon: Icons.crop,
                     active: true,
                     onTap: () => _showMobileImageCropDialog(context),
@@ -483,26 +697,24 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                DropdownButton<SilhouetteCategory>(
+                _styledDropdown<SilhouetteCategory>(
                   value: _selectedCategory,
-                  isDense: true,
-                  underline: const SizedBox.shrink(),
                   items: const [
                     DropdownMenuItem(
                         value: SilhouetteCategory.humanoid,
-                        child: Text('Humanoide', style: TextStyle(fontSize: 11))),
+                        child: Text('Humanoide')),
                     DropdownMenuItem(
                         value: SilhouetteCategory.creature,
-                        child: Text('Criatura', style: TextStyle(fontSize: 11))),
+                        child: Text('Criatura')),
                     DropdownMenuItem(
                         value: SilhouetteCategory.weapon,
-                        child: Text('Arma/Espada', style: TextStyle(fontSize: 11))),
+                        child: Text('Arma/Espada')),
                     DropdownMenuItem(
                         value: SilhouetteCategory.tree,
-                        child: Text('Árvore', style: TextStyle(fontSize: 11))),
+                        child: Text('Árvore')),
                     DropdownMenuItem(
                         value: SilhouetteCategory.item,
-                        child: Text('Item/Poção', style: TextStyle(fontSize: 11))),
+                        child: Text('Item/Poção')),
                   ],
                   onChanged: (val) {
                     if (val != null) {
@@ -517,6 +729,32 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   active: true,
                   onTap: () => c.generateSilhouette(_selectedCategory),
                 ),
+                _styledDropdown<LightDirection>(
+                  value: _selectedLight,
+                  items: const [
+                    DropdownMenuItem(
+                        value: LightDirection.topLeft,
+                        child: Text('Luz ↖ Topo-Esq')),
+                    DropdownMenuItem(
+                        value: LightDirection.top,
+                        child: Text('Luz ↑ Topo')),
+                    DropdownMenuItem(
+                        value: LightDirection.topRight,
+                        child: Text('Luz ↗ Topo-Dir')),
+                    DropdownMenuItem(
+                        value: LightDirection.left,
+                        child: Text('Luz ← Esq')),
+                    DropdownMenuItem(
+                        value: LightDirection.right,
+                        child: Text('Luz → Dir')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      _refreshUi(() => _selectedLight = val);
+                    }
+                  },
+                ),
+                const SizedBox(width: 5),
                 _actionChip(
                   label: 'Sombrear',
                   icon: Icons.wb_sunny_outlined,
@@ -540,30 +778,16 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                DropdownButton<String>(
+                _styledDropdown<String>(
                   value: _selectedAnimTemplate,
-                  isDense: true,
-                  underline: const SizedBox.shrink(),
                   items: const [
+                    DropdownMenuItem(value: 'walk', child: Text('Ciclo: Walk')),
+                    DropdownMenuItem(value: 'idle', child: Text('Ciclo: Idle')),
+                    DropdownMenuItem(value: 'run', child: Text('Ciclo: Run')),
+                    DropdownMenuItem(value: 'jump', child: Text('Ciclo: Jump')),
                     DropdownMenuItem(
-                        value: 'walk',
-                        child: Text('Ciclo: Walk', style: TextStyle(fontSize: 11))),
-                    DropdownMenuItem(
-                        value: 'idle',
-                        child: Text('Ciclo: Idle', style: TextStyle(fontSize: 11))),
-                    DropdownMenuItem(
-                        value: 'run',
-                        child: Text('Ciclo: Run', style: TextStyle(fontSize: 11))),
-                    DropdownMenuItem(
-                        value: 'jump',
-                        child: Text('Ciclo: Jump', style: TextStyle(fontSize: 11))),
-                    DropdownMenuItem(
-                        value: 'attack',
-                        child:
-                            Text('Ciclo: Attack', style: TextStyle(fontSize: 11))),
-                    DropdownMenuItem(
-                        value: 'hit',
-                        child: Text('Ciclo: Hit', style: TextStyle(fontSize: 11))),
+                        value: 'attack', child: Text('Ciclo: Attack')),
+                    DropdownMenuItem(value: 'hit', child: Text('Ciclo: Hit')),
                   ],
                   onChanged: (val) {
                     if (val != null) {
@@ -579,13 +803,13 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   onTap: () => c.applyAnimationTemplate(_selectedAnimTemplate),
                 ),
                 _actionChip(
-                  label: '+ In-Between',
+                  label: 'In-Between',
                   icon: Icons.linear_scale,
                   onTap: c.insertInBetweenFrame,
                 ),
                 _actionChip(
                   label: 'Estabilizar Pés',
-                  icon: Icons.vertical_align_bottom,
+                  icon: Icons.align_vertical_bottom,
                   onTap: c.stabilizeAnimationGroundLine,
                 ),
               ],

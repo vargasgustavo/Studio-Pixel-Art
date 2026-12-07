@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../core/aseprite_codec.dart';
 import '../core/assistants_engine.dart';
@@ -17,6 +18,8 @@ enum ReferenceDisplayMode { off, underlay, sideBySide, both }
 
 enum ReferenceSourceMode { pixelated, original }
 
+enum PlaybackDirection { forward, reverse, pingPong }
+
 enum MobileToolId {
   pencil,
   eraser,
@@ -25,6 +28,7 @@ enum MobileToolId {
   line,
   rectangle,
   ellipse,
+  selectRect,
   move,
 }
 
@@ -100,11 +104,34 @@ class EditorController extends ChangeNotifier {
 
   bool isPlaying = false;
   bool loopPlayback = true;
+  PlaybackDirection playbackDirection = PlaybackDirection.forward;
+  int _pingPongDelta = 1;
+  bool showLivePreview = false;
+  int livePreviewScale = 2;
   Timer? _playbackTimer;
+
+  // Seleção retangular & área de transferência de pixels (Paridade Desktop)
+  DirtyRect? selectionRect;
+  PixelBuffer? _selectionClipboard;
+  bool get hasSelection => selectionRect != null;
+  bool get hasSelectionClipboard => _selectionClipboard != null;
 
   String statusMessage = 'PixelForge Mobile pronto — Toque para desenhar ou use pinça (2 dedos) para Zoom.';
   int feedbackRevision = 0;
+  int renderRevision = 1;
+  int referenceRevision = 0;
   List<PixelIssue> lastIssues = [];
+
+  PixelBuffer? _cachedComposited;
+  String? _cachedCompositedFrameId;
+  int _cachedCompositedRev = -1;
+
+  PixelBuffer? _cachedOnion;
+  String? _cachedOnionFrameId;
+  int _cachedOnionRev = -1;
+  bool _cachedOnionEnabled = false;
+
+  PixelBuffer? _cachedCroppedOriginalRef;
 
   // Estado do Conversor Imagem Real -> Pixel Art & Guia de Referência (Do Lado / Por Baixo)
   bool hasReferenceImage = false;
@@ -204,12 +231,51 @@ class EditorController extends ChangeNotifier {
   PixelBuffer get activeCelBuffer =>
       document.getOrCreateCel(activeLayerId, activeFrameId).buffer;
 
-  PixelBuffer get compositedFrameBuffer =>
-      document.compositeFrame(activeFrameId);
+  PixelBuffer get compositedFrameBuffer {
+    if (_cachedComposited != null &&
+        _cachedCompositedRev == renderRevision &&
+        _cachedCompositedFrameId == activeFrameId &&
+        _cachedComposited!.width == width &&
+        _cachedComposited!.height == height) {
+      return _cachedComposited!;
+    }
+    final buf = document.compositeFrame(activeFrameId);
+    _cachedComposited = buf;
+    _cachedCompositedFrameId = activeFrameId;
+    _cachedCompositedRev = renderRevision;
+    return buf;
+  }
 
-  PixelBuffer get onionSkinBuffer => showOnionSkin
-      ? document.renderOnionSkin(activeFrameId)
-      : PixelBuffer(width, height);
+  PixelBuffer get onionSkinBuffer {
+    if (!showOnionSkin) {
+      return PixelBuffer(width, height);
+    }
+    if (_cachedOnion != null &&
+        _cachedOnionRev == renderRevision &&
+        _cachedOnionFrameId == activeFrameId &&
+        _cachedOnionEnabled == showOnionSkin &&
+        _cachedOnion!.width == width &&
+        _cachedOnion!.height == height) {
+      return _cachedOnion!;
+    }
+    final buf = document.renderOnionSkin(activeFrameId);
+    _cachedOnion = buf;
+    _cachedOnionFrameId = activeFrameId;
+    _cachedOnionRev = renderRevision;
+    _cachedOnionEnabled = showOnionSkin;
+    return buf;
+  }
+
+  @override
+  void notifyListeners() {
+    renderRevision++;
+    super.notifyListeners();
+  }
+
+  /// Notifica ouvintes de UI/viewport sem invalidar caches de pixels do canvas.
+  void _notifyViewportOnly() {
+    super.notifyListeners();
+  }
 
   void _enforceHistoryBudget() {
     while (_undoStack.length > maxHistoryEntries) {
@@ -353,10 +419,13 @@ class EditorController extends ChangeNotifier {
     _redoStack.clear();
     lastIssues = [];
     previewOverlayBuffer = null;
+    selectionRect = null;
     hasReferenceImage = false;
     referenceImageName = '';
     referenceOriginalBuffer = null;
     referencePixelatedBuffer = null;
+    _cachedCroppedOriginalRef = null;
+    referenceRevision++;
     referenceCropCenterX = 0.5;
     referenceCropCenterY = 0.5;
     referenceCropZoom = 1.0;
@@ -402,21 +471,30 @@ class EditorController extends ChangeNotifier {
 
   void setWorkspaceMode(WorkspaceMode mode) {
     workspaceMode = mode;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void toggleTheme() {
     isDarkTheme = !isDarkTheme;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void setActiveTool(MobileToolId tool) {
+    final hadPending = _pendingStrokeCelBefore != null;
+    final hadOverlay = previewOverlayBuffer != null;
+    if (hadPending) {
+      cancelPendingStroke();
+    }
     activeTool = tool;
     panGestureMode = false;
     previewOverlayBuffer = null;
     statusMessage = 'Ferramenta: ${tool.name.toUpperCase()}';
     feedbackRevision++;
-    notifyListeners();
+    if (hadPending || hadOverlay) {
+      notifyListeners();
+    } else {
+      _notifyViewportOnly();
+    }
   }
 
   void togglePanMode() {
@@ -425,14 +503,14 @@ class EditorController extends ChangeNotifier {
         ? 'Modo Pan (Mão) ativo: arraste para mover o canvas.'
         : 'Modo Desenho ativo.';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void setBrushSize(int size) {
     brushSize = size.clamp(1, 8);
     statusMessage = 'Tamanho do pincel: ${brushSize}px';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void toggleShapeFilled() {
@@ -441,7 +519,7 @@ class EditorController extends ChangeNotifier {
         ? 'Modo de forma: Preenchida (Full)'
         : 'Modo de forma: Contorno (Line)';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void cycleSymmetryMode() {
@@ -450,21 +528,21 @@ class EditorController extends ChangeNotifier {
     symmetryMode = modes[nextIdx];
     statusMessage = 'Simetria: ${symmetryMode.name.toUpperCase()}';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void setPrimaryColor(RGBA color) {
     primaryColor = color;
     statusMessage = 'Cor Primária: ${color.toHex()}';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void setSecondaryColor(RGBA color) {
     secondaryColor = color;
     statusMessage = 'Cor Secundária: ${color.toHex()}';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void swapColors() {
@@ -473,7 +551,7 @@ class EditorController extends ChangeNotifier {
     secondaryColor = tmp;
     statusMessage = 'Cores invertidas (Primária: ${primaryColor.toHex()}).';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void addCustomHexColor(String hex, {bool applyToSecondary = false}) {
@@ -488,7 +566,7 @@ class EditorController extends ChangeNotifier {
       activePalette.colors.add(rgba);
     }
     statusMessage = 'Cor ${rgba.toHex()} adicionada.';
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void selectPalette(String paletteId) {
@@ -496,7 +574,7 @@ class EditorController extends ChangeNotifier {
     if (activePalette.colors.isNotEmpty) {
       primaryColor = activePalette.colors.first;
     }
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void toggleGrid() {
@@ -505,7 +583,7 @@ class EditorController extends ChangeNotifier {
         ? 'Grade de pixels ativada.'
         : 'Grade de pixels ocultada.';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void toggleOnionSkin() {
@@ -520,9 +598,16 @@ class EditorController extends ChangeNotifier {
   void setZoomScale(
     double nextScale, {
     Offset? focalDelta,
+    Offset? focalLocalOffset,
     bool silent = false,
   }) {
-    zoomScale = nextScale.clamp(0.15, 32.0);
+    final prevScale = zoomScale;
+    final clamped = nextScale.clamp(0.15, 32.0);
+    if (focalLocalOffset != null && prevScale > 0) {
+      final ratio = clamped / prevScale;
+      panOffset = focalLocalOffset - (focalLocalOffset - panOffset) * ratio;
+    }
+    zoomScale = clamped;
     if (focalDelta != null) {
       panOffset += focalDelta;
     }
@@ -530,21 +615,21 @@ class EditorController extends ChangeNotifier {
       statusMessage = 'Zoom: ${(zoomScale * 100).round()}% (Pinça 2 dedos)';
       feedbackRevision++;
     }
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void zoomIn() {
     zoomScale = (zoomScale * 1.25).clamp(0.15, 32.0);
     statusMessage = 'Zoom ampliado: ${(zoomScale * 100).round()}%';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void zoomOut() {
     zoomScale = (zoomScale / 1.25).clamp(0.15, 32.0);
     statusMessage = 'Zoom reduzido: ${(zoomScale * 100).round()}%';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void resetViewport() {
@@ -554,12 +639,12 @@ class EditorController extends ChangeNotifier {
     statusMessage =
         'Zoom ajustado e centralizado (${(zoomScale * 100).round()}%).';
     feedbackRevision++;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void panBy(Offset delta) {
     panOffset += delta;
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void cancelPendingStroke() {
@@ -619,6 +704,16 @@ class EditorController extends ChangeNotifier {
   }
 
   void beginStroke(int x, int y, {bool useSecondary = false}) {
+    if (activeTool == MobileToolId.selectRect) {
+      if (!activeCelBuffer.isWithinBounds(x, y)) return;
+      stopPlayback();
+      _strokeStartPt = math.Point(x, y);
+      _lastStrokePt = math.Point(x, y);
+      selectionRect = DirtyRect(x: x, y: y, width: 1, height: 1);
+      _notifyViewportOnly();
+      return;
+    }
+
     if (activeLayer.locked || !activeLayer.visible) {
       statusMessage = !activeLayer.visible
           ? 'Ação bloqueada: a camada "${activeLayer.name}" está oculta.'
@@ -699,6 +794,22 @@ class EditorController extends ChangeNotifier {
         ? const RGBA(0, 0, 0, 0)
         : (useSecondary ? secondaryColor : primaryColor);
 
+    if (activeTool == MobileToolId.selectRect) {
+      final minX = math.min(start.x, cx);
+      final minY = math.min(start.y, cy);
+      final maxX = math.max(start.x, cx);
+      final maxY = math.max(start.y, cy);
+      selectionRect = DirtyRect(
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+      );
+      _lastStrokePt = math.Point(cx, cy);
+      _notifyViewportOnly();
+      return;
+    }
+
     if (activeTool == MobileToolId.pencil ||
         activeTool == MobileToolId.eraser) {
       _paintSymmetricalLine(activeCelBuffer, last.x, last.y, cx, cy, targetColor);
@@ -719,6 +830,26 @@ class EditorController extends ChangeNotifier {
   void endStroke({bool useSecondary = false}) {
     final start = _strokeStartPt;
     final last = _lastStrokePt;
+    if (activeTool == MobileToolId.selectRect && start != null && last != null) {
+      final minX = math.min(start.x, last.x);
+      final minY = math.min(start.y, last.y);
+      final maxX = math.max(start.x, last.x);
+      final maxY = math.max(start.y, last.y);
+      selectionRect = DirtyRect(
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+      );
+      _strokeStartPt = null;
+      _lastStrokePt = null;
+      statusMessage =
+          'Seleção: ${selectionRect!.width}×${selectionRect!.height}px em (${selectionRect!.x}, ${selectionRect!.y}).';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return;
+    }
+
     final beforeBytes = _pendingStrokeCelBefore;
     final lId = _pendingStrokeLayerId ?? activeLayerId;
     final fId = _pendingStrokeFrameId ?? activeFrameId;
@@ -737,7 +868,44 @@ class EditorController extends ChangeNotifier {
       final dx = last.x - start.x;
       final dy = last.y - start.y;
       if (dx != 0 || dy != 0) {
-        activeCelBuffer.translateBy(dx, dy);
+        final sel = selectionRect;
+        if (sel != null) {
+          final cut = activeCelBuffer.extractSubRect(
+            sel.x,
+            sel.y,
+            sel.width,
+            sel.height,
+          );
+          for (int sy = 0; sy < sel.height; sy++) {
+            for (int sx = 0; sx < sel.width; sx++) {
+              activeCelBuffer.setPixel(
+                sel.x + sx,
+                sel.y + sy,
+                const RGBA(0, 0, 0, 0),
+              );
+            }
+          }
+          final dstX = sel.x + dx;
+          final dstY = sel.y + dy;
+          for (int sy = 0; sy < cut.height; sy++) {
+            for (int sx = 0; sx < cut.width; sx++) {
+              final px = cut.getPixel(sx, sy);
+              if (px.a > 0) {
+                activeCelBuffer.setPixel(dstX + sx, dstY + sy, px);
+              }
+            }
+          }
+          final nx = dstX.clamp(0, math.max(0, width - 1)).toInt();
+          final ny = dstY.clamp(0, math.max(0, height - 1)).toInt();
+          selectionRect = DirtyRect(
+            x: nx,
+            y: ny,
+            width: math.min(sel.width, width - nx),
+            height: math.min(sel.height, height - ny),
+          );
+        } else {
+          activeCelBuffer.translateBy(dx, dy);
+        }
       }
     }
 
@@ -784,6 +952,166 @@ class EditorController extends ChangeNotifier {
       buf.drawEllipse(x0, y0, x1, y1, color,
           filled: shapeFilled, brushSize: brushSize);
     }
+  }
+
+  // --- Seleção Retangular: Copiar / Recortar / Colar / Apagar ---
+  void clearSelection() {
+    if (selectionRect == null) return;
+    selectionRect = null;
+    statusMessage = 'Seleção limpa.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void copySelection() {
+    final sel = selectionRect;
+    if (sel == null) return;
+    _selectionClipboard = activeCelBuffer.extractSubRect(
+      sel.x,
+      sel.y,
+      sel.width,
+      sel.height,
+    );
+    statusMessage = 'Seleção ${sel.width}×${sel.height}px copiada.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void cutSelection() {
+    final sel = selectionRect;
+    if (sel == null || activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    _selectionClipboard = activeCelBuffer.extractSubRect(
+      sel.x,
+      sel.y,
+      sel.width,
+      sel.height,
+    );
+    for (int sy = 0; sy < sel.height; sy++) {
+      for (int sx = 0; sx < sel.width; sx++) {
+        activeCelBuffer.setPixel(
+          sel.x + sx,
+          sel.y + sy,
+          const RGBA(0, 0, 0, 0),
+        );
+      }
+    }
+    _pushCelHistory(
+      'Recortar Seleção',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    statusMessage = 'Seleção ${sel.width}×${sel.height}px recortada.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void deleteSelection() {
+    final sel = selectionRect;
+    if (sel == null || activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    for (int sy = 0; sy < sel.height; sy++) {
+      for (int sx = 0; sx < sel.width; sx++) {
+        activeCelBuffer.setPixel(
+          sel.x + sx,
+          sel.y + sy,
+          const RGBA(0, 0, 0, 0),
+        );
+      }
+    }
+    _pushCelHistory(
+      'Apagar Seleção',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    statusMessage = 'Pixels da seleção apagados.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void pasteSelection() {
+    final clip = _selectionClipboard;
+    if (clip == null || activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final dstX = (selectionRect?.x ?? 0).clamp(0, math.max(0, width - 1)).toInt();
+    final dstY = (selectionRect?.y ?? 0).clamp(0, math.max(0, height - 1)).toInt();
+    for (int sy = 0; sy < clip.height; sy++) {
+      for (int sx = 0; sx < clip.width; sx++) {
+        final px = clip.getPixel(sx, sy);
+        if (px.a > 0) {
+          activeCelBuffer.setPixel(dstX + sx, dstY + sy, px);
+        }
+      }
+    }
+    selectionRect = DirtyRect(
+      x: dstX,
+      y: dstY,
+      width: math.min(clip.width, width - dstX),
+      height: math.min(clip.height, height - dstY),
+    );
+    _pushCelHistory(
+      'Colar Seleção',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    statusMessage = 'Seleção ${clip.width}×${clip.height}px colada em ($dstX, $dstY).';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  /// Reduz as cores da camada ativa via K-Means++ (paridade com "Reduzir 8 cores" do Desktop).
+  void quantizeActiveCel({int maxColors = 8}) {
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final extracted = PdiEngine.extractPaletteKMeansPlusPlus(
+      activeCelBuffer,
+      maxColors: maxColors,
+    );
+    if (extracted.isEmpty) {
+      statusMessage = 'Desenhe na camada ativa antes de quantizar cores.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return;
+    }
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    for (int y = 0; y < height; y++) {
+      for (int x = 0; x < width; x++) {
+        final px = activeCelBuffer.getPixel(x, y);
+        if (px.a == 0) continue;
+        RGBA nearest = extracted.first;
+        int bestDist = 1 << 30;
+        for (final cand in extracted) {
+          final dr = px.r - cand.r;
+          final dg = px.g - cand.g;
+          final db = px.b - cand.b;
+          final d = dr * dr + dg * dg + db * db;
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = cand;
+          }
+        }
+        activeCelBuffer.setPixel(
+          x,
+          y,
+          RGBA(nearest.r, nearest.g, nearest.b, px.a),
+        );
+      }
+    }
+    _pushCelHistory(
+      'Quantizar ($maxColors cores)',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    statusMessage = 'Camada reduzida para ${extracted.length} cores (K-Means++).';
+    feedbackRevision++;
+    notifyListeners();
   }
 
   // --- Transformações Rápidas ---
@@ -944,6 +1272,138 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setLayerBlendMode(String layerId, String blendMode) {
+    final l = document.layers.firstWhere((e) => e.id == layerId);
+    const allowed = {'normal', 'multiply', 'add', 'overlay'};
+    final safeMode = allowed.contains(blendMode) ? blendMode : 'normal';
+    if (l.blendMode == safeMode) return;
+    l.blendMode = safeMode;
+    statusMessage = 'Modo de mesclagem de "${l.name}": ${safeMode.toUpperCase()}.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void renameLayer(String layerId, String newName) {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    final l = document.layers.firstWhere((e) => e.id == layerId);
+    if (l.name == trimmed) return;
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    l.name = trimmed;
+    _pushHistory(
+      'Renomear Camada',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = 'Camada renomeada para "$trimmed".';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void duplicateActiveLayer() {
+    final curIdx = document.layers.indexWhere((l) => l.id == activeLayerId);
+    if (curIdx < 0) return;
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final srcLayer = document.layers[curIdx];
+    final newId = _nextId('layer-dup');
+    final copyLayer = LayerModel(
+      id: newId,
+      name: '${srcLayer.name} (Cópia)',
+      visible: srcLayer.visible,
+      locked: false,
+      opacity: srcLayer.opacity,
+      blendMode: srcLayer.blendMode,
+    );
+    document.layers.insert(curIdx, copyLayer);
+    for (final f in document.frames) {
+      final srcCel = document.getOrCreateCel(srcLayer.id, f.id);
+      final dstCel = document.getOrCreateCel(newId, f.id);
+      dstCel.buffer = srcCel.buffer.clone();
+      dstCel.offsetX = srcCel.offsetX;
+      dstCel.offsetY = srcCel.offsetY;
+    }
+    activeLayerId = newId;
+    _pushHistory(
+      'Duplicar Camada',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = 'Camada "${copyLayer.name}" duplicada.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void moveActiveLayerUp() {
+    final idx = document.layers.indexWhere((l) => l.id == activeLayerId);
+    if (idx <= 0) return;
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final layer = document.layers.removeAt(idx);
+    document.layers.insert(idx - 1, layer);
+    _pushHistory(
+      'Subir Camada',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = 'Camada "${layer.name}" movida para cima.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void moveActiveLayerDown() {
+    final idx = document.layers.indexWhere((l) => l.id == activeLayerId);
+    if (idx < 0 || idx >= document.layers.length - 1) return;
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final layer = document.layers.removeAt(idx);
+    document.layers.insert(idx + 1, layer);
+    _pushHistory(
+      'Descer Camada',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = 'Camada "${layer.name}" movida para baixo.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void mergeActiveLayerDown() {
+    final idx = document.layers.indexWhere((l) => l.id == activeLayerId);
+    if (idx < 0 || idx >= document.layers.length - 1) return;
+    final top = document.layers[idx];
+    final bottom = document.layers[idx + 1];
+    if (top.locked || bottom.locked) {
+      statusMessage = 'Desbloqueie as camadas antes de mesclar abaixo.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return;
+    }
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    for (final f in document.frames) {
+      final topCel = document.getOrCreateCel(top.id, f.id);
+      final bottomCel = document.getOrCreateCel(bottom.id, f.id);
+      if (top.visible) {
+        SpriteDocument.blendBufferSourceOver(
+          bottomCel.buffer,
+          topCel.buffer,
+          top.opacity,
+          blendMode: top.blendMode,
+          offsetX: topCel.offsetX,
+          offsetY: topCel.offsetY,
+        );
+      }
+    }
+    document.layers.removeAt(idx);
+    document.pruneOrphanCels();
+    activeLayerId = bottom.id;
+    _pushHistory(
+      'Mesclar Camada Abaixo',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = 'Camada "${top.name}" mesclada em "${bottom.name}".';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
   // --- Timeline & Animação ---
   void selectFrame(String frameId) {
     if (!document.frames.any((f) => f.id == frameId)) return;
@@ -1024,7 +1484,54 @@ class EditorController extends ChangeNotifier {
 
   void setActiveFrameDuration(int ms) {
     activeFrame.durationMs = ms.clamp(16, 10000);
+    statusMessage = 'Duração do frame: ${activeFrame.durationMs}ms.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void toggleLoopPlayback() {
+    loopPlayback = !loopPlayback;
+    statusMessage = loopPlayback ? 'Loop de animação ativado.' : 'Loop desativado.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void cyclePlaybackDirection() {
+    const dirs = PlaybackDirection.values;
+    final nextIdx = (dirs.indexOf(playbackDirection) + 1) % dirs.length;
+    playbackDirection = dirs[nextIdx];
+    _pingPongDelta = playbackDirection == PlaybackDirection.reverse ? -1 : 1;
+    final label = switch (playbackDirection) {
+      PlaybackDirection.forward => 'Avanço (→)',
+      PlaybackDirection.reverse => 'Reverso (←)',
+      PlaybackDirection.pingPong => 'Ping-Pong (⇄)',
+    };
+    statusMessage = 'Direção da reprodução: $label.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void restartPlayback() {
+    if (document.frames.isEmpty) return;
+    activeFrameId = playbackDirection == PlaybackDirection.reverse
+        ? document.frames.last.id
+        : document.frames.first.id;
+    _pingPongDelta = playbackDirection == PlaybackDirection.reverse ? -1 : 1;
     notifyListeners();
+  }
+
+  void toggleLivePreview() {
+    showLivePreview = !showLivePreview;
+    statusMessage = showLivePreview
+        ? 'Painel de Preview Ao Vivo ativado (${livePreviewScale}x).'
+        : 'Painel de Preview Ao Vivo ocultado.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setLivePreviewScale(int sc) {
+    livePreviewScale = sc.clamp(1, 4);
+    _notifyViewportOnly();
   }
 
   void togglePlayback() {
@@ -1032,8 +1539,9 @@ class EditorController extends ChangeNotifier {
       stopPlayback();
     } else {
       isPlaying = true;
+      _pingPongDelta = playbackDirection == PlaybackDirection.reverse ? -1 : 1;
       _scheduleNextTick();
-      notifyListeners();
+      _notifyViewportOnly();
     }
   }
 
@@ -1042,7 +1550,7 @@ class EditorController extends ChangeNotifier {
     _playbackTimer = null;
     if (isPlaying) {
       isPlaying = false;
-      notifyListeners();
+      _notifyViewportOnly();
     }
   }
 
@@ -1051,17 +1559,63 @@ class EditorController extends ChangeNotifier {
     if (!isPlaying) return;
     _playbackTimer = Timer(Duration(milliseconds: activeFrame.durationMs), () {
       if (!isPlaying) return;
-      final idx = document.frames.indexWhere((f) => f.id == activeFrameId);
-      final nextIdx = idx + 1;
-      if (nextIdx < document.frames.length) {
-        activeFrameId = document.frames[nextIdx].id;
-      } else if (loopPlayback) {
-        activeFrameId = document.frames.first.id;
-      } else {
-        isPlaying = false;
-        notifyListeners();
+      final total = document.frames.length;
+      if (total <= 1) {
+        if (!loopPlayback) {
+          isPlaying = false;
+          _notifyViewportOnly();
+          return;
+        }
+        _scheduleNextTick();
         return;
       }
+
+      final idx = document.frames.indexWhere((f) => f.id == activeFrameId);
+      final cur = idx < 0 ? 0 : idx;
+      int nextIdx = cur;
+
+      switch (playbackDirection) {
+        case PlaybackDirection.forward:
+          if (cur + 1 < total) {
+            nextIdx = cur + 1;
+          } else if (loopPlayback) {
+            nextIdx = 0;
+          } else {
+            isPlaying = false;
+            _notifyViewportOnly();
+            return;
+          }
+          break;
+        case PlaybackDirection.reverse:
+          if (cur - 1 >= 0) {
+            nextIdx = cur - 1;
+          } else if (loopPlayback) {
+            nextIdx = total - 1;
+          } else {
+            isPlaying = false;
+            _notifyViewportOnly();
+            return;
+          }
+          break;
+        case PlaybackDirection.pingPong:
+          var candidate = cur + _pingPongDelta;
+          if (candidate >= total) {
+            _pingPongDelta = -1;
+            candidate = math.max(0, total - 2);
+          } else if (candidate < 0) {
+            if (!loopPlayback) {
+              isPlaying = false;
+              _notifyViewportOnly();
+              return;
+            }
+            _pingPongDelta = 1;
+            candidate = math.min(total - 1, 1);
+          }
+          nextIdx = candidate;
+          break;
+      }
+
+      activeFrameId = document.frames[nextIdx].id;
       notifyListeners();
       _scheduleNextTick();
     });
@@ -1230,8 +1784,87 @@ class EditorController extends ChangeNotifier {
   // --- Conversor Imagem Real -> Pixel Art & Guia de Referência (Do Lado / Por Baixo) ---
   PixelBuffer? get activeReferenceBuffer =>
       referenceSourceMode == ReferenceSourceMode.original
-          ? referenceOriginalBuffer
+          ? (_cachedCroppedOriginalRef ?? referenceOriginalBuffer)
           : referencePixelatedBuffer;
+
+  /// Decodifica bytes PNG/JPG/WebP reais (da galeria/arquivos Android) via engine Flutter
+  /// e carrega no conversor Imagem Real -> Pixel Art com limite seguro de 512px no maior lado.
+  Future<bool> importRealImageBytes(
+    Uint8List encodedBytes,
+    String fileName, {
+    ReferenceDisplayMode? displayMode,
+  }) async {
+    ui.ImmutableBuffer? immBuf;
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    ui.Image? decoded;
+    try {
+      immBuf = await ui.ImmutableBuffer.fromUint8List(encodedBytes);
+      descriptor = await ui.ImageDescriptor.encoded(immBuf);
+      final srcW = descriptor.width;
+      final srcH = descriptor.height;
+      if (srcW <= 0 || srcH <= 0) {
+        statusMessage = 'Imagem inválida ou vazia.';
+        feedbackRevision++;
+        _notifyViewportOnly();
+        return false;
+      }
+
+      const maxEdge = 512;
+      int targetW = srcW;
+      int targetH = srcH;
+      if (srcW > maxEdge || srcH > maxEdge) {
+        final scale = maxEdge / math.max(srcW, srcH);
+        targetW = math.max(1, (srcW * scale).round());
+        targetH = math.max(1, (srcH * scale).round());
+      }
+
+      codec = await descriptor.instantiateCodec(
+        targetWidth: targetW,
+        targetHeight: targetH,
+      );
+      final frameInfo = await codec.getNextFrame();
+      decoded = frameInfo.image;
+      final byteData =
+          await decoded.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (byteData == null) {
+        statusMessage = 'Falha ao extrair pixels RGBA da imagem.';
+        feedbackRevision++;
+        _notifyViewportOnly();
+        return false;
+      }
+
+      final rgba = byteData.buffer.asUint8List(
+        byteData.offsetInBytes,
+        byteData.lengthInBytes,
+      );
+      final cleanName = fileName.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+      final buf = PixelBuffer(
+        decoded.width,
+        decoded.height,
+        Uint8List.fromList(rgba),
+      );
+      referenceCropCenterX = 0.5;
+      referenceCropCenterY = 0.5;
+      referenceCropZoom = 1.0;
+      loadReferenceImageBuffer(
+        buf,
+        cleanName.isNotEmpty ? cleanName : 'Foto_Importada',
+        displayMode: displayMode ?? ReferenceDisplayMode.both,
+      );
+      return true;
+    } catch (e) {
+      statusMessage = 'Erro ao decodificar imagem "$fileName": $e';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return false;
+    } finally {
+      decoded?.dispose();
+      codec?.dispose();
+      descriptor?.dispose();
+      immBuf?.dispose();
+    }
+  }
 
   void loadReferenceImageBuffer(
     PixelBuffer sourceBuf,
@@ -1249,6 +1882,7 @@ class EditorController extends ChangeNotifier {
     _recomputeReferencePixelArt();
     statusMessage =
         'Imagem "$name" (${sourceBuf.width}×${sourceBuf.height}) convertida para Pixel Art ($width×$height).';
+    feedbackRevision++;
     notifyListeners();
   }
 
@@ -1265,7 +1899,10 @@ class EditorController extends ChangeNotifier {
   }
 
   void _recomputeReferencePixelArt() {
-    if (referenceOriginalBuffer == null) return;
+    if (referenceOriginalBuffer == null) {
+      _cachedCroppedOriginalRef = null;
+      return;
+    }
     final syncedOpts = referencePdiOptions.copyWith(
       presetId: referencePresetId,
       quantizeToActivePalette: referenceUsePalette,
@@ -1276,6 +1913,17 @@ class EditorController extends ChangeNotifier {
       cropZoom: referenceCropZoom,
     );
     referencePdiOptions = syncedOpts;
+    final crop = effectiveCropRect;
+    if (crop != null) {
+      _cachedCroppedOriginalRef = referenceOriginalBuffer!.extractSubRect(
+        crop.x,
+        crop.y,
+        crop.width,
+        crop.height,
+      );
+    } else {
+      _cachedCroppedOriginalRef = referenceOriginalBuffer!.clone();
+    }
     referencePixelatedBuffer = PdiEngine.convertImageToPixelArt(
       source: referenceOriginalBuffer!,
       targetWidth: width,
@@ -1283,6 +1931,7 @@ class EditorController extends ChangeNotifier {
       options: syncedOpts,
       activePalette: activePalette.colors,
     );
+    referenceRevision++;
   }
 
   void updateReferencePdiOptions(MobilePdiOptions next) {
@@ -1377,15 +2026,17 @@ class EditorController extends ChangeNotifier {
 
   void setReferenceSourceMode(ReferenceSourceMode mode) {
     referenceSourceMode = mode;
+    referenceRevision++;
     statusMessage = mode == ReferenceSourceMode.pixelated
         ? 'Exibindo referência transformada em Pixel Art.'
-        : 'Exibindo imagem de referência original.';
-    notifyListeners();
+        : 'Exibindo imagem de referência original (recorte sincronizado).';
+    feedbackRevision++;
+    _notifyViewportOnly();
   }
 
   void setReferenceOpacity(double opacity) {
     referenceOpacity = opacity.clamp(0.10, 1.0);
-    notifyListeners();
+    _notifyViewportOnly();
   }
 
   void applyReferenceAsEditableLayer() {
@@ -1414,7 +2065,10 @@ class EditorController extends ChangeNotifier {
     hasReferenceImage = false;
     referenceOriginalBuffer = null;
     referencePixelatedBuffer = null;
+    _cachedCroppedOriginalRef = null;
+    referenceRevision++;
     statusMessage = 'Imagem de referência removida.';
+    feedbackRevision++;
     notifyListeners();
   }
 

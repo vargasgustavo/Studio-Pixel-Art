@@ -1,6 +1,134 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../core/pixel_buffer.dart';
+import '../theme/studio_theme.dart';
+
+/// Cache de textura GPU (`ui.Image`) para um `PixelBuffer` RGBA.
+/// Evita desenhar milhares de `drawRect` em Dart a cada frame e gerencia
+/// corretamente o ciclo de vida (`dispose`) sem vazar texturas.
+class PixelRasterSlot {
+  ui.Image? image;
+  int revision = -1;
+  int width = 0;
+  int height = 0;
+  bool _decoding = false;
+  int _pendingRevision = -1;
+
+  void sync(PixelBuffer? buf, int targetRevision, VoidCallback onReady) {
+    if (buf == null) {
+      _pendingRevision = -1;
+      if (image != null) {
+        image!.dispose();
+        image = null;
+        revision = -1;
+        width = 0;
+        height = 0;
+      }
+      return;
+    }
+    if (revision == targetRevision &&
+        width == buf.width &&
+        height == buf.height &&
+        image != null) {
+      return;
+    }
+    if (_decoding && _pendingRevision == targetRevision) return;
+
+    _decoding = true;
+    _pendingRevision = targetRevision;
+    final snapshot = Uint8List.fromList(buf.data);
+    final w = buf.width;
+    final h = buf.height;
+
+    ui.decodeImageFromPixels(
+      snapshot,
+      w,
+      h,
+      ui.PixelFormat.rgba8888,
+      (ui.Image decoded) {
+        _decoding = false;
+        if (_pendingRevision != targetRevision) {
+          decoded.dispose();
+          return;
+        }
+        image?.dispose();
+        image = decoded;
+        revision = targetRevision;
+        width = w;
+        height = h;
+        onReady();
+      },
+    );
+  }
+
+  void dispose() {
+    _pendingRevision = -999999;
+    image?.dispose();
+    image = null;
+  }
+}
+
+/// Cache de textura 2×2 para o fundo quadriculado (checkerboard) em GPU.
+/// Permite pintar grades de qualquer tamanho (até 2048×2048) em 1 único `drawRect`
+/// usando `ImageShader` com `TileMode.repeated` e `FilterQuality.none`.
+class CheckerboardTileCache {
+  ui.Image? darkTile;
+  ui.Image? lightTile;
+  bool _loadingDark = false;
+  bool _loadingLight = false;
+  bool _disposed = false;
+
+  void ensureLoaded(bool isDark, VoidCallback onReady) {
+    if (isDark) {
+      if (darkTile != null || _loadingDark) return;
+      _loadingDark = true;
+      _decodeTile(StudioThemePalette.dark.checkerA, StudioThemePalette.dark.checkerB, (img) {
+        _loadingDark = false;
+        if (_disposed) {
+          img.dispose();
+          return;
+        }
+        darkTile = img;
+        onReady();
+      });
+    } else {
+      if (lightTile != null || _loadingLight) return;
+      _loadingLight = true;
+      _decodeTile(StudioThemePalette.light.checkerA, StudioThemePalette.light.checkerB, (img) {
+        _loadingLight = false;
+        if (_disposed) {
+          img.dispose();
+          return;
+        }
+        lightTile = img;
+        onReady();
+      });
+    }
+  }
+
+  ui.Image? tileFor(bool isDark) => isDark ? darkTile : lightTile;
+
+  void _decodeTile(Color a, Color b, void Function(ui.Image) cb) {
+    int c8(double v) => (v * 255.0).round().clamp(0, 255);
+    final ar = c8(a.r), ag = c8(a.g), ab = c8(a.b);
+    final br = c8(b.r), bg = c8(b.g), bb = c8(b.b);
+    final pixels = Uint8List.fromList([
+      ar, ag, ab, 255, br, bg, bb, 255,
+      br, bg, bb, 255, ar, ag, ab, 255,
+    ]);
+    ui.decodeImageFromPixels(pixels, 2, 2, ui.PixelFormat.rgba8888, cb);
+  }
+
+  void dispose() {
+    _disposed = true;
+    darkTile?.dispose();
+    lightTile?.dispose();
+    darkTile = null;
+    lightTile = null;
+  }
+}
 
 class ChromaticWheelPainter extends CustomPainter {
   final HSVColor hsv;
@@ -66,38 +194,67 @@ class ChromaticWheelPainter extends CustomPainter {
 
 class PixelCanvasPainter extends CustomPainter {
   final PixelBuffer composited;
+  final ui.Image? compositedImage;
   final PixelBuffer? referenceUnderlay;
+  final ui.Image? referenceUnderlayImage;
   final double referenceOpacity;
   final PixelBuffer? onion;
+  final ui.Image? onionImage;
   final PixelBuffer? overlay;
+  final ui.Image? overlayImage;
+  final ui.Image? checkerTile;
+  final DirtyRect? selectionRect;
   final double scale;
   final bool showGrid;
   final bool isDark;
+  final int renderRevision;
 
   PixelCanvasPainter({
     required this.composited,
+    this.compositedImage,
     this.referenceUnderlay,
+    this.referenceUnderlayImage,
     this.referenceOpacity = 0.45,
     this.onion,
+    this.onionImage,
     this.overlay,
+    this.overlayImage,
+    this.checkerTile,
+    this.selectionRect,
     required this.scale,
     required this.showGrid,
     required this.isDark,
+    this.renderRevision = 0,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = composited.width;
     final h = composited.height;
+    final dstCanvasRect = Rect.fromLTWH(0, 0, w * scale, h * scale);
+    final palette = StudioThemePalette.of(isDark);
 
-    final checkerA = Paint()
-      ..color = isDark ? const Color(0xFF161924) : const Color(0xFFF1F5F9);
-    final checkerB = Paint()
-      ..color = isDark ? const Color(0xFF202534) : const Color(0xFFCBD5E1);
-    final pxPaint = Paint()..style = PaintingStyle.fill;
-
-    // 1. Fundo quadriculado alinhado 1:1 com cada pixel real do sprite (com LOD para grades grandes)
-    if (scale >= 2.0 && w * h <= 16384) {
+    // 1. Fundo quadriculado alinhado 1:1 com cada pixel via GPU ImageShader (1 chamada!)
+    if (checkerTile != null && scale >= 1.5) {
+      final matrix = Float64List.fromList([
+        scale, 0, 0, 0,
+        0, scale, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+      ]);
+      final checkerPaint = Paint()
+        ..shader = ui.ImageShader(
+          checkerTile!,
+          TileMode.repeated,
+          TileMode.repeated,
+          matrix,
+          filterQuality: FilterQuality.none,
+        )
+        ..isAntiAlias = false;
+      canvas.drawRect(dstCanvasRect, checkerPaint);
+    } else if (scale >= 2.0 && w * h <= 4096) {
+      final checkerA = Paint()..color = palette.checkerA;
+      final checkerB = Paint()..color = palette.checkerB;
       for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
           final rect = Rect.fromLTWH(x * scale, y * scale, scale, scale);
@@ -105,41 +262,60 @@ class PixelCanvasPainter extends CustomPainter {
         }
       }
     } else {
-      canvas.drawRect(Rect.fromLTWH(0, 0, w * scale, h * scale), checkerA);
+      canvas.drawRect(dstCanvasRect, Paint()..color = palette.checkerA);
     }
 
-    // 1.5. Imagem de Referência POR BAIXO do Quadro de Pixel (Tracing / Desenhar por Cima)
+    final nearestPaint = Paint()
+      ..filterQuality = FilterQuality.none
+      ..isAntiAlias = false;
+
+    // 1.5. Imagem de Referência POR BAIXO do Quadro (Tracing com recorte sincronizado)
     if (referenceUnderlay != null) {
       final ref = referenceUnderlay!;
-      final cellW = (w * scale) / ref.width;
-      final cellH = (h * scale) / ref.height;
-      final refPaint = Paint()..style = PaintingStyle.fill;
-      for (int ry = 0; ry < ref.height; ry++) {
-        for (int rx = 0; rx < ref.width; rx++) {
-          final px = ref.getPixel(rx, ry);
-          if (px.a == 0) continue;
-          refPaint.color = px
-              .toColor()
-              .withValues(alpha: (px.a / 255.0) * referenceOpacity);
-          canvas.drawRect(
-            Rect.fromLTWH(rx * cellW, ry * cellH, cellW, cellH),
-            refPaint,
-          );
+      if (referenceUnderlayImage != null &&
+          referenceUnderlayImage!.width == ref.width &&
+          referenceUnderlayImage!.height == ref.height) {
+        final refPaint = Paint()
+          ..filterQuality = FilterQuality.none
+          ..isAntiAlias = false
+          ..color = Color.fromRGBO(255, 255, 255, referenceOpacity.clamp(0.05, 1.0));
+        canvas.drawImageRect(
+          referenceUnderlayImage!,
+          Rect.fromLTWH(0, 0, ref.width.toDouble(), ref.height.toDouble()),
+          dstCanvasRect,
+          refPaint,
+        );
+      } else if (ref.width * ref.height <= 4096) {
+        final cellW = dstCanvasRect.width / ref.width;
+        final cellH = dstCanvasRect.height / ref.height;
+        final refPaint = Paint()..style = PaintingStyle.fill;
+        for (int ry = 0; ry < ref.height; ry++) {
+          for (int rx = 0; rx < ref.width; rx++) {
+            final px = ref.getPixel(rx, ry);
+            if (px.a == 0) continue;
+            refPaint.color = px
+                .toColor()
+                .withValues(alpha: (px.a / 255.0) * referenceOpacity);
+            canvas.drawRect(
+              Rect.fromLTWH(rx * cellW, ry * cellH, cellW, cellH),
+              refPaint,
+            );
+          }
         }
       }
     }
 
     // 2. Onion Skin (se ativo)
     if (onion != null) {
-      _drawBuffer(canvas, onion!, pxPaint);
+      _drawLayer(canvas, onion!, onionImage, dstCanvasRect, nearestPaint);
     }
 
     // 3. Buffer Composto do Frame Ativo
-    _drawBuffer(canvas, composited, pxPaint);
+    _drawLayer(canvas, composited, compositedImage, dstCanvasRect, nearestPaint);
 
     // 4. Overlay de Forma Geométrica em Tempo Real
     if (overlay != null) {
-      _drawBuffer(canvas, overlay!, pxPaint);
+      _drawLayer(canvas, overlay!, overlayImage, dstCanvasRect, nearestPaint);
     }
 
     // 5. Grade de Pixels (Pixel Grid)
@@ -159,20 +335,83 @@ class PixelCanvasPainter extends CustomPainter {
             Offset(0, y * scale), Offset(w * scale, y * scale), gridPaint);
       }
     }
+
+    // 6. Retângulo de Seleção (Marquee de alto contraste)
+    if (selectionRect != null) {
+      final sel = selectionRect!;
+      final selRect = Rect.fromLTWH(
+        sel.x * scale,
+        sel.y * scale,
+        sel.width * scale,
+        sel.height * scale,
+      );
+      canvas.drawRect(
+        selRect,
+        Paint()..color = palette.turquoise.withValues(alpha: 0.14),
+      );
+      canvas.drawRect(
+        selRect,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.75)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+      canvas.drawRect(
+        selRect,
+        Paint()
+          ..color = palette.turquoise
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+    }
   }
 
-  void _drawBuffer(Canvas canvas, PixelBuffer buf, Paint paint) {
+  void _drawLayer(
+    Canvas canvas,
+    PixelBuffer buf,
+    ui.Image? img,
+    Rect dstRect,
+    Paint nearestPaint,
+  ) {
+    if (img != null && img.width == buf.width && img.height == buf.height) {
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        dstRect,
+        nearestPaint,
+      );
+      return;
+    }
+    // Fallback leve apenas para sprites pequenos enquanto a textura GPU (1ms) finaliza o 1º decode
+    if (buf.width * buf.height > 4096) return;
+    final pxPaint = Paint()..style = PaintingStyle.fill;
     for (int y = 0; y < buf.height; y++) {
       for (int x = 0; x < buf.width; x++) {
         final px = buf.getPixel(x, y);
         if (px.a == 0) continue;
-        paint.color = px.toColor();
+        pxPaint.color = px.toColor();
         canvas.drawRect(
-            Rect.fromLTWH(x * scale, y * scale, scale, scale), paint);
+          Rect.fromLTWH(x * scale, y * scale, scale, scale),
+          pxPaint,
+        );
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant PixelCanvasPainter oldDelegate) => true;
+  bool shouldRepaint(covariant PixelCanvasPainter oldDelegate) {
+    return oldDelegate.renderRevision != renderRevision ||
+        oldDelegate.scale != scale ||
+        oldDelegate.showGrid != showGrid ||
+        oldDelegate.isDark != isDark ||
+        oldDelegate.referenceOpacity != referenceOpacity ||
+        oldDelegate.compositedImage != compositedImage ||
+        oldDelegate.onionImage != onionImage ||
+        oldDelegate.overlayImage != overlayImage ||
+        oldDelegate.referenceUnderlayImage != referenceUnderlayImage ||
+        oldDelegate.checkerTile != checkerTile ||
+        oldDelegate.selectionRect != selectionRect ||
+        oldDelegate.overlay != overlay ||
+        oldDelegate.referenceUnderlay != referenceUnderlay;
+  }
 }

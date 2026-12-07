@@ -2,6 +2,25 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.1.0] - 2026-12-07
+### Paridade Total Mobile Android (.apk) ↔ Desktop, Renderização GPU, SAF Nativo & Identidade Unificada
+- **I/O Nativo Real no Android (`Storage Access Framework`):**
+  - Novos handlers nativos em `MainActivity.kt` (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`) e ponte `AndroidFileBridge` em Flutter.
+  - *"Abrir Galeria"* importa fotos reais (`PNG/JPG/WebP`) do celular com decodificação nativa `dart:ui` e pipeline PDI completo (substituindo a importação de exemplo fixa).
+  - Exportação real de arquivos no armazenamento Android para `.pxforge`, `.png`, `.gif` (GIF89a), `.aseprite` e **Spritesheets completos (PNG + JSON Godot/Unity)** sem limite de 1 MB do Clipboard; adicionados botões nativos *"Abrir .pxforge"* e *"Importar .aseprite"*.
+- **Motor de Renderização GPU & Precisão de Gestos Mobile:**
+  - `PixelCanvasPainter` migrado de loops `drawRect` por pixel para cache GPU `ui.Image` (`PixelRasterSlot`, `FilterQuality.none`) + quadriculado `ImageShader` 2×2 em 1 chamada GPU (`CheckerboardTileCache`), com memoização de `compositedFrameBuffer`/`onionSkinBuffer`.
+  - Zoom por pinça ancorado no ponto focal exato dos dedos (`focalLocalOffset`), offset de pincéis pares (`2px`/`4px`) alinhado ao Desktop (`(size - 1) ~/ 2`), referência *Original* respeitando o recorte `effectiveCropRect` e proporção lateral fiel, e Toast com auto-dismiss (`2.6s`).
+- **Identidade Visual Unificada (*Espírito do Pixel* + *Slate Clean*) & Ergonomia:**
+  - Novo `StudioThemePalette` eliminando todos os `#F59E0B` antigos e fundos escuros fixos no Tema Claro (Central de Ajuda, Toast, Banner de Camada Bloqueada, Splash Screen e modais), com sincronização de `SystemUiOverlayStyle`.
+  - Alvos de toque ampliados na TopBar, Zoom HUD e lista de camadas; botões para recolher/expandir **Timeline** e **Painel Inferior**; dropdowns estilizados; paleta em grade adaptativa e zero overflow em `360×640` e `640×360`.
+- **Paridade Funcional Completa na UI Mobile (Fase 4):**
+  - **Seleção Retangular (`selectRect`)** com marquee de alto contraste + **Copiar, Recortar, Colar, Mover Seleção e Apagar Seleção** com Undo/Redo.
+  - **Camadas completas na UI:** Slider de **Opacidade (`0–100%`)**, seletor de **Blend Mode (`Normal`, `Multiply`, `Add`, `Overlay`)**, **Renomear**, **Duplicar**, **Subir/Descer** e **Mesclar Abaixo**.
+  - **Timeline avançada:** **Duração editável por frame (`ms`)**, **Loop**, **Direção (`→` / `←` / `⇄ Ping-Pong`)** e **Mini Painel Flutuante de Preview Ao Vivo (`1x/2x/4x`)**.
+  - **Paleta & Assistentes:** **Círculo Cromático com código HEX, Saturação, Brilho e Harmonias clicáveis**, botão **"Reduzir 8 cores" (K-Means++)**, seletor de **Direção da Luz** e slider de **Opacidade da Guia**.
+  - Suíte expandida para **144 testes automatizados** (`90` Vitest + `6` Rust + `48` Flutter).
+
 ## [2.0.1] - 2026-12-02
 ### Corrigido e Otimizado (Auditoria Técnica Carbon — Hardening Desktop, Rust & Mobile Flutter)
 - **Persistência Nativa, Exportação Real em Disco e Autosave HD (Tauri / Rust):**

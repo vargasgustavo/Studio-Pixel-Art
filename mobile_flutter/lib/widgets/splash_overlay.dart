@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/brand_emblem_data.dart';
 import '../state/editor_controller.dart';
+import '../theme/studio_theme.dart';
 
 /// Estados formais da máquina de inicialização da Splash Screen Mobile
 enum MobileSplashLifecycleState {
@@ -109,15 +110,14 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
     final reduceMotion =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final dark = widget.isDarkTheme;
-    final bgBackdrop =
-        dark ? const Color(0xF60C0812) : const Color(0xF6E2E8F0);
-    final bgCard = dark ? const Color(0xFF150F1F) : const Color(0xFFFFFFFF);
-    final borderPrimary =
-        dark ? const Color(0x66F43F5E) : const Color(0x66E11D48);
-    final textPrimary =
-        dark ? const Color(0xFFFFF1F2) : const Color(0xFF0F172A);
-    final textSecondary =
-        dark ? const Color(0xFFCBD5E1) : const Color(0xFF334155);
+    final palette = StudioThemePalette.of(dark);
+    final bgBackdrop = dark
+        ? const Color(0xF60C0812)
+        : const Color(0xF6E2E8F0);
+    final bgCard = palette.bgPanel;
+    final borderPrimary = palette.accentBorder;
+    final textPrimary = palette.textPrimary;
+    final textSecondary = palette.textSecondary;
     final isError = _lifecycleState == MobileSplashLifecycleState.error ||
         _lifecycleState == MobileSplashLifecycleState.timeout;
 
@@ -133,18 +133,23 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
         alignment: Alignment.center,
         child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(14),
             child: AnimatedBuilder(
               animation: _animCtrl,
               builder: (context, _) {
                 final effectiveProgress =
                     reduceMotion ? 1.0 : _animCtrl.value;
                 final pct = (effectiveProgress * 100).round();
+                final screenH = MediaQuery.sizeOf(context).height;
+                final compact = screenH < 460;
+                final emblemSize = compact ? 68.0 : 128.0;
 
                 return Container(
                   width: 340,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 22, vertical: 22),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 16 : 22,
+                    vertical: compact ? 12 : 22,
+                  ),
                   decoration: BoxDecoration(
                     color: bgCard,
                     borderRadius: BorderRadius.circular(16),
@@ -174,18 +179,18 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 9, vertical: 3),
                             decoration: BoxDecoration(
-                              color: const Color(0x1F06B6D4),
+                              color: palette.turquoiseSoft,
                               borderRadius: BorderRadius.circular(99),
                               border: Border.all(
-                                  color: const Color(0x6606B6D4)),
+                                  color: palette.turquoise.withValues(alpha: 0.45)),
                             ),
-                            child: const Text(
-                              'PIXELFORGE • v2.0.1',
+                            child: Text(
+                              'PIXELFORGE • v2.1.0',
                               style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF38BDF8),
+                                color: palette.turquoise,
                               ),
                             ),
                           ),
@@ -205,14 +210,14 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      SizedBox(height: compact ? 8 : 14),
                       // Arte Oficial 128x128 em Alta Definição do Espírito do Pixel
                       Container(
-                        width: 128,
-                        height: 128,
+                        width: emblemSize,
+                        height: emblemSize,
                         decoration: BoxDecoration(
                           color: const Color(0xFF0A0710),
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(compact ? 14 : 18),
                           border: Border.all(
                             color: const Color(0x66F43F5E),
                             width: 1.2,
@@ -225,43 +230,43 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                           ],
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(compact ? 12 : 16),
                           child: Image.memory(
                             kOfficialBrandEmblemPng,
-                            width: 128,
-                            height: 128,
+                            width: emblemSize,
+                            height: emblemSize,
                             fit: BoxFit.cover,
                             filterQuality: FilterQuality.medium,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      SizedBox(height: compact ? 8 : 14),
                       Text(
                         'PixelForge Studio',
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: compact ? 16 : 19,
                           fontWeight: FontWeight.w800,
                           color: textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: compact ? 2 : 4),
                       Text(
                         'Estúdio de Pixel Art & Animação 2D',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: compact ? 10 : 11,
                           color: textSecondary,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      SizedBox(height: compact ? 8 : 14),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(99),
                         child: LinearProgressIndicator(
                           value: effectiveProgress,
                           minHeight: 6,
-                          backgroundColor: const Color(0xFF1E152B),
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            Color(0xFFF43F5E),
+                          backgroundColor: palette.borderSubtle,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            palette.accent,
                           ),
                         ),
                       ),
@@ -293,7 +298,7 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      SizedBox(height: compact ? 4 : 10),
                       TextButton(
                         key: const Key('btn-skip-mobile-splash'),
                         onPressed: _triggerSmoothExit,

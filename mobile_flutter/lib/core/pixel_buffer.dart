@@ -128,7 +128,7 @@ class PixelBuffer {
   DirtyRect? stampBrush(int cx, int cy, int brushSize, RGBA color) {
     final size = brushSize.clamp(1, 16);
     if (size == 1) return setPixel(cx, cy, color);
-    final half = size ~/ 2;
+    final half = (size - 1) ~/ 2;
     DirtyRect? dirty;
     for (int dy = 0; dy < size; dy++) {
       for (int dx = 0; dx < size; dx++) {
@@ -137,6 +137,24 @@ class PixelBuffer {
       }
     }
     return dirty;
+  }
+
+  /// Extrai um recorte retangular seguro dentro dos limites do buffer.
+  PixelBuffer extractSubRect(int rx, int ry, int rw, int rh) {
+    final clampedX = rx.clamp(0, math.max(0, width - 1)).toInt();
+    final clampedY = ry.clamp(0, math.max(0, height - 1)).toInt();
+    final maxW = math.max(1, width - clampedX);
+    final maxH = math.max(1, height - clampedY);
+    final outW = rw.clamp(1, maxW).toInt();
+    final outH = rh.clamp(1, maxH).toInt();
+    final out = PixelBuffer(outW, outH);
+    final rowBytes = outW * 4;
+    for (int y = 0; y < outH; y++) {
+      final srcOff = ((clampedY + y) * width + clampedX) * 4;
+      final dstOff = y * outW * 4;
+      out.data.setRange(dstOff, dstOff + rowBytes, data, srcOff);
+    }
+    return out;
   }
 
   static List<math.Point<int>> computeSymmetryPoints(

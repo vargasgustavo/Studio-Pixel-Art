@@ -5,118 +5,159 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: widget.bgPanel,
-        border: Border(top: BorderSide(color: widget.borderCol)),
+        color: t.bgPanel,
+        border: Border(top: BorderSide(color: t.border)),
       ),
       child: Row(
         children: [
           InkWell(
             key: const Key('btn-play-pause'),
             onTap: c.togglePlayback,
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(6),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
-                color: c.isPlaying
-                    ? const Color(0xFF38BDF8)
-                    : const Color(0xFFF59E0B),
-                borderRadius: BorderRadius.circular(5),
+                color: c.isPlaying ? t.turquoise : t.accent,
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Row(
                 children: [
                   Icon(
                     c.isPlaying ? Icons.pause : Icons.play_arrow,
-                    size: 14,
-                    color: const Color(0xFF090B10),
+                    size: 15,
+                    color: t.onAccent,
                   ),
-                  const SizedBox(width: 3),
+                  const SizedBox(width: 4),
                   Text(
                     c.isPlaying ? 'Pausar' : 'Play',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF090B10),
+                      color: t.onAccent,
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          _topIconBtn(
-            key: const Key('btn-add-frame'),
-            icon: Icons.add,
-            tooltip: 'Novo Frame',
-            onTap: c.addFrame,
-          ),
-          _topIconBtn(
-            icon: Icons.copy,
-            tooltip: 'Duplicar Frame',
-            onTap: c.duplicateActiveFrame,
-          ),
-          _topIconBtn(
-            icon: Icons.delete_outline,
-            tooltip: 'Excluir Frame',
-            enabled: c.document.frames.length > 1,
-            onTap: c.removeActiveFrame,
-          ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           Expanded(
-            child: SizedBox(
-              height: 36,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: c.document.frames.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 5),
-                itemBuilder: (_, idx) {
-                  final f = c.document.frames[idx];
-                  final selected = f.id == c.activeFrameId;
-                  return InkWell(
-                    onTap: () => c.selectFrame(f.id),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? const Color(0x28F59E0B)
-                            : widget.bgElevated,
-                        borderRadius: BorderRadius.circular(5),
-                        border: Border.all(
-                          color: selected
-                              ? const Color(0xFFF59E0B)
-                              : widget.borderCol,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Text(
-                            '#${idx + 1}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 11,
-                              color: selected
-                                  ? const Color(0xFFF59E0B)
-                                  : widget.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${f.durationMs}ms',
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 9.5,
-                              color: widget.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _topIconBtn(
+                    key: const Key('btn-add-frame'),
+                    icon: Icons.add,
+                    tooltip: 'Novo Frame',
+                    onTap: c.addFrame,
+                  ),
+                  _topIconBtn(
+                    icon: Icons.copy,
+                    tooltip: 'Duplicar Frame',
+                    onTap: c.duplicateActiveFrame,
+                  ),
+                  _topIconBtn(
+                    icon: Icons.delete_outline,
+                    tooltip: 'Excluir Frame',
+                    enabled: c.document.frames.length > 1,
+                    onTap: c.removeActiveFrame,
+                  ),
+                  _topIconBtn(
+                    key: const Key('btn-mobile-frame-duration'),
+                    icon: Icons.timer_outlined,
+                    tooltip: 'Duração do Frame (${c.activeFrame.durationMs}ms)',
+                    onTap: () => _showFrameDurationDialog(context),
+                  ),
+                  _topIconBtn(
+                    key: const Key('btn-mobile-direction'),
+                    icon: switch (c.playbackDirection) {
+                      PlaybackDirection.forward => Icons.arrow_forward,
+                      PlaybackDirection.reverse => Icons.arrow_back,
+                      PlaybackDirection.pingPong => Icons.swap_horiz,
+                    },
+                    tooltip: switch (c.playbackDirection) {
+                      PlaybackDirection.forward => 'Direção: Avanço (→)',
+                      PlaybackDirection.reverse => 'Direção: Reverso (←)',
+                      PlaybackDirection.pingPong => 'Direção: Ping-Pong (⇄)',
+                    },
+                    active: c.playbackDirection != PlaybackDirection.forward,
+                    onTap: c.cyclePlaybackDirection,
+                  ),
+                  _topIconBtn(
+                    key: const Key('btn-mobile-loop'),
+                    icon: Icons.repeat,
+                    tooltip: c.loopPlayback ? 'Loop: ON' : 'Loop: OFF',
+                    active: c.loopPlayback,
+                    onTap: c.toggleLoopPlayback,
+                  ),
+                  _topIconBtn(
+                    key: const Key('btn-mobile-live-preview'),
+                    icon: Icons.ondemand_video_outlined,
+                    tooltip: 'Preview Ao Vivo (${c.livePreviewScale}x)',
+                    active: c.showLivePreview,
+                    onTap: c.toggleLivePreview,
+                  ),
+                  const SizedBox(width: 8),
+                  for (int idx = 0; idx < c.document.frames.length; idx++)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 5),
+                      child: _buildFramePill(context, idx),
                     ),
-                  );
-                },
+                ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFramePill(BuildContext context, int idx) {
+    final f = c.document.frames[idx];
+    final selected = f.id == c.activeFrameId;
+    return InkWell(
+      onTap: () {
+        if (selected) {
+          _showFrameDurationDialog(context);
+        } else {
+          c.selectFrame(f.id);
+        }
+      },
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? t.accentSoft : t.bgElevated,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: selected ? t.accent : t.border,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '#${idx + 1}',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+                color: selected ? t.accent : t.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '${f.durationMs}ms',
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 9.5,
+                color: t.textSecondary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -126,16 +167,16 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
       height: 24,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: widget.bgApp,
-        border: Border(top: BorderSide(color: widget.borderCol)),
+        color: t.bgApp,
+        border: Border(top: BorderSide(color: t.border)),
       ),
       child: Row(
         children: [
           Container(
             width: 6,
             height: 6,
-            decoration: const BoxDecoration(
-              color: Color(0xFF10B981),
+            decoration: BoxDecoration(
+              color: t.success,
               shape: BoxShape.circle,
             ),
           ),
@@ -146,16 +187,21 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10.5,
-                color: widget.textPrimary,
+                color: t.textPrimary,
               ),
             ),
           ),
-          Text(
-            '${c.document.name}.pxforge (v2.0.1)',
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 10,
-              color: widget.textSecondary,
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 165),
+            child: Text(
+              '${c.document.name}.pxforge (v2.1.0)',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 10,
+                color: t.textSecondary,
+              ),
             ),
           ),
         ],
