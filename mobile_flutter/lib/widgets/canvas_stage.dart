@@ -58,6 +58,10 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
         : isSuccessToast
             ? t.success
             : t.accent;
+    final toastHexMatch = RegExp(r'#[0-9A-Fa-f]{6}').firstMatch(c.statusMessage);
+    final toastSwatchColor = toastHexMatch != null
+        ? RGBA.fromHex(toastHexMatch.group(0)!)?.toColor()
+        : null;
 
     return Stack(
       key: _stageAreaKey,
@@ -68,6 +72,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
             if (_activePointers.isEmpty) {
               _maxPointersInGesture = 0;
               _maxPointerTravel = 0.0;
+              _didPinchZoomInGesture = false;
               _gestureStartTime = DateTime.now();
             }
             _activePointers[event.pointer] = event.position;
@@ -94,7 +99,9 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               final elapsedMs = _gestureStartTime != null
                   ? DateTime.now().difference(_gestureStartTime!).inMilliseconds
                   : 999;
-              if (elapsedMs < 280 && _maxPointerTravel < 22.0) {
+              if (!_didPinchZoomInGesture &&
+                  elapsedMs < 280 &&
+                  _maxPointerTravel < 22.0) {
                 if (_maxPointersInGesture == 2) {
                   HapticFeedback.mediumImpact();
                   c.undo();
@@ -103,6 +110,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                   c.redo();
                 }
               }
+              _didPinchZoomInGesture = false;
             }
           },
           onPointerCancel: (event) {
@@ -138,6 +146,12 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                 // Ignora micro-oscilação durante toque rápido de 2/3 dedos (Undo/Redo)
                 if (_maxPointerTravel < 12.0 &&
                     (details.scale - 1.0).abs() < 0.04) {
+                  return;
+                }
+                _didPinchZoomInGesture = true;
+                // Se os 2 dedos apenas arrastaram (sem alterar zoom), faz pan fluido sem spamar toast de Zoom
+                if ((details.scale - 1.0).abs() < 0.02) {
+                  c.panBy(details.focalPointDelta);
                   return;
                 }
                 // Calcula pivô focal relativo ao centro do stage para o sprite não fugir dos dedos
@@ -191,6 +205,12 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                 c.endStroke();
               }
             },
+            onDoubleTap: c.panGestureMode
+                ? () {
+                    HapticFeedback.lightImpact();
+                    c.resetViewport();
+                  }
+                : null,
             onLongPressStart: (details) {
               if (_isMultiTouchPinching || _activePointers.length >= 2) return;
               final pt = _globalToCanvasPixel(details.globalPosition,
@@ -198,6 +218,14 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               if (pt != null) {
                 c.cancelPendingStroke();
                 HapticFeedback.heavyImpact();
+                c.sampleColorAt(pt.x, pt.y);
+              }
+            },
+            onLongPressMoveUpdate: (details) {
+              if (_isMultiTouchPinching || _activePointers.length >= 2) return;
+              final pt = _globalToCanvasPixel(details.globalPosition,
+                  clampToBounds: false);
+              if (pt != null) {
                 c.sampleColorAt(pt.x, pt.y);
               }
             },
@@ -483,16 +511,32 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        isWarnToast
-                            ? Icons.warning_amber_rounded
-                            : isSuccessToast
-                                ? Icons.check_circle_outline
-                                : Icons.touch_app_outlined,
-                        size: 15,
-                        color: toastAccent,
-                      ),
-                      const SizedBox(width: 6),
+                      if (toastSwatchColor != null) ...[
+                        Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: toastSwatchColor,
+                            borderRadius: BorderRadius.circular(3.5),
+                            border: Border.all(
+                              color: t.textPrimary.withValues(alpha: 0.75),
+                              width: 1.2,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ] else ...[
+                        Icon(
+                          isWarnToast
+                              ? Icons.warning_amber_rounded
+                              : isSuccessToast
+                                  ? Icons.check_circle_outline
+                                  : Icons.touch_app_outlined,
+                          size: 15,
+                          color: toastAccent,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       Flexible(
                         child: Text(
                           c.statusMessage,

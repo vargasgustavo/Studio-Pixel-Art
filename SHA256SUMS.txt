@@ -1,8 +1,8 @@
-# SHA-256 Checksums — PixelForge Studio v2.1.1
+# SHA-256 Checksums — PixelForge Studio v2.2.0
 # Verificacao (PowerShell): Get-FileHash <arquivo> -Algorithm SHA256
 # Verificacao (Linux/macOS): sha256sum -c SHA256SUMS.txt
 
-7640bcdf018c246da81f870069628147a4173a0978e96923cdddc890d539e0fd  executaveis/PixelForge_Studio_Portatil_v2.1.1.exe
-ab253992233664554822ea14fa46fd63aa41eef86fc2b3e066d427dc52dc91d7  executaveis/PixelForge_Studio_Instalador_Setup_v2.1.1.exe
-3dc0ebfb8fd9dbe89378b61dfddc8d99556bdf7666e1f0cfc72bfcf7ac61bd17  executaveis/PixelForge_Studio_Instalador_v2.1.1.msi
-f9da51b125eed5621df2b17c305b62ee20253182883a038b3affaab48261db31  executaveis/PixelForge_Studio_Mobile_v2.1.1.apk
+9fec29ff8ea3e53f4e9915f25867ca495c2bab9ee06078293762b419c8d81cd7  executaveis/PixelForge_Studio_Portatil_v2.2.0.exe
+60d983001c36cd0bb0d50c3810d76a6bcff657f6db9f293f2d435f19dfe9c54e  executaveis/PixelForge_Studio_Instalador_Setup_v2.2.0.exe
+cc53b3e9806f278bda0c6ac02cad443c98cb945331337604cb359ab7f196a2d1  executaveis/PixelForge_Studio_Instalador_v2.2.0.msi
+2944ca52dd442a720ab519dbd06188290215dfa8dff4a0c411b6f51254e1453b  executaveis/PixelForge_Studio_Mobile_v2.2.0.apk

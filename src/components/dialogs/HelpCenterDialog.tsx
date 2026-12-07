@@ -15,6 +15,7 @@ import {
   Lightbulb,
   ListFilter,
   Paintbrush,
+  Play,
   Search,
   Sparkles,
   X,
@@ -30,6 +31,18 @@ export interface HelpTopicEntry {
   steps: string[];
   example: string;
   tips: string;
+  tryActionId?:
+    | 'mode_assist'
+    | 'tool_eyedropper_ref'
+    | 'tool_symmetry'
+    | 'tool_selection'
+    | 'sample_ref'
+    | 'toggle_grid'
+    | 'layers_tab'
+    | 'palette_tab'
+    | 'toggle_onion'
+    | 'open_files';
+  tryActionLabel?: string;
 }
 
 const HELP_CATEGORIES: {
@@ -90,71 +103,77 @@ const HELP_CATEGORIES: {
 
 const SHORTCUT_GROUPS: {
   title: string;
-  items: { keys: string[]; action: string }[];
+  items: { keys: string[]; action: string; matchIds?: string[] }[];
 }[] = [
   {
     title: 'Ferramentas de Pintura & Cor',
     items: [
-      { keys: ['B'], action: 'Lápis Pixel (Bresenham)' },
-      { keys: ['E'], action: 'Borracha (Transparência)' },
-      { keys: ['G'], action: 'Balde de Tinta (Flood Fill)' },
-      { keys: ['I'], action: 'Conta-Gotas (ou Alt + Clique)' },
-      { keys: ['L'], action: 'Linha Reta com Preview' },
-      { keys: ['U'], action: 'Retângulo (Contorno / Cheio)' },
-      { keys: ['O'], action: 'Elipse / Círculo' },
-      { keys: ['M'], action: 'Seleção Retangular' },
-      { keys: ['V'], action: 'Mover Pixels / Seleção' },
-      { keys: ['X'], action: 'Inverter Cor Primária ↔ Secundária' },
-      { keys: ['[', ']'], action: 'Diminuir / Aumentar Pincel (1px..16px)' },
-      { keys: ['F'], action: 'Alternar Forma: Contorno ↔ Preenchida' },
-      { keys: ['S'], action: 'Ciclar Simetria (Off → H → V → 4x)' },
+      { keys: ['B', 'P'], action: 'Lápis Pixel (Bresenham)', matchIds: ['B', 'P'] },
+      { keys: ['E'], action: 'Borracha (Transparência)', matchIds: ['E'] },
+      { keys: ['G'], action: 'Balde de Tinta (Flood Fill)', matchIds: ['G'] },
+      { keys: ['I'], action: 'Conta-Gotas (Canvas + Referência Por Baixo / Do Lado)', matchIds: ['I'] },
+      { keys: ['L'], action: 'Linha Reta com Preview', matchIds: ['L'] },
+      { keys: ['U'], action: 'Retângulo (Contorno / Cheio)', matchIds: ['U'] },
+      { keys: ['O'], action: 'Elipse / Círculo', matchIds: ['O'] },
+      { keys: ['M'], action: 'Seleção Retangular', matchIds: ['M'] },
+      { keys: ['V'], action: 'Mover Pixels / Seleção', matchIds: ['V'] },
+      { keys: ['X'], action: 'Inverter Cor Primária ↔ Secundária', matchIds: ['X'] },
+      { keys: ['[', ']'], action: 'Diminuir / Aumentar Pincel (1px..16px, ABNT2 ok)', matchIds: ['[', ']', 'Ctrl+[', 'Ctrl+]'] },
+      { keys: ['F'], action: 'Alternar Forma: Contorno ↔ Preenchida', matchIds: ['F'] },
+      { keys: ['S'], action: 'Ciclar Simetria (Off → H → V → 4x)', matchIds: ['S'] },
+      { keys: ['Shift', 'O'], action: 'Contorno Automático 1px (Auto-Outline, ou Alt+O)', matchIds: ['Shift+O', 'Alt+O'] },
     ],
   },
   {
-    title: 'Transformações & Camadas',
+    title: 'Transformações, Camadas & Referência',
     items: [
-      { keys: ['H'], action: 'Espelhar Horizontalmente (Flip H)' },
-      { keys: ['Shift', 'H'], action: 'Espelhar Verticalmente (Flip V)' },
-      { keys: ['R'], action: 'Rotacionar 90° Horário' },
-      { keys: ['Shift', 'R'], action: 'Rotacionar 90° Anti-Horário' },
-      { keys: ['Setas'], action: 'Mover Seleção 1px (ou navegar Frames/Camadas)' },
-      { keys: ['Shift', 'Setas'], action: 'Mover Seleção Rápido (4px por passo)' },
-      { keys: ['Shift', 'N'], action: 'Criar Nova Camada em Branco' },
-      { keys: ['Ctrl', 'J'], action: 'Duplicar Camada Ativa' },
-      { keys: ['Ctrl', 'E'], action: 'Mesclar Camada com a Inferior (Merge Down)' },
+      { keys: ['H'], action: 'Espelhar Horizontalmente (Flip H)', matchIds: ['H'] },
+      { keys: ['Shift', 'H'], action: 'Espelhar Verticalmente (Flip V)', matchIds: ['Shift+H'] },
+      { keys: ['R'], action: 'Rotacionar 90° Horário', matchIds: ['R'] },
+      { keys: ['Shift', 'R'], action: 'Rotacionar 90° Anti-Horário', matchIds: ['Shift+R'] },
+      { keys: ['Setas'], action: 'Mover Seleção 1px (ou navegar Frames/Camadas)', matchIds: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] },
+      { keys: ['Shift', 'Setas'], action: 'Mover Seleção Rápido (4px por passo)', matchIds: ['Shift+ArrowLeft', 'Shift+ArrowRight', 'Shift+ArrowUp', 'Shift+ArrowDown'] },
+      { keys: ['Shift', 'N'], action: 'Criar Nova Camada em Branco', matchIds: ['Shift+N'] },
+      { keys: ['Ctrl', 'J'], action: 'Duplicar Camada Ativa', matchIds: ['Ctrl+J'] },
+      { keys: ['Ctrl', 'E'], action: 'Mesclar Camada com a Inferior (Merge Down)', matchIds: ['Ctrl+E'] },
+      { keys: ['Alt', 'V'], action: 'Mostrar / Ocultar Camada Ativa', matchIds: ['Alt+V'] },
+      { keys: ['Alt', 'L'], action: 'Bloquear / Desbloquear Camada Ativa', matchIds: ['Alt+L'] },
+      { keys: ['Alt', 'R'], action: 'Mostrar / Ocultar Imagem de Referência', matchIds: ['Alt+R'] },
+      { keys: ['Alt', 'W'], action: 'Alternar Referência (Do Lado → Por Baixo → Ambos)', matchIds: ['Alt+W'] },
+      { keys: ['Alt', 'Q'], action: 'Alternar Referência: Pixel Art ↔ Original', matchIds: ['Alt+Q'] },
     ],
   },
   {
-    title: 'Zoom, Grade & Layout da Tela',
+    title: 'Zoom, Grade & Layout da Tela (ABNT2)',
     items: [
-      { keys: ['+', '-'], action: 'Ampliar / Reduzir Zoom (10% a 6400%)' },
-      { keys: ['Ctrl', '+ / -'], action: 'Zoom do Canvas pelo Teclado / Numpad' },
-      { keys: ['0'], action: 'Zoom Auto-Fit & Centralizar Quadro (ou Ctrl+0)' },
+      { keys: ['+', '-'], action: 'Ampliar / Reduzir Zoom (10% a 6400%)', matchIds: ['+', '=', '-', '_', 'Ctrl++', 'Ctrl+-'] },
+      { keys: ['0'], action: 'Zoom Auto-Fit & Centralizar Quadro (ou Ctrl+0)', matchIds: ['0', 'Ctrl+0'] },
       { keys: ['Scroll'], action: 'Zoom Dinâmico com a Roda do Mouse' },
       { keys: ['Shift', 'Scroll'], action: 'Deslocar Quadro Horizontalmente (Pan X)' },
       { keys: ['Espaço', 'Arraste'], action: 'Mover o Quadro Livremente (Pan 2D)' },
-      { keys: ['#'], action: 'Mostrar / Ocultar Grade de Pixels' },
-      { keys: ['K'], action: 'Ativar / Desativar Onion Skinning' },
-      { keys: ['Tab'], action: 'Recolher / Expandir Painel Lateral (Tela Cheia)' },
-      { keys: ['~'], action: 'Recolher / Expandir Linha do Tempo' },
+      { keys: ['Shift', 'G'], action: 'Mostrar / Ocultar Grade de Pixels (ou # / Ctrl+\')', matchIds: ['Shift+G', '#', "'", "Ctrl+'"] },
+      { keys: ['K'], action: 'Ativar / Desativar Onion Skinning', matchIds: ['K'] },
+      { keys: ['Tab'], action: 'Recolher / Expandir Painel Lateral (ou Ctrl+\\)', matchIds: ['Tab', 'Ctrl+\\'] },
+      { keys: ['Shift', 'T'], action: 'Recolher / Expandir Linha do Tempo (ou ~)', matchIds: ['Shift+T', '`', '~'] },
+      { keys: ['Alt', 'T'], action: 'Alternar Tema Escuro ↔ Claro', matchIds: ['Alt+T'] },
     ],
   },
   {
     title: 'Projeto, Seleção & Animação',
     items: [
-      { keys: ['Ctrl', 'N'], action: 'Novo Projeto de Pixel Art (Em Branco)' },
-      { keys: ['Ctrl', 'O'], action: 'Central de Arquivos & Exportação' },
-      { keys: ['Ctrl', 'S'], action: 'Salvar Projeto (.pxforge Atômico)' },
-      { keys: ['Ctrl', 'Z'], action: 'Desfazer Última Ação (Undo)' },
-      { keys: ['Ctrl', 'Y'], action: 'Refazer Ação (ou Ctrl+Shift+Z)' },
-      { keys: ['Ctrl', 'A'], action: 'Selecionar Todo o Quadro' },
-      { keys: ['Ctrl', 'D'], action: 'Limpar Seleção Ativa (ou Esc)' },
-      { keys: ['Ctrl', 'C / X / V'], action: 'Copiar / Recortar / Colar Seleção' },
-      { keys: ['Enter'], action: 'Reproduzir / Pausar Animação' },
-      { keys: [',', '.'], action: 'Frame Anterior / Próximo (ou Alt+Setas)' },
-      { keys: ['Alt', 'N'], action: 'Adicionar Novo Frame na Timeline' },
-      { keys: ['Alt', 'D'], action: 'Duplicar Frame Atual' },
-      { keys: ['F1'], action: 'Abrir Central de Ajuda & Tutoriais (ou ?)' },
+      { keys: ['Ctrl', 'N'], action: 'Novo Projeto de Pixel Art (Em Branco)', matchIds: ['Ctrl+N'] },
+      { keys: ['Ctrl', 'O'], action: 'Central de Arquivos & Exportação', matchIds: ['Ctrl+O'] },
+      { keys: ['Ctrl', 'S'], action: 'Salvar Projeto (.pxforge Atômico)', matchIds: ['Ctrl+S'] },
+      { keys: ['Ctrl', 'Z'], action: 'Desfazer Última Ação (Undo)', matchIds: ['Ctrl+Z'] },
+      { keys: ['Ctrl', 'Y'], action: 'Refazer Ação (ou Ctrl+Shift+Z)', matchIds: ['Ctrl+Y', 'Ctrl+Shift+Z'] },
+      { keys: ['Ctrl', 'A'], action: 'Selecionar Todo o Quadro', matchIds: ['Ctrl+A'] },
+      { keys: ['Ctrl', 'D'], action: 'Limpar Seleção Ativa (ou Esc)', matchIds: ['Ctrl+D', 'Escape'] },
+      { keys: ['Ctrl', 'C / X / V'], action: 'Copiar / Recortar / Colar Seleção', matchIds: ['Ctrl+C', 'Ctrl+X', 'Ctrl+V'] },
+      { keys: ['Enter'], action: 'Reproduzir / Pausar Animação', matchIds: ['Enter'] },
+      { keys: [',', '.'], action: 'Frame Anterior / Próximo (ou Alt+Setas)', matchIds: [',', '.', 'Alt+ArrowLeft', 'Alt+ArrowRight'] },
+      { keys: ['Alt', 'N'], action: 'Adicionar Novo Frame na Timeline', matchIds: ['Alt+N'] },
+      { keys: ['Alt', 'D'], action: 'Duplicar Frame Atual', matchIds: ['Alt+D'] },
+      { keys: ['F1'], action: 'Abrir Central de Ajuda & Tutoriais (ou ?)', matchIds: ['F1', '?'] },
     ],
   },
 ];
@@ -176,6 +195,8 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     example:
       'Desenhe seu personagem base no modo Draw [1], gere um ciclo de caminhada no modo Assist [3] e ajuste a duração de cada quadro no modo Animate [2].',
     tips: 'Pressione [Tab] a qualquer momento para recolher o Painel Lateral direito e desenhar com o canvas ampliado.',
+    tryActionId: 'mode_assist',
+    tryActionLabel: 'Abrir Modo Assist [3] →',
   },
   {
     id: 'topic-boot-screen',
@@ -202,11 +223,13 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
       'Lápis Pixel [B]: Clique ou arraste no canvas para desenhar traços contínuos interpolados por Bresenham.',
       'Borracha [E]: Restaura pixels para transparência total (RGBA 0,0,0,0), exibindo cursor tracejado ciano.',
       'Balde de Tinta [G]: Preenche áreas contíguas de mesma cor com algoritmo Flood Fill iterativo.',
-      'Conta-Gotas [I] ou [Alt + Clique] (ou segurar 1 dedo no celular): Captura a cor exata do pixel sob o cursor e exibe o código #HEX no Toast HUD.',
+      'Conta-Gotas [I] ou [Alt + Clique] (ou segurar e deslizar 1 dedo no celular): Captura a cor exata do pixel sob o cursor — funciona no canvas, na Referência Por Baixo e clicando direto na Referência Do Lado (mesmo em camadas bloqueadas)!',
     ],
     example:
-      'Enquanto desenha com o Lápis [B], segure [Alt] e clique sobre qualquer pixel já pintado para capturar sua cor instantaneamente sem trocar de ferramenta.',
-    tips: 'Use as teclas [ e ] para diminuir ou aumentar o tamanho do pincel (1px a 16px). Pressione [X] para inverter as cores Primária e Secundária.',
+      'Enquanto desenha com o Lápis [B/P], clique direto sobre qualquer pixel da Imagem de Referência ao lado (botão esquerdo = Primária, direito = Secundária) para copiar a cor sem trocar de ferramenta.',
+    tips: 'Use as teclas [ e ] (compatível com ABNT2) para diminuir ou aumentar o tamanho do pincel (1px a 16px). Pressione [X] para inverter as cores Primária e Secundária.',
+    tryActionId: 'tool_eyedropper_ref',
+    tryActionLabel: 'Testar Conta-Gotas [I] →',
   },
   {
     id: 'topic-geometry-symmetry',
@@ -223,7 +246,9 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     ],
     example:
       'Ative a Simetria Horizontal [S] ao desenhar rostos, armaduras, escudos ou poções para garantir proporção bilateral perfeita na metade do tempo.',
-    tips: 'Durante o arraste de uma forma geométrica, pressione [Esc] para cancelar o traço antes de soltar o botão do mouse.',
+    tips: 'Durante o arraste de uma forma geométrica, pressione [Esc] para cancelar o traço. Use [Shift+O] ou [Alt+O] para gerar Contorno Automático 1px.',
+    tryActionId: 'tool_symmetry',
+    tryActionLabel: 'Ativar Lápis + Simetria →',
   },
   {
     id: 'topic-selection-move-transform',
@@ -241,6 +266,8 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     example:
       'Para ajustar a posição da cabeça de um personagem, selecione-a com [M] e pressione a Seta para Baixo uma vez.',
     tips: 'Quando nenhuma seleção está ativa nas outras ferramentas, as Setas Esquerda/Direita navegam pelos frames e Cima/Baixo trocam a camada ativa!',
+    tryActionId: 'tool_selection',
+    tryActionLabel: 'Ativar Seleção Retangular [M] →',
   },
   {
     id: 'topic-image-crop-conversion',
@@ -288,7 +315,9 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     ],
     example:
       'Ative o modo "Por Baixo" com opacidade em 40% para contornar a silhueta com o Lápis [B] na Camada 1 mantendo a referência limpa.',
-    tips: 'A imagem de referência no modo "Por Baixo" nunca interfere na exportação PNG a menos que você clique em "+ Camada Editável".',
+    tips: 'A imagem de referência no modo "Por Baixo" nunca interfere na exportação PNG. Use [Alt+R] para mostrar/ocultar e [Alt+W] para alternar Do Lado / Por Baixo / Ambos.',
+    tryActionId: 'sample_ref',
+    tryActionLabel: 'Carregar Referência de Exemplo →',
   },
   {
     id: 'topic-grid-high-res',
@@ -305,7 +334,9 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     ],
     example:
       'Em uma grade 1920×1080, visualize o quadro completo em 33% de zoom, dê zoom para 800% na região do rosto, edite célula por célula com a grade [#] visível e pressione [0] para voltar à visão geral.',
-    tips: 'Por otimização visual (Level-of-Detail), as linhas de grade de 1px [#] são exibidas automaticamente quando o zoom é >= 400% (4px por célula).',
+    tips: 'Por otimização visual (Level-of-Detail), as linhas de grade de 1px ([Shift+G] ou [#]) são exibidas automaticamente quando o zoom é >= 400% (4px por célula).',
+    tryActionId: 'toggle_grid',
+    tryActionLabel: 'Alternar Grade [Shift+G] →',
   },
   {
     id: 'topic-layers-palettes',
@@ -321,7 +352,9 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     ],
     example:
       'Crie uma camada separada acima do personagem com opacidade 65% para testar sombras e detalhes sem alterar os pixels da camada base.',
-    tips: 'Use as Setas para Cima e para Baixo (quando nenhuma seleção estiver ativa) para alternar rapidamente entre as camadas da lista.',
+    tips: 'Use as Setas para Cima/Baixo para alternar camadas, [Alt+V] para visibilidade e [Alt+L] para bloquear/desbloquear.',
+    tryActionId: 'layers_tab',
+    tryActionLabel: 'Abrir Painel de Camadas →',
   },
   {
     id: 'topic-color-wheel-palettes',
@@ -339,6 +372,8 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     example:
       'Ao escolher um tom de azul para uma armadura no Círculo Cromático, clique na harmonia "Luz/Som." para obter instantaneamente o tom de sombreamento ideal e salve-o na paleta.',
     tips: 'Você também pode importar e exportar paletas nos formatos padrão .GPL (GIMP/Aseprite), .PAL e .HEX, além de usar "Trocar Cor" e "Reduzir (8)".',
+    tryActionId: 'palette_tab',
+    tryActionLabel: 'Abrir Paletas & Círculo HSV →',
   },
   {
     id: 'topic-animation-timeline',
@@ -355,7 +390,9 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     ],
     example:
       'Desenhe seu personagem parado no Frame 1, selecione o template "Walk Cycle (Caminhada)" no Assistente de Animação e clique em "Gerar Ciclo" para criar os 4 quadros de caminhada automaticamente.',
-    tips: 'Crie Tags na Timeline (ex.: "idle", "run") para organizar e reproduzir sub-ciclos independentes.',
+    tips: 'Crie Tags na Timeline (ex.: "idle", "run") para organizar e reproduzir sub-ciclos independentes. Use [Shift+T] para recolher/expandir a Timeline.',
+    tryActionId: 'toggle_onion',
+    tryActionLabel: 'Ativar Onion Skin [K] →',
   },
   {
     id: 'topic-export-persistence',
@@ -373,6 +410,8 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     example:
       'Um sprite 32×32 exportado em PNG com escala 8x gera uma imagem nítida de 256×256px pronta para publicar sem perda de nitidez.',
     tips: 'Na aba Assistentes → IA & Sistema, você pode acionar snapshots de Autosave instantâneos e medir a taxa de FPS do motor.',
+    tryActionId: 'open_files',
+    tryActionLabel: 'Abrir Central de Arquivos [Ctrl+O] →',
   },
   {
     id: 'topic-shortcuts-troubleshooting',
@@ -477,10 +516,123 @@ export const HelpCenterDialog: React.FC = () => {
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
   const setGuidedTourStep = useEditorStore((s) => s.setGuidedTourStep);
   const closeGuidedTour = useEditorStore((s) => s.closeGuidedTour);
+  const setWorkspaceMode = useEditorStore((s) => s.setWorkspaceMode);
+  const setActiveTool = useEditorStore((s) => s.setActiveTool);
+  const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
+  const loadSampleReferenceImage = useEditorStore((s) => s.loadSampleReferenceImage);
+  const toggleGrid = useEditorStore((s) => s.toggleGrid);
+  const setRightDockTab = useEditorStore((s) => s.setRightDockTab);
+  const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
+  const setPersistenceModalOpen = useEditorStore((s) => s.setPersistenceModalOpen);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [viewAllCategories, setViewAllCategories] = useState(false);
+  const [testedCombo, setTestedCombo] = useState<string | null>(null);
+  const [practicedTourSteps, setPracticedTourSteps] = useState<number[]>([]);
   const topicsContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleTryTopicAction = (actionId?: HelpTopicEntry['tryActionId']) => {
+    if (!actionId) return;
+    closeHelpDialog();
+    switch (actionId) {
+      case 'mode_assist':
+        setWorkspaceMode('assist');
+        break;
+      case 'tool_eyedropper_ref':
+        setActiveTool('eyedropper');
+        break;
+      case 'tool_symmetry':
+        setActiveTool('pencil');
+        setSymmetryMode('horizontal');
+        break;
+      case 'tool_selection':
+        setActiveTool('select_rect');
+        break;
+      case 'sample_ref':
+        setWorkspaceMode('assist');
+        loadSampleReferenceImage('portrait', 'both');
+        break;
+      case 'toggle_grid':
+        toggleGrid();
+        break;
+      case 'layers_tab':
+        setWorkspaceMode('draw');
+        setRightDockTab('layers');
+        break;
+      case 'palette_tab':
+        setWorkspaceMode('draw');
+        setRightDockTab('palettes');
+        break;
+      case 'toggle_onion':
+        setWorkspaceMode('animate');
+        toggleOnionSkin();
+        break;
+      case 'open_files':
+        setPersistenceModalOpen(true);
+        break;
+    }
+  };
+
+  const handlePracticeTourStep = (stepIdx: number) => {
+    setPracticedTourSteps((prev) => (prev.includes(stepIdx) ? prev : [...prev, stepIdx]));
+    switch (stepIdx) {
+      case 0:
+        setWorkspaceMode('draw');
+        break;
+      case 1:
+        setActiveTool('pencil');
+        setSymmetryMode('horizontal');
+        break;
+      case 2:
+        toggleGrid();
+        break;
+      case 3:
+        setWorkspaceMode('assist');
+        loadSampleReferenceImage('portrait', 'both');
+        break;
+      case 4:
+        setWorkspaceMode('draw');
+        setRightDockTab('palettes');
+        break;
+      case 5:
+        setWorkspaceMode('animate');
+        toggleOnionSkin();
+        break;
+      case 6:
+        openHelpDialog('shortcuts');
+        break;
+    }
+  };
+
+  const formatShortcutCombo = (e: React.KeyboardEvent): string | null => {
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return null;
+    const parts: string[] = [];
+    if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+    if (e.altKey) parts.push('Alt');
+    if (e.shiftKey && e.key.length > 0 && !['+', '?', '#', '~', '_'].includes(e.key)) {
+      parts.push('Shift');
+    }
+    const rawKey =
+      e.key === ' '
+        ? 'Space'
+        : e.key.length === 1
+          ? e.key.toUpperCase()
+          : e.key;
+    parts.push(rawKey);
+    return parts.join('+');
+  };
+
+  const matchedShortcutAction = useMemo(() => {
+    if (!testedCombo) return null;
+    for (const grp of SHORTCUT_GROUPS) {
+      for (const item of grp.items) {
+        if (item.matchIds?.some((m) => m.toLowerCase() === testedCombo.toLowerCase())) {
+          return { group: grp.title, action: item.action };
+        }
+      }
+    }
+    return null;
+  }, [testedCombo]);
 
   // Sempre rola o painel de conteúdo de volta para o topo ao trocar de categoria ou pesquisar
   useEffect(() => {
@@ -926,17 +1078,32 @@ export const HelpCenterDialog: React.FC = () => {
                             <div>{topic.tips}</div>
                           </div>
                         </div>
+
+                        {topic.tryActionId && topic.tryActionLabel && (
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
+                            <button
+                              type="button"
+                              className="pf-mini-btn pf-mini-btn--active"
+                              data-testid={`help-try-action-${topic.id}`}
+                              onClick={() => handleTryTopicAction(topic.tryActionId)}
+                              style={{ padding: '5px 11px', fontSize: '11px', fontWeight: 700 }}
+                            >
+                              <Play size={11} />
+                              <span>{topic.tryActionLabel}</span>
+                            </button>
+                          </div>
+                        )}
                       </article>
                     );
                   })
                 )}
 
-                {/* Tabela Visual Completa de Atalhos de Teclado (Cheat-Sheet) */}
+                {/* Tabela Visual Completa de Atalhos de Teclado + Detector Interativo Ao Vivo */}
                 {showShortcutCheatSheet && (
                   <section
                     className="pf-help-topic-card"
                     aria-label="Tabela Visual de Atalhos de Teclado"
-                    style={{ borderColor: 'rgba(245, 158, 11, 0.45)' }}
+                    style={{ borderColor: 'var(--pf-accent)' }}
                   >
                     <div
                       style={{
@@ -950,10 +1117,75 @@ export const HelpCenterDialog: React.FC = () => {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <Keyboard size={16} style={{ color: 'var(--pf-accent)' }} />
                         <h3 style={{ margin: 0, fontSize: '13.5px', color: 'var(--pf-accent)' }}>
-                          Mapa Visual Completo de Atalhos de Teclado (Desktop)
+                          Mapa Visual Completo de Atalhos de Teclado (Desktop • ABNT2)
                         </h3>
                       </div>
-                      <span className="pf-badge pf-badge--ok">Referência Rápida</span>
+                      <span className="pf-badge pf-badge--ok">Testador Interativo Ao Vivo</span>
+                    </div>
+
+                    {/* Laboratório Interativo de Teclas */}
+                    <div
+                      tabIndex={0}
+                      role="textbox"
+                      aria-label="Testador interativo de atalhos de teclado"
+                      data-testid="shortcut-live-tester"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const combo = formatShortcutCombo(e);
+                        if (combo) setTestedCombo(combo);
+                      }}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        backgroundColor: 'var(--pf-bg-panel-header)',
+                        border: '1px dashed var(--pf-accent)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                        cursor: 'pointer',
+                        outline: 'none',
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--pf-text-primary)' }}>
+                          Clique aqui e pressione qualquer tecla ou atalho para testar:
+                        </span>
+                        <span style={{ fontSize: '11px', color: 'var(--pf-text-secondary)' }}>
+                          {testedCombo ? (
+                            matchedShortcutAction ? (
+                              <>
+                                Atalho <kbd className="pf-help-kbd">{testedCombo}</kbd> →{' '}
+                                <strong style={{ color: 'var(--pf-success)' }}>
+                                  {matchedShortcutAction.action}
+                                </strong>{' '}
+                                ({matchedShortcutAction.group})
+                              </>
+                            ) : (
+                              <>
+                                Tecla detectada: <kbd className="pf-help-kbd">{testedCombo}</kbd> — não atribuída a um atalho fixo.
+                              </>
+                            )
+                          ) : (
+                            'Ex.: B, P, I, Shift+G (Grade), Shift+T (Timeline), Shift+O (Outline), Alt+R (Referência), Ctrl+Z...'
+                          )}
+                        </span>
+                      </div>
+                      {testedCombo && (
+                        <button
+                          type="button"
+                          className="pf-mini-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTestedCombo(null);
+                          }}
+                        >
+                          Limpar
+                        </button>
+                      )}
                     </div>
 
                     <div className="pf-help-shortcuts-grid">
@@ -969,32 +1201,54 @@ export const HelpCenterDialog: React.FC = () => {
                           >
                             {group.title}
                           </strong>
-                          {group.items.map((item, idx) => (
-                            <div key={idx} className="pf-help-shortcut-row">
-                              <span style={{ color: 'var(--pf-text-primary)', fontSize: '11px' }}>
-                                {item.action}
-                              </span>
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '3px',
-                                  flexShrink: 0,
-                                }}
+                          {group.items.map((item, idx) => {
+                            const isMatched =
+                              Boolean(testedCombo) &&
+                              Boolean(
+                                item.matchIds?.some(
+                                  (m) => m.toLowerCase() === testedCombo?.toLowerCase()
+                                )
+                              );
+                            return (
+                              <div
+                                key={idx}
+                                className="pf-help-shortcut-row"
+                                style={
+                                  isMatched
+                                    ? {
+                                        backgroundColor: 'var(--pf-accent-soft)',
+                                        borderRadius: '5px',
+                                        padding: '3px 6px',
+                                        border: '1px solid var(--pf-accent)',
+                                      }
+                                    : undefined
+                                }
                               >
-                                {item.keys.map((k, kIdx) => (
-                                  <React.Fragment key={k}>
-                                    {kIdx > 0 && (
-                                      <span style={{ color: 'var(--pf-text-muted)', fontSize: '10px' }}>
-                                        +
-                                      </span>
-                                    )}
-                                    <kbd className="pf-help-kbd">{k}</kbd>
-                                  </React.Fragment>
-                                ))}
-                              </span>
-                            </div>
-                          ))}
+                                <span style={{ color: 'var(--pf-text-primary)', fontSize: '11px' }}>
+                                  {item.action}
+                                </span>
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '3px',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {item.keys.map((k, kIdx) => (
+                                    <React.Fragment key={k}>
+                                      {kIdx > 0 && (
+                                        <span style={{ color: 'var(--pf-text-muted)', fontSize: '10px' }}>
+                                          +
+                                        </span>
+                                      )}
+                                      <kbd className="pf-help-kbd">{k}</kbd>
+                                    </React.Fragment>
+                                  ))}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       ))}
                     </div>
@@ -1140,15 +1394,31 @@ export const HelpCenterDialog: React.FC = () => {
 
           <div
             style={{
-              padding: '7px 10px',
+              padding: '8px 10px',
               borderRadius: '7px',
-              backgroundColor: 'rgba(245, 158, 11, 0.1)',
-              border: '1px solid rgba(245, 158, 11, 0.32)',
+              backgroundColor: 'var(--pf-accent-soft)',
+              border: '1px solid var(--pf-accent)',
               fontSize: '11px',
               color: 'var(--pf-text-primary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
             }}
           >
-            {currentTourStep.actionHint}
+            <span>{currentTourStep.actionHint}</span>
+            <button
+              type="button"
+              className="pf-mini-btn pf-mini-btn--active"
+              data-testid="tour-try-step-btn"
+              onClick={() => handlePracticeTourStep(guidedTourStep)}
+              style={{ flexShrink: 0, padding: '4px 9px', fontWeight: 700 }}
+            >
+              <Play size={11} />
+              <span>
+                {practicedTourSteps.includes(guidedTourStep) ? 'Praticado ✓' : 'Praticar Agora'}
+              </span>
+            </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '2px' }}>

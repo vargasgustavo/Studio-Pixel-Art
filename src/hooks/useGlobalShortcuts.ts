@@ -14,6 +14,7 @@ export function useGlobalShortcuts(): void {
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
   const toggleRightDock = useEditorStore((s) => s.toggleRightDock);
   const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
+  const toggleTheme = useEditorStore((s) => s.toggleTheme);
   const zoomIn = useEditorStore((s) => s.zoomIn);
   const zoomOut = useEditorStore((s) => s.zoomOut);
   const resetViewport = useEditorStore((s) => s.resetViewport);
@@ -27,6 +28,8 @@ export function useGlobalShortcuts(): void {
   const duplicateLayer = useEditorStore((s) => s.duplicateLayer);
   const mergeLayerDown = useEditorStore((s) => s.mergeLayerDown);
   const selectLayer = useEditorStore((s) => s.selectLayer);
+  const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
+  const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
   const setNewProjectDialogOpen = useEditorStore((s) => s.setNewProjectDialogOpen);
   const setPersistenceModalOpen = useEditorStore((s) => s.setPersistenceModalOpen);
   const saveProject = useEditorStore((s) => s.saveProject);
@@ -40,6 +43,9 @@ export function useGlobalShortcuts(): void {
   const flipActiveTarget = useEditorStore((s) => s.flipActiveTarget);
   const rotateActiveTarget90 = useEditorStore((s) => s.rotateActiveTarget90);
   const moveActiveTargetBy = useEditorStore((s) => s.moveActiveTargetBy);
+  const applyAutoOutlineToActive = useEditorStore((s) => s.applyAutoOutlineToActive);
+  const setReferenceDisplayMode = useEditorStore((s) => s.setReferenceDisplayMode);
+  const setReferenceSourceMode = useEditorStore((s) => s.setReferenceSourceMode);
   const rejectAssistantProposal = useEditorStore((s) => s.rejectAssistantProposal);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
   const closeHelpDialog = useEditorStore((s) => s.closeHelpDialog);
@@ -89,10 +95,26 @@ export function useGlobalShortcuts(): void {
 
       const lower = event.key.toLowerCase();
 
+      // Atalhos com Ctrl / Cmd
       if ((event.ctrlKey || event.metaKey) && !event.altKey) {
         if (event.key === '\\') {
           event.preventDefault();
           toggleRightDock();
+          return;
+        }
+        if (event.key === "'" || event.code === 'Quote') {
+          event.preventDefault();
+          toggleGrid();
+          return;
+        }
+        if (event.key === '[' || event.code === 'BracketLeft') {
+          event.preventDefault();
+          setBrushSize(useEditorStore.getState().brushSize - 1);
+          return;
+        }
+        if (event.key === ']' || event.code === 'BracketRight') {
+          event.preventDefault();
+          setBrushSize(useEditorStore.getState().brushSize + 1);
           return;
         }
         if (lower === 'n') {
@@ -181,6 +203,7 @@ export function useGlobalShortcuts(): void {
         return;
       }
 
+      // Atalhos rápidos com Alt (Frames, Camadas, Referência & Tema — 100% compatíveis com teclado PT-BR ABNT2)
       if (event.altKey && !event.ctrlKey && !event.metaKey) {
         if (lower === 'n') {
           event.preventDefault();
@@ -191,6 +214,63 @@ export function useGlobalShortcuts(): void {
           event.preventDefault();
           const st = useEditorStore.getState();
           duplicateFrame(st.activeFrameId);
+          return;
+        }
+        if (lower === 'o') {
+          event.preventDefault();
+          applyAutoOutlineToActive(4);
+          return;
+        }
+        if (lower === 'v') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          toggleLayerVisibility(st.activeLayerId);
+          return;
+        }
+        if (lower === 'l') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          toggleLayerLock(st.activeLayerId);
+          return;
+        }
+        if (lower === 't') {
+          event.preventDefault();
+          toggleTheme();
+          return;
+        }
+        if (lower === 'r') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          if (st.referenceImage.hasReference) {
+            setReferenceDisplayMode(
+              st.referenceImage.displayMode === 'off' ? 'both' : 'off'
+            );
+          }
+          return;
+        }
+        if (lower === 'w') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          if (st.referenceImage.hasReference) {
+            const order = ['side_by_side', 'underlay', 'both'] as const;
+            const cur = order.indexOf(
+              st.referenceImage.displayMode === 'off'
+                ? 'both'
+                : st.referenceImage.displayMode
+            );
+            const next = order[(cur + 1) % order.length] ?? 'both';
+            setReferenceDisplayMode(next);
+          }
+          return;
+        }
+        if (lower === 'q') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          if (st.referenceImage.hasReference) {
+            setReferenceSourceMode(
+              st.referenceImage.sourceMode === 'pixelated' ? 'original' : 'pixelated'
+            );
+          }
           return;
         }
         if (event.key === 'ArrowLeft') {
@@ -264,15 +344,50 @@ export function useGlobalShortcuts(): void {
         }
       }
 
-      if (event.shiftKey && lower === 'n') {
-        event.preventDefault();
-        addLayer();
-        return;
+      // Atalhos ergonômicos com Shift (100% compatíveis com ABNT2 sem dead keys)
+      if (event.shiftKey) {
+        if (lower === 'n') {
+          event.preventDefault();
+          addLayer();
+          return;
+        }
+        if (lower === 'g') {
+          event.preventDefault();
+          toggleGrid();
+          return;
+        }
+        if (lower === 't') {
+          event.preventDefault();
+          toggleTimeline();
+          return;
+        }
+        if (lower === 'o') {
+          event.preventDefault();
+          applyAutoOutlineToActive(4);
+          return;
+        }
+      }
+
+      // Compatibilidade física ABNT2 para [ e ] (pincel) e Backquote (timeline)
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.code === 'BracketLeft' && event.key !== '[') {
+          setBrushSize(useEditorStore.getState().brushSize - 1);
+          return;
+        }
+        if (event.code === 'BracketRight' && event.key !== ']') {
+          setBrushSize(useEditorStore.getState().brushSize + 1);
+          return;
+        }
+        if (event.code === 'Backquote' && event.key !== '`' && event.key !== '~') {
+          toggleTimeline();
+          return;
+        }
       }
 
       const key = event.key.toUpperCase();
       switch (key) {
         case 'B':
+        case 'P':
           setActiveTool('pencil');
           break;
         case 'E':
@@ -359,10 +474,15 @@ export function useGlobalShortcuts(): void {
         case '3':
           setWorkspaceMode('assist');
           break;
-        case 'ENTER':
+        case 'ENTER': {
+          // Não sequestra Enter quando um botão ou link interativo está focado
+          if (target && (target.tagName === 'BUTTON' || target.tagName === 'A')) {
+            return;
+          }
           event.preventDefault();
           togglePlayback();
           break;
+        }
         case 'HOME':
           event.preventDefault();
           restartPlayback();
@@ -421,6 +541,7 @@ export function useGlobalShortcuts(): void {
   }, [
     addFrame,
     addLayer,
+    applyAutoOutlineToActive,
     clearActiveCanvas,
     clearSelection,
     closeGuidedTour,
@@ -447,6 +568,8 @@ export function useGlobalShortcuts(): void {
     setNewProjectDialogOpen,
     setPersistenceModalOpen,
     setReferenceCropDialogOpen,
+    setReferenceDisplayMode,
+    setReferenceSourceMode,
     setSelectionRect,
     setShapeFilled,
     setSymmetryMode,
@@ -454,9 +577,12 @@ export function useGlobalShortcuts(): void {
     stepFrame,
     swapColors,
     toggleGrid,
+    toggleLayerLock,
+    toggleLayerVisibility,
     toggleOnionSkin,
     togglePlayback,
     toggleRightDock,
+    toggleTheme,
     toggleTimeline,
     undo,
     zoomIn,

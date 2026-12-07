@@ -788,6 +788,8 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
       required String summary,
       required List<String> steps,
       required String tip,
+      String? tryLabel,
+      VoidCallback? onTryNow,
     }) {
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
@@ -921,6 +923,30 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 ),
               ),
             ),
+            if (tryLabel != null && onTryNow != null) ...[
+              const SizedBox(height: 7),
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: onTryNow,
+                  icon: Icon(Icons.play_arrow_rounded, size: 15, color: t.accent),
+                  label: Text(
+                    tryLabel,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: t.accent,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: t.accentBorder),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    minimumSize: const Size(0, 30),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       );
@@ -930,14 +956,15 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final showGestures = selectedHelpTab == 0 || selectedHelpTab == 1;
-          final showImage = selectedHelpTab == 0 || selectedHelpTab == 2;
-          final showTools = selectedHelpTab == 0 || selectedHelpTab == 3;
-          final showAnim = selectedHelpTab == 0 || selectedHelpTab == 4;
+          final showPlayground = selectedHelpTab == 1;
+          final showGestures = selectedHelpTab == 0 || selectedHelpTab == 2;
+          final showImage = selectedHelpTab == 0 || selectedHelpTab == 3;
+          final showTools = selectedHelpTab == 0 || selectedHelpTab == 4;
+          final showAnim = selectedHelpTab == 0 || selectedHelpTab == 5;
           final screen = MediaQuery.sizeOf(ctx);
-          final dialogW = math.min(440.0, screen.width * 0.88);
+          final dialogW = math.min(460.0, screen.width * 0.90);
           final dialogH =
-              math.max(180.0, math.min(420.0, screen.height * 0.58));
+              math.max(190.0, math.min(440.0, screen.height * 0.62));
 
           return AlertDialog(
             backgroundColor: t.bgPanel,
@@ -971,14 +998,16 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                       children: [
                         for (final entry in [
                           (0, 'Manual Completo'),
-                          (1, 'Gestos & Pinça'),
-                          (2, 'Imagem → Pixel'),
-                          (3, 'Pintura & Cores'),
-                          (4, 'Animação & PC'),
+                          (1, 'Treinar Gestos (Ao Vivo)'),
+                          (2, 'Gestos & Teclado'),
+                          (3, 'Imagem → Pixel & Gota'),
+                          (4, 'Pintura & Camadas'),
+                          (5, 'Animação & Arquivos'),
                         ])
                           Padding(
                             padding: const EdgeInsets.only(right: 5),
                             child: ChoiceChip(
+                              key: Key('mobile-help-tab-${entry.$1}'),
                               label: Text(entry.$2,
                                   style: const TextStyle(fontSize: 10.5)),
                               selected: selectedHelpTab == entry.$1,
@@ -998,74 +1027,101 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            if (showPlayground)
+                              MobileGesturePlayground(palette: t),
                             if (showGestures)
                               buildTopicCard(
                                 icon: Icons.pinch_outlined,
-                                badge: 'Multi-Toque',
+                                badge: 'Multi-Toque + Teclado',
                                 title:
-                                    '1. Gestos Multi-Toque (Pinça de Zoom, Undo e Conta-Gotas)',
+                                    '1. Gestos Multi-Toque (Pinça Focal, Pan 2 Dedos, Gota Ao Vivo & Teclado)',
                                 summary:
-                                    'Controle o quadro de desenho naturalmente com gestos de 1, 2 e 3 dedos sem interromper seu fluxo criativo:',
+                                    'Domine os gestos táteis sem sair do canvas — e pratique todos ao vivo na aba "Treinar Gestos":',
                                 steps: [
-                                  'Pinça com 2 Dedos (Abrir / Fechar): Amplia e reduz o Zoom ancorado nos seus dedos (15% a 3200%) e move o quadro simultaneamente.',
-                                  'Toque Rápido com 2 Dedos: Desfaz a última ação (Undo) com vibração háptica.',
+                                  'Pinça com 2 Dedos (Abrir / Fechar): Amplia e reduz o Zoom (15% a 3200%) ancorado exatamente sob seus dedos. Arrastar 2 dedos juntos move o quadro (Pan) suavemente.',
+                                  'Toque Rápido com 2 Dedos: Desfaz a última ação (Undo) com vibração háptica (protegido contra acionamento acidental após pinça).',
                                   'Toque Rápido com 3 Dedos: Refaz a ação (Redo).',
-                                  'Segurar 1 Dedo no Quadro (Long-Press): Conta-gotas rápido para capturar a cor do pixel sob o dedo.',
-                                  'Toque Duplo no Indicador de Zoom (%): Centraliza e ajusta o quadro inteiro na tela.',
+                                  'Segurar e Deslizar 1 Dedo (Long-Press): Conta-gotas ao vivo que mostra o quadradinho da cor + #HEX em tempo real (captura do canvas OU da referência por baixo!).',
+                                  'Toque Duplo no Indicador de Zoom (%) ou no Modo Pan: Centraliza e ajusta o quadro inteiro na tela. Em tablets com teclado físico: B/P, E, I, G, M, V, X, K, Shift+G, Ctrl+Z/Y.',
                                 ],
                                 tip:
-                                    'Use os botões de recolher Timeline e Painel Inferior no topo para ganhar ainda mais espaço de desenho.',
+                                    'Use os botões de recolher Timeline e Painel Inferior no topo para liberar mais de 70% da tela para desenhar.',
+                                tryLabel: 'Abrir Laboratório de Gestos →',
+                                onTryNow: () =>
+                                    setDialogState(() => selectedHelpTab = 1),
                               ),
                             if (showImage)
                               buildTopicCard(
                                 icon: Icons.crop_rotate,
-                                badge: 'PDI Completo v2',
+                                badge: 'Galeria Real + Gota',
                                 title:
-                                    '2. Conversão de Imagem → Pixel Art & PDI Completo',
+                                    '2. Imagem Real → Pixel Art & Conta-Gotas na Referência',
                                 summary:
-                                    'Importa fotos reais da galeria do Android e converte para as dimensões exatas da grade sem deformar os pixels:',
+                                    'Importe fotos reais da galeria do celular, ajuste o enquadramento sem distorção e copie cores direto da referência:',
                                 steps: [
-                                  'Toque em "Abrir Galeria" para importar PNG, JPG ou WebP do celular (ou "Exemplo" para testar).',
-                                  'Toque em "Enquadrar" para ajustar X, Y, Zoom de Recorte (1.0x a 4.0x) e Opacidade da guia.',
-                                  'Aplique os 5 perfis PDI: Sprite Limpo, Sem Fundo (Flood-Border) + Borda, 16-Bit Atkinson, 8-Bit Bayer 4×4 ou Lineart Edge.',
-                                  'Use "Extrair K-Means++" para gerar uma paleta automática e posicione a guia "Do Lado" ou "Por Baixo".',
+                                  'Toque em "Abrir Galeria" para importar PNG, JPG ou WebP do aparelho (ou "Exemplo" para testar).',
+                                  'Conta-Gotas na Referência "Do Lado": toque diretamente sobre qualquer pixel da foto lateral para capturar a Cor Primária (ou segure/arraste para Cor Secundária).',
+                                  'Conta-Gotas na Referência "Por Baixo": use o Conta-gotas (ou segure 1 dedo) sobre pixels transparentes do canvas para copiar a cor exata da referência por baixo.',
+                                  'Toque em "Enquadrar" para ajustar X, Y, Zoom de Recorte (1.0x–4.0x) e Opacidade da guia, e aplique os 5 perfis PDI (Sprite Limpo, Sem Fundo + Borda, Atkinson, Bayer 4×4, Lineart).',
                                 ],
                                 tip:
-                                    'A imagem de referência e o enquadramento de recorte são salvos automaticamente no arquivo .pxforge v2.0.0!',
+                                    'O Conta-gotas funciona normalmente mesmo se a camada ativa estiver bloqueada ou oculta!',
+                                tryLabel: 'Testar Referência + Gota →',
+                                onTryNow: () {
+                                  if (!c.hasReferenceImage) {
+                                    c.loadSampleRealImage('portrait',
+                                        displayMode: ReferenceDisplayMode.both);
+                                  }
+                                  c.setActiveTool(MobileToolId.eyedropper);
+                                  Navigator.of(ctx).pop();
+                                },
                               ),
                             if (showTools)
                               buildTopicCard(
                                 icon: Icons.palette_outlined,
-                                badge: '14 Paletas + HSV',
+                                badge: 'Seleção + Camadas + HEX',
                                 title:
-                                    '3. Ferramentas de Pintura, Círculo Cromático & Camadas',
+                                    '3. Seleção Retangular, Camadas Completas & Círculo Cromático',
                                 summary:
-                                    'Desenhe com precisão pixel a pixel usando simetria em tempo real, camadas e o Círculo Cromático HSV:',
+                                    'Paridade completa com o Desktop: edite regiões isoladas, mescle camadas com Blend Modes e crie harmonias de cor:',
                                 steps: [
-                                  'Escolha Lápis, Borracha, Conta-gotas, Balde, Linha, Retângulo, Elipse ou Mover e ajuste o traço (1px, 2px, 4px).',
-                                  'Ative Simetria (HORIZONTAL, VERTICAL ou BOTH) para espelhar seus traços e "Outline" para contorno automático de 1px.',
-                                  'Na aba Paleta, toque em "Círculo Cromático" para criar qualquer cor personalizada ou escolha uma das 14 paletas clássicas.',
-                                  'Toque no indicador de dimensões (ex.: 32×32px) no topo para expandir o quadro preservando a arte.',
+                                  'Seleção Retangular: arraste sobre a área desejada e use Copiar, Recortar, Colar, Mover Seleção ou Apagar nos chips contextuais.',
+                                  'Camadas Completas: na aba Camadas, ajuste Opacidade (0–100%), Blend Mode (Normal, Multiply, Add, Overlay), Renomear, Duplicar, Subir/Descer e Mesclar ↓.',
+                                  'Círculo Cromático Avançado: na aba Paleta, digite códigos #HEX, ajuste Saturação/Brilho, toque nas 5 Harmonias clicáveis ou use "Reduzir 8 cores" (K-Means++).',
+                                  'Toque no indicador de dimensões (ex.: 32×32px) no topo para expandir o quadro preservando toda a arte.',
                                 ],
                                 tip:
-                                    'Se a camada ativa estiver bloqueada ou oculta, toque no banner vermelho no topo do quadro para liberá-la em 1 toque.',
+                                    'Na aba Assistentes, escolha também a Direção da Luz (↖ ↑ ↗ ← →) antes de tocar em "Sombrear".',
+                                tryLabel: 'Abrir Círculo Cromático →',
+                                onTryNow: () {
+                                  Navigator.of(ctx).pop();
+                                  _refreshUi(() => _bottomInspectorTab = 1);
+                                  unawaited(_showChromaticWheelDialog(context));
+                                },
                               ),
                             if (showAnim)
                               buildTopicCard(
                                 icon: Icons.movie_creation_outlined,
-                                badge: 'PC ↔ Mobile v2',
+                                badge: 'Preview Ao Vivo + SAF',
                                 title:
-                                    '4. Animação 2D, GIF89a, Spritesheet, .ase & Arquivos Reais',
+                                    '4. Animação 2D, Preview Ao Vivo & Arquivos Reais no Celular',
                                 summary:
-                                    'Crie animações quadro a quadro, salve arquivos reais no armazenamento do Android e sincronize com o PC:',
+                                    'Controle cada detalhe do timing da sua animação e salve arquivos reais no armazenamento Android:',
                                 steps: [
-                                  'Na faixa da Timeline, toque em "+" para adicionar frames, duplicar ou dar Play/Pausar.',
-                                  'Ative o ícone de Onion Skin no topo para enxergar o frame anterior e o seguinte em transparência.',
-                                  'No menu de Arquivos (.pxforge), salve arquivos reais: PNG, GIF89a animado, Spritesheet PNG+JSON (Godot/Unity), Aseprite (.ase) ou .pxforge.',
-                                  'Use o Autosave Atômico em Disco com CRC32 para salvar e recuperar sua sessão com segurança.',
+                                  'Na Timeline, toque no ícone de relógio (ou no frame já selecionado) para ajustar a duração em ms, alterne Loop e Direção (→ Avanço, ← Reverso, ⇄ Ping-Pong).',
+                                  'Toque no ícone de vídeo na Timeline para abrir o Mini Painel Flutuante de Preview Ao Vivo (1x, 2x ou 4x) enquanto desenha!',
+                                  'No menu de Arquivos (ícone ⇅ no topo), salve arquivos reais via Android SAF: .pxforge, PNG, GIF89a, Spritesheet (PNG + JSON Godot/Unity) e Aseprite (.ase).',
+                                  'Use "Abrir .pxforge" ou "Importar .aseprite" para continuar projetos vindos do PC com total compatibilidade.',
                                 ],
                                 tip:
-                                    'O formato .pxforge v2.0.0 usa compressão Zlib nos Cels e migra projetos v1.0.0 automaticamente.',
+                                    'O Autosave Atômico em Disco (CRC32) protege automaticamente sua sessão quando o app é minimizado.',
+                                tryLabel: 'Ativar Preview Ao Vivo →',
+                                onTryNow: () {
+                                  if (!c.showLivePreview) {
+                                    c.toggleLivePreview();
+                                  }
+                                  Navigator.of(ctx).pop();
+                                },
                               ),
                           ],
                         ),
@@ -1076,6 +1132,13 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
               ),
             ),
             actions: [
+              if (selectedHelpTab != 1)
+                TextButton.icon(
+                  key: const Key('btn-open-mobile-gesture-lab'),
+                  onPressed: () => setDialogState(() => selectedHelpTab = 1),
+                  icon: const Icon(Icons.touch_app_outlined, size: 15),
+                  label: const Text('Treinar Gestos'),
+                ),
               FilledButton(
                 key: const Key('btn-close-mobile-help'),
                 onPressed: () => Navigator.of(ctx).pop(),

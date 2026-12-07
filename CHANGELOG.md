@@ -2,6 +2,20 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.2.0] - 2026-12-07
+### Atalhos ABNT2 Aprimorados, Gestos Multi-Toque Refinados & Tutoriais Interativos (Desktop e Mobile)
+- **Mapeamento de Teclas Desktop (100% Compatível com ABNT2):**
+  - Novos atalhos imunes a *dead keys* do teclado brasileiro: `Shift+G` (Grade), `Shift+T` (Timeline), `B` ou `P` (Lápis), `Shift+O` / `Alt+O` (Auto-Outline 1px), `Alt+R` (Mostrar/Ocultar Referência), `Alt+W` (Alternar Modo da Referência), `Alt+Q` (Pixel Art ↔ Original), `Alt+V` (Visibilidade da Camada), `Alt+L` (Bloquear Camada), `Alt+T` (Tema Escuro ↔ Claro), além de compatibilidade física `BracketLeft`/`BracketRight`/`Backquote`.
+  - Proteção de foco em `Enter` para não disparar Play da timeline ao acionar botões focados.
+- **Gestos Táteis & Teclado Físico no Mobile Android:**
+  - Proteção anti-Undo acidental após pinça de zoom (`_didPinchZoomInGesture`) e Pan silencioso com 2 dedos sem spam de Toast.
+  - **Conta-gotas ao vivo ao segurar e deslizar 1 dedo** (`onLongPressMoveUpdate`) com **amostra visual da cor + `#HEX`** no Toast HUD.
+  - Toque duplo no Modo Pan centraliza o canvas, e suporte a **teclado físico (Bluetooth/Tablet)** para ferramentas e Undo/Redo.
+- **Tutoriais Atualizados e Muito Mais Interativos (Desktop & Mobile):**
+  - **Desktop:** **Laboratório Interativo de Atalhos (Detector Ao Vivo)** na Central de Ajuda (pressione qualquer tecla para ver a função e destacar na tabela), botões **"Praticar no Estúdio →"** em cada tópico e botão **"Praticar Agora"** em cada passo do Tour Guiado.
+  - **Mobile:** nova aba **"Treinar Gestos (Ao Vivo)"** (`MobileGesturePlayground`) com arena tátil real e checklist de 5 missões interativas, conteúdo atualizado `v2.2.0` e botões **"Testar no Estúdio →"** em cada card.
+  - Suíte expandida para **148 testes automatizados** (`92` Vitest + `6` Rust + `50` Flutter).
+
 ## [2.1.1] - 2026-12-07
 ### Corrigido (Desktop & Mobile Android)
 - **Conta-gotas (`Eyedropper`) na Imagem de Referência:**

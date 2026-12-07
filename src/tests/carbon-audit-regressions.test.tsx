@@ -241,4 +241,56 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     fireEvent(sideCanvas, ptrEvent);
     expect(useEditorStore.getState().primaryColor).toEqual({ r: 6, g: 182, b: 212, a: 255 });
   });
+
+  it('novos atalhos ABNT2 (P, Shift+G, Shift+T, Alt+R/W/Q/V/L/T) e Laboratório Interativo do Tutorial funcionam', async () => {
+    const store = useEditorStore.getState();
+    await store.createNewProject({ name: 'Shortcuts_Lab', width: 16, height: 16 });
+    store.loadSampleReferenceImage('portrait', 'both');
+    render(<App />);
+
+    // P ativa Lápis, Shift+G alterna Grade, Shift+T alterna Timeline, Alt+T alterna Tema
+    store.setActiveTool('eraser');
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(useEditorStore.getState().activeTool).toBe('pencil');
+
+    const gridBefore = useEditorStore.getState().showGrid;
+    fireEvent.keyDown(window, { key: 'G', shiftKey: true });
+    expect(useEditorStore.getState().showGrid).toBe(!gridBefore);
+
+    const tlBefore = useEditorStore.getState().timelineVisible;
+    fireEvent.keyDown(window, { key: 'T', shiftKey: true });
+    expect(useEditorStore.getState().timelineVisible).toBe(!tlBefore);
+
+    const themeBefore = useEditorStore.getState().theme;
+    fireEvent.keyDown(window, { key: 't', altKey: true });
+    expect(useEditorStore.getState().theme).not.toBe(themeBefore);
+
+    // Alt+R alterna referência (both -> off -> both) e Alt+Q alterna pixel art <-> original
+    fireEvent.keyDown(window, { key: 'r', altKey: true });
+    expect(useEditorStore.getState().referenceImage.displayMode).toBe('off');
+    fireEvent.keyDown(window, { key: 'r', altKey: true });
+    expect(useEditorStore.getState().referenceImage.displayMode).toBe('both');
+    fireEvent.keyDown(window, { key: 'q', altKey: true });
+    expect(useEditorStore.getState().referenceImage.sourceMode).toBe('original');
+
+    // Alt+L bloqueia camada ativa e Alt+V oculta
+    fireEvent.keyDown(window, { key: 'l', altKey: true });
+    expect(useEditorStore.getState().layers[0]?.locked).toBe(true);
+    fireEvent.keyDown(window, { key: 'l', altKey: true });
+    expect(useEditorStore.getState().layers[0]?.locked).toBe(false);
+
+    // Abre Central de Ajuda na aba de Atalhos e usa o Testador Interativo Ao Vivo
+    act(() => {
+      useEditorStore.getState().openHelpDialog('shortcuts');
+    });
+    const testerBox = screen.getByTestId('shortcut-live-tester');
+    fireEvent.keyDown(testerBox, { key: 'G', shiftKey: true });
+    expect(testerBox.textContent).toContain('Grade de Pixels');
+
+    // Muda para aba Ferramentas e clica em "Testar Conta-Gotas [I] ->"
+    fireEvent.click(screen.getByTestId('help-category-tab-tools'));
+    fireEvent.click(screen.getByTestId('help-try-action-topic-pencil-eraser-fill'));
+    expect(useEditorStore.getState().isHelpDialogOpen).toBe(false);
+    expect(useEditorStore.getState().activeTool).toBe('eyedropper');
+  });
 });

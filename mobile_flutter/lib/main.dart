@@ -12,6 +12,7 @@ import 'core/sprite_document.dart';
 import 'state/editor_controller.dart';
 import 'theme/studio_theme.dart';
 import 'widgets/canvas_painters.dart';
+import 'widgets/mobile_gesture_playground.dart';
 import 'widgets/splash_overlay.dart';
 
 export 'widgets/splash_overlay.dart' show MobileSplashLifecycleState;
@@ -130,6 +131,7 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
   double _maxPointerTravel = 0.0;
   double _pinchBaseZoom = 10.0;
   bool _isMultiTouchPinching = false;
+  bool _didPinchZoomInGesture = false;
 
   late int _dismissedFeedbackRev;
   int _lastObservedFeedbackRev = 0;
@@ -252,31 +254,132 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
-      child: Scaffold(
-        backgroundColor: t.bgApp,
-        body: Stack(
-          children: [
-            SafeArea(
-              child: Column(
-                children: [
-                  _buildTopBar(context),
-                  _buildModeAndToolBar(context),
-                  Expanded(
-                    child: _buildCanvasStage(context),
-                  ),
-                  if (!_timelineCollapsed) _buildTimelineStrip(context),
-                  if (!_inspectorCollapsed) _buildBottomInspector(context),
-                  _buildStatusBar(),
-                ],
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          // Não intercepta teclas quando algum diálogo/TextField tem foco
+          final primaryFocus = FocusManager.instance.primaryFocus;
+          if (primaryFocus != null && primaryFocus != node) {
+            return KeyEventResult.ignored;
+          }
+          final ctrlPressed = HardwareKeyboard.instance.isControlPressed ||
+              HardwareKeyboard.instance.isMetaPressed;
+          final shiftPressed = HardwareKeyboard.instance.isShiftPressed;
+          final key = event.logicalKey;
+
+          if (ctrlPressed) {
+            if (key == LogicalKeyboardKey.keyZ) {
+              if (shiftPressed) {
+                c.redo();
+              } else {
+                c.undo();
+              }
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.keyY) {
+              c.redo();
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.keyC && c.hasSelection) {
+              c.copySelection();
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.keyX && c.hasSelection) {
+              c.cutSelection();
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.keyV && c.hasSelectionClipboard) {
+              c.pasteSelection();
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.keyD && c.hasSelection) {
+              c.clearSelection();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          }
+
+          if (key == LogicalKeyboardKey.keyB || key == LogicalKeyboardKey.keyP) {
+            c.setActiveTool(MobileToolId.pencil);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyE) {
+            c.setActiveTool(MobileToolId.eraser);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyI) {
+            c.setActiveTool(MobileToolId.eyedropper);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyG) {
+            if (shiftPressed) {
+              c.toggleGrid();
+            } else {
+              c.setActiveTool(MobileToolId.fill);
+            }
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyL) {
+            c.setActiveTool(MobileToolId.line);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyU) {
+            c.setActiveTool(MobileToolId.rectangle);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyO) {
+            c.setActiveTool(MobileToolId.ellipse);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyM) {
+            c.setActiveTool(MobileToolId.selectRect);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyV) {
+            c.setActiveTool(MobileToolId.move);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyX) {
+            c.swapColors();
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyK) {
+            c.toggleOnionSkin();
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.digit0) {
+            c.resetViewport();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Scaffold(
+          backgroundColor: t.bgApp,
+          body: Stack(
+            children: [
+              SafeArea(
+                child: Column(
+                  children: [
+                    _buildTopBar(context),
+                    _buildModeAndToolBar(context),
+                    Expanded(
+                      child: _buildCanvasStage(context),
+                    ),
+                    if (!_timelineCollapsed) _buildTimelineStrip(context),
+                    if (!_inspectorCollapsed) _buildBottomInspector(context),
+                    _buildStatusBar(),
+                  ],
+                ),
               ),
-            ),
-            if (_isSplashOpen)
-              PixelBootSplashOverlay(
-                ctrl: c,
-                isDarkTheme: c.isDarkTheme,
-                onComplete: () => _refreshUi(() => _isSplashOpen = false),
-              ),
-          ],
+              if (_isSplashOpen)
+                PixelBootSplashOverlay(
+                  ctrl: c,
+                  isDarkTheme: c.isDarkTheme,
+                  onComplete: () => _refreshUi(() => _isSplashOpen = false),
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -369,5 +369,39 @@ void main() {
       await tester.pump();
       expect(ctrl.secondaryColor, equals(refColor));
     });
+
+    testWidgets('Laboratório Interativo de Gestos na Central de Ajuda detecta gestos ao vivo', (tester) async {
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      final helpBtn = find.byKey(const Key('btn-mobile-help'));
+      await tester.ensureVisible(helpBtn);
+      await tester.tap(helpBtn);
+      await tester.pumpAndSettle();
+
+      // Muda para aba "Treinar Gestos (Ao Vivo)"
+      await tester.tap(find.byKey(const Key('mobile-help-tab-1')));
+      await tester.pumpAndSettle();
+
+      final arena = find.byKey(const Key('mobile-gesture-playground-arena'));
+      expect(arena, findsOneWidget);
+      expect(find.textContaining('(0/5)'), findsOneWidget);
+
+      // Executa long-press (Conta-gotas ao vivo) na arena
+      await tester.longPress(arena);
+      await tester.pump();
+      expect(find.textContaining('(1/5)'), findsOneWidget);
+
+      // Executa toque duplo (Reset zoom) na arena
+      final center = tester.getCenter(arena);
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('(2/5)'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('btn-close-mobile-help')));
+      await tester.pumpAndSettle();
+    });
   });
 }
