@@ -185,7 +185,7 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                                   color: palette.turquoise.withValues(alpha: 0.45)),
                             ),
                             child: Text(
-                              'PIXELFORGE • v2.1.0',
+                              'PIXELFORGE • v2.1.1',
                               style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 9.5,

@@ -669,19 +669,71 @@ class EditorController extends ChangeNotifier {
   void sampleColorAt(int x, int y, {bool useSecondary = false}) {
     if (!activeCelBuffer.isWithinBounds(x, y)) return;
     var sampled = activeCelBuffer.getPixel(x, y);
+    bool fromReference = false;
     if (sampled.a == 0) {
       sampled = compositedFrameBuffer.getPixel(x, y);
     }
+
+    // Fallback para imagem de referência quando visível POR BAIXO (underlay / both)
+    if (sampled.a == 0 &&
+        hasReferenceImage &&
+        (referenceDisplayMode == ReferenceDisplayMode.underlay ||
+            referenceDisplayMode == ReferenceDisplayMode.both)) {
+      final refBuf = activeReferenceBuffer;
+      if (refBuf != null &&
+          refBuf.width > 0 &&
+          refBuf.height > 0 &&
+          width > 0 &&
+          height > 0) {
+        final rx = (((x + 0.5) * refBuf.width) / width)
+            .floor()
+            .clamp(0, refBuf.width - 1)
+            .toInt();
+        final ry = (((y + 0.5) * refBuf.height) / height)
+            .floor()
+            .clamp(0, refBuf.height - 1)
+            .toInt();
+        final refPx = refBuf.getPixel(rx, ry);
+        if (refPx.a > 0) {
+          sampled = RGBA(refPx.r, refPx.g, refPx.b, 255);
+          fromReference = true;
+        }
+      }
+    }
+
     if (sampled.a > 0) {
       if (useSecondary) {
         secondaryColor = sampled;
       } else {
         primaryColor = sampled;
       }
-      statusMessage = 'Conta-gotas rápido ($x, $y): ${sampled.toHex()}';
+      final origin = fromReference ? ' da Referência' : '';
+      statusMessage =
+          'Conta-gotas$origin ($x, $y): ${sampled.toHex()}';
       feedbackRevision++;
-      notifyListeners();
+      _notifyViewportOnly();
     }
+  }
+
+  /// Amostra cor diretamente da imagem de referência (painel lateral "Do Lado").
+  void sampleReferenceColorAt(int rx, int ry, {bool useSecondary = false}) {
+    if (!hasReferenceImage) return;
+    final refBuf = activeReferenceBuffer;
+    if (refBuf == null || !refBuf.isWithinBounds(rx, ry)) return;
+    final refPx = refBuf.getPixel(rx, ry);
+    if (refPx.a == 0) return;
+
+    final sampled = RGBA(refPx.r, refPx.g, refPx.b, 255);
+    if (useSecondary) {
+      secondaryColor = sampled;
+    } else {
+      primaryColor = sampled;
+    }
+    final targetLabel = useSecondary ? 'Secundária' : 'Primária';
+    statusMessage =
+        'Cor $targetLabel da Referência ($rx, $ry): ${sampled.toHex()}';
+    feedbackRevision++;
+    _notifyViewportOnly();
   }
 
   // --- Interação de Pintura / Ferramentas ---
@@ -714,6 +766,15 @@ class EditorController extends ChangeNotifier {
       return;
     }
 
+    if (activeTool == MobileToolId.eyedropper) {
+      if (!activeCelBuffer.isWithinBounds(x, y)) return;
+      stopPlayback();
+      _strokeStartPt = math.Point(x, y);
+      _lastStrokePt = math.Point(x, y);
+      sampleColorAt(x, y, useSecondary: useSecondary);
+      return;
+    }
+
     if (activeLayer.locked || !activeLayer.visible) {
       statusMessage = !activeLayer.visible
           ? 'Ação bloqueada: a camada "${activeLayer.name}" está oculta.'
@@ -724,23 +785,6 @@ class EditorController extends ChangeNotifier {
     }
     if (!activeCelBuffer.isWithinBounds(x, y)) return;
     stopPlayback();
-
-    if (activeTool == MobileToolId.eyedropper) {
-      var sampled = activeCelBuffer.getPixel(x, y);
-      if (sampled.a == 0) {
-        sampled = compositedFrameBuffer.getPixel(x, y);
-      }
-      if (sampled.a > 0) {
-        if (useSecondary) {
-          secondaryColor = sampled;
-        } else {
-          primaryColor = sampled;
-        }
-        statusMessage = 'Cor capturada: ${sampled.toHex()}';
-        notifyListeners();
-      }
-      return;
-    }
 
     final targetColor = activeTool == MobileToolId.eraser
         ? const RGBA(0, 0, 0, 0)
@@ -794,6 +838,12 @@ class EditorController extends ChangeNotifier {
         ? const RGBA(0, 0, 0, 0)
         : (useSecondary ? secondaryColor : primaryColor);
 
+    if (activeTool == MobileToolId.eyedropper) {
+      _lastStrokePt = math.Point(cx, cy);
+      sampleColorAt(cx, cy, useSecondary: useSecondary);
+      return;
+    }
+
     if (activeTool == MobileToolId.selectRect) {
       final minX = math.min(start.x, cx);
       final minY = math.min(start.y, cy);
@@ -830,6 +880,11 @@ class EditorController extends ChangeNotifier {
   void endStroke({bool useSecondary = false}) {
     final start = _strokeStartPt;
     final last = _lastStrokePt;
+    if (activeTool == MobileToolId.eyedropper) {
+      _strokeStartPt = null;
+      _lastStrokePt = null;
+      return;
+    }
     if (activeTool == MobileToolId.selectRect && start != null && last != null) {
       final minX = math.min(start.x, last.x);
       final minY = math.min(start.y, last.y);

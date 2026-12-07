@@ -178,6 +178,7 @@ export interface EditorState {
     anchor?: 'top-left' | 'center'
   ) => { ok: boolean; error?: string };
   sampleColorAt: (x: number, y: number, button?: 'primary' | 'secondary') => void;
+  sampleReferenceColorAt: (x: number, y: number, button?: 'primary' | 'secondary') => void;
   setNewProjectDialogOpen: (open: boolean) => void;
   setPersistenceModalOpen: (open: boolean) => void;
   setPreviewScale: (scale: 1 | 2 | 4) => void;

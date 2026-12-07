@@ -20,6 +20,7 @@ import { floodFillIterative } from '../../core/raster/algorithms';
 import {
   computeAspectLockedCropRect,
   convertImageBufferToPixelArt,
+  extractCroppedReferenceBuffer,
   hasAspectRatioMismatch,
 } from '../../core/raster/imageReference';
 import {
@@ -57,6 +58,7 @@ import type { EditorSliceCreator, EditorState } from './types';
 export type DrawingToolsActions = Pick<
   EditorState,
   | 'sampleColorAt'
+  | 'sampleReferenceColorAt'
   | 'setWorkspaceMode'
   | 'toggleTheme'
   | 'setRightDockTab'
@@ -122,22 +124,99 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     if (!isWithinBounds(activeCel.buffer, px, py)) return;
 
     let sampled = getPixel(activeCel.buffer, px, py);
+    let fromReference = false;
     if (sampled.a === 0) {
       sampled = getPixel(editorRuntime.compositedFrameBuffer, px, py);
     }
+
+    // Fallback para a imagem de referência quando exibida POR BAIXO (underlay / both)
+    if (
+      sampled.a === 0 &&
+      state.referenceImage.hasReference &&
+      (state.referenceImage.displayMode === 'underlay' ||
+        state.referenceImage.displayMode === 'both')
+    ) {
+      const refBuf =
+        state.referenceImage.sourceMode === 'original'
+          ? state.referenceImage.originalBuffer
+            ? state.referenceImage.effectiveCropRect
+              ? extractCroppedReferenceBuffer(
+                  state.referenceImage.originalBuffer,
+                  state.referenceImage.effectiveCropRect
+                )
+              : state.referenceImage.originalBuffer
+            : null
+          : state.referenceImage.pixelatedBuffer;
+
+      if (refBuf && refBuf.width > 0 && refBuf.height > 0 && state.width > 0 && state.height > 0) {
+        const rx = Math.max(
+          0,
+          Math.min(refBuf.width - 1, Math.floor(((px + 0.5) * refBuf.width) / state.width))
+        );
+        const ry = Math.max(
+          0,
+          Math.min(refBuf.height - 1, Math.floor(((py + 0.5) * refBuf.height) / state.height))
+        );
+        const refPx = getPixel(refBuf, rx, ry);
+        if (refPx.a > 0) {
+          sampled = { r: refPx.r, g: refPx.g, b: refPx.b, a: 255 };
+          fromReference = true;
+        }
+      }
+    }
+
     if (sampled.a > 0) {
       const hex = rgbaToHex(sampled);
+      const originLabel = fromReference ? ' da Referência' : '';
       if (button === 'secondary') {
         set({
           secondaryColor: sampled,
-          statusMessage: `Cor secundária capturada em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+          statusMessage: `Cor secundária capturada${originLabel} em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
         });
       } else {
         set({
           primaryColor: sampled,
-          statusMessage: `Cor primária capturada em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
+          statusMessage: `Cor primária capturada${originLabel} em (${px}, ${py}): ${hex} — rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
         });
       }
+    }
+  },
+
+  sampleReferenceColorAt: (x, y, button = 'primary') => {
+    const state = get();
+    if (!state.referenceImage.hasReference) return;
+    const refBuf =
+      state.referenceImage.sourceMode === 'original'
+        ? state.referenceImage.originalBuffer
+          ? state.referenceImage.effectiveCropRect
+            ? extractCroppedReferenceBuffer(
+                state.referenceImage.originalBuffer,
+                state.referenceImage.effectiveCropRect
+              )
+            : state.referenceImage.originalBuffer
+          : null
+        : state.referenceImage.pixelatedBuffer;
+
+    if (!refBuf) return;
+    const rx = Math.floor(x);
+    const ry = Math.floor(y);
+    if (!isWithinBounds(refBuf, rx, ry)) return;
+
+    const refPx = getPixel(refBuf, rx, ry);
+    if (refPx.a === 0) return;
+
+    const sampled = { r: refPx.r, g: refPx.g, b: refPx.b, a: 255 };
+    const hex = rgbaToHex(sampled);
+    if (button === 'secondary') {
+      set({
+        secondaryColor: sampled,
+        statusMessage: `Cor secundária capturada da Referência (${rx}, ${ry}): ${hex}`,
+      });
+    } else {
+      set({
+        primaryColor: sampled,
+        statusMessage: `Cor primária capturada da Referência (${rx}, ${ry}): ${hex}`,
+      });
     }
   },
 
@@ -1069,6 +1148,13 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
     if (!isWithinBounds(activeCel.buffer, px, py)) return;
 
+    // Conta-gotas apenas lê cores (canvas ou referência por baixo), portanto funciona mesmo com camada oculta/bloqueada
+    if (state.activeTool === 'eyedropper') {
+      set({ activePointerButton: button });
+      get().sampleColorAt(px, py, button);
+      return;
+    }
+
     const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
     if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
       set({
@@ -1089,27 +1175,6 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
           ? { selectionRect: { x: px, y: py, width: 1, height: 1 } }
           : {}),
       });
-      return;
-    }
-
-    if (state.activeTool === 'eyedropper') {
-      let sampled = getPixel(activeCel.buffer, px, py);
-      if (sampled.a === 0) {
-        sampled = getPixel(editorRuntime.compositedFrameBuffer, px, py);
-      }
-      if (sampled.a > 0) {
-        if (button === 'secondary') {
-          set({
-            secondaryColor: sampled,
-            statusMessage: `Cor secundária capturada em (${px}, ${py}): rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
-          });
-        } else {
-          set({
-            primaryColor: sampled,
-            statusMessage: `Cor capturada em (${px}, ${py}): rgba(${sampled.r}, ${sampled.g}, ${sampled.b}, ${sampled.a})`,
-          });
-        }
-      }
       return;
     }
 

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { zoomToScale, pixelToScreenRect } from '../core/geometry/coordinates';
 import { getPixel } from '../core/raster/pixelBuffer';
@@ -180,5 +180,65 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     anyBtn.focus();
     fireEvent.keyDown(anyBtn, { key: 'Tab' });
     expect(useEditorStore.getState().rightDockCollapsed).toBe(dockBefore);
+  });
+
+  it('conta-gotas captura cores da imagem de referência (Por Baixo e Do Lado) mesmo com camada bloqueada', async () => {
+    const store = useEditorStore.getState();
+    await store.createNewProject({ name: 'RefDropper', width: 16, height: 16 });
+
+    // Carrega referência sólida turquesa (#06B6D4) em modo 'both' (Do Lado + Por Baixo)
+    const refData = new Uint8ClampedArray(16 * 16 * 4);
+    for (let i = 0; i < 16 * 16; i++) {
+      refData[i * 4] = 6;
+      refData[i * 4 + 1] = 182;
+      refData[i * 4 + 2] = 212;
+      refData[i * 4 + 3] = 255;
+    }
+    store.loadReferenceImageBuffer(
+      { width: 16, height: 16, data: refData },
+      'Ref_Turquesa',
+      'both'
+    );
+    store.setReferenceSourceMode('original');
+
+    // Muda cor primária para outra e bloqueia a camada ativa
+    store.setPrimaryColor({ r: 255, g: 0, b: 0, a: 255 });
+    const layerId = useEditorStore.getState().activeLayerId;
+    store.toggleLayerLock(layerId);
+
+    // 1. Conta-gotas no canvas transparente (referência Por Baixo) captura turquesa mesmo bloqueado
+    store.setActiveTool('eyedropper');
+    store.beginToolInteraction(4, 4, 'primary');
+    expect(useEditorStore.getState().primaryColor).toEqual({ r: 6, g: 182, b: 212, a: 255 });
+
+    // 2. Amostragem direta na referência Do Lado (cor secundária)
+    store.setSecondaryColor({ r: 10, g: 10, b: 10, a: 255 });
+    store.sampleReferenceColorAt(8, 8, 'secondary');
+    expect(useEditorStore.getState().secondaryColor).toEqual({ r: 6, g: 182, b: 212, a: 255 });
+
+    // 3. Clique no canvas da referência lateral no DOM captura a cor
+    store.setPrimaryColor({ r: 20, g: 20, b: 20, a: 255 });
+    render(<App />);
+    const sideCanvas = screen.getByTestId('pixel-reference-side-canvas') as HTMLCanvasElement;
+    vi.spyOn(sideCanvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 160,
+      height: 160,
+      right: 160,
+      bottom: 160,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const ptrEvent = new MouseEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 45,
+      clientY: 45,
+      button: 0,
+    });
+    fireEvent(sideCanvas, ptrEvent);
+    expect(useEditorStore.getState().primaryColor).toEqual({ r: 6, g: 182, b: 212, a: 255 });
   });
 });

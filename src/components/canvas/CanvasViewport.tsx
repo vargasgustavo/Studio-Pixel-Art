@@ -175,6 +175,9 @@ export const CanvasViewport: React.FC = () => {
   const panBy = useEditorStore((s) => s.panBy);
   const resizeCanvas = useEditorStore((s) => s.resizeCanvas);
   const sampleColorAt = useEditorStore((s) => s.sampleColorAt);
+  const sampleReferenceColorAt = useEditorStore((s) => s.sampleReferenceColorAt);
+  const [isSamplingSideRef, setIsSamplingSideRef] = useState(false);
+  const sideRefButtonRef = useRef<'primary' | 'secondary'>('primary');
   const setCursorPosition = useEditorStore((s) => s.setCursorPosition);
   const beginToolInteraction = useEditorStore((s) => s.beginToolInteraction);
   const updateToolInteraction = useEditorStore((s) => s.updateToolInteraction);
@@ -420,8 +423,69 @@ export const CanvasViewport: React.FC = () => {
 
     if (isDrawing) {
       const targetPt = mapped.inBounds ? mapped.point : mapped.clampedPoint;
-      updateToolInteraction(targetPt.x, targetPt.y);
+      if (activeTool === 'eyedropper') {
+        sampleColorAt(targetPt.x, targetPt.y, useEditorStore.getState().activePointerButton);
+      } else {
+        updateToolInteraction(targetPt.x, targetPt.y);
+      }
     }
+  };
+
+  const sampleFromSideReferencePointer = (
+    e: React.PointerEvent<HTMLCanvasElement>,
+    btn: 'primary' | 'secondary'
+  ) => {
+    if (!activeRefBuffer) return;
+    const canvas = sideRefCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const mapped = screenToPixel({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      canvasLeft: rect.left,
+      canvasTop: rect.top,
+      canvasDisplayWidth: rect.width,
+      canvasDisplayHeight: rect.height,
+      spriteWidth: activeRefBuffer.width,
+      spriteHeight: activeRefBuffer.height,
+    });
+    if (mapped && mapped.inBounds) {
+      sampleReferenceColorAt(mapped.point.x, mapped.point.y, btn);
+    }
+  };
+
+  const handleSideRefPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button === 1 || spacePressed) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const btn: 'primary' | 'secondary' = e.button === 2 ? 'secondary' : 'primary';
+    sideRefButtonRef.current = btn;
+    setIsSamplingSideRef(true);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignora JSDOM
+    }
+    sampleFromSideReferencePointer(e, btn);
+  };
+
+  const handleSideRefPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isSamplingSideRef) return;
+    e.stopPropagation();
+    sampleFromSideReferencePointer(e, sideRefButtonRef.current);
+  };
+
+  const handleSideRefPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isSamplingSideRef) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignora JSDOM
+    }
+    setIsSamplingSideRef(false);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -832,10 +896,17 @@ export const CanvasViewport: React.FC = () => {
                   height={activeRefBuffer.height}
                   data-testid="pixel-reference-side-canvas"
                   className="pf-pixel-canvas"
+                  title="Conta-gotas direto: clique para capturar cor primária (Botão direito: cor secundária)"
                   style={{
                     width: `${displayWidth}px`,
                     height: `${displayHeight}px`,
+                    cursor: spacePressed || isPanning ? 'grab' : 'crosshair',
                   }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={handleSideRefPointerDown}
+                  onPointerMove={handleSideRefPointerMove}
+                  onPointerUp={handleSideRefPointerUp}
+                  onPointerCancel={handleSideRefPointerUp}
                 />
               </div>
             </div>

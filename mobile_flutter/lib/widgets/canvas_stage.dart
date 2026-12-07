@@ -233,30 +233,97 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                                       constraints:
                                           const BoxConstraints(maxWidth: 168),
                                       child: Text(
-                                        'Ref: ${c.referenceImageName} (${c.referenceSourceMode == ReferenceSourceMode.pixelated ? "Pixel Art" : "Original"})',
+                                        'Ref: ${c.referenceImageName} • Toque = Gota',
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 9.5,
                                           fontWeight: FontWeight.bold,
                                           color: t.accent,
                                         ),
                                       ),
                                     ),
                                     const SizedBox(height: 4),
-                                    SizedBox(
-                                      width: sideRefW,
-                                      height: sideRefH,
-                                      child: CustomPaint(
-                                        size: Size(sideRefW, sideRefH),
-                                        painter: PixelCanvasPainter(
-                                          composited: refBuf,
-                                          compositedImage: _referenceSlot.image,
-                                          checkerTile:
-                                              _checkerCache.tileFor(t.isDark),
-                                          scale: sideRefScale,
-                                          showGrid: false,
-                                          isDark: t.isDark,
-                                          renderRevision: c.referenceRevision,
+                                    GestureDetector(
+                                      key: const Key(
+                                          'mobile-reference-side-canvas-gesture'),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTapUp: (details) {
+                                        if (_isMultiTouchPinching ||
+                                            _maxPointersInGesture >= 2) {
+                                          return;
+                                        }
+                                        final rx = (details.localPosition.dx /
+                                                sideRefScale)
+                                            .floor()
+                                            .clamp(0, refBuf.width - 1)
+                                            .toInt();
+                                        final ry = (details.localPosition.dy /
+                                                sideRefScale)
+                                            .floor()
+                                            .clamp(0, refBuf.height - 1)
+                                            .toInt();
+                                        HapticFeedback.selectionClick();
+                                        c.sampleReferenceColorAt(rx, ry);
+                                      },
+                                      onLongPressStart: (details) {
+                                        if (_isMultiTouchPinching ||
+                                            _activePointers.length >= 2) {
+                                          return;
+                                        }
+                                        final rx = (details.localPosition.dx /
+                                                sideRefScale)
+                                            .floor()
+                                            .clamp(0, refBuf.width - 1)
+                                            .toInt();
+                                        final ry = (details.localPosition.dy /
+                                                sideRefScale)
+                                            .floor()
+                                            .clamp(0, refBuf.height - 1)
+                                            .toInt();
+                                        HapticFeedback.heavyImpact();
+                                        c.sampleReferenceColorAt(
+                                          rx,
+                                          ry,
+                                          useSecondary: true,
+                                        );
+                                      },
+                                      onLongPressMoveUpdate: (details) {
+                                        if (_isMultiTouchPinching ||
+                                            _activePointers.length >= 2) {
+                                          return;
+                                        }
+                                        final rx = (details.localPosition.dx /
+                                                sideRefScale)
+                                            .floor()
+                                            .clamp(0, refBuf.width - 1)
+                                            .toInt();
+                                        final ry = (details.localPosition.dy /
+                                                sideRefScale)
+                                            .floor()
+                                            .clamp(0, refBuf.height - 1)
+                                            .toInt();
+                                        c.sampleReferenceColorAt(
+                                          rx,
+                                          ry,
+                                          useSecondary: true,
+                                        );
+                                      },
+                                      child: SizedBox(
+                                        width: sideRefW,
+                                        height: sideRefH,
+                                        child: CustomPaint(
+                                          size: Size(sideRefW, sideRefH),
+                                          painter: PixelCanvasPainter(
+                                            composited: refBuf,
+                                            compositedImage:
+                                                _referenceSlot.image,
+                                            checkerTile:
+                                                _checkerCache.tileFor(t.isDark),
+                                            scale: sideRefScale,
+                                            showGrid: false,
+                                            isDark: t.isDark,
+                                            renderRevision: c.referenceRevision,
+                                          ),
                                         ),
                                       ),
                                     ),

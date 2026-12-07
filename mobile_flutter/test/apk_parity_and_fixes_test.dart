@@ -330,5 +330,44 @@ void main() {
       await tester.pump();
       expect(ctrl.primaryColor, equals(const RGBA(6, 182, 212)));
     });
+
+    testWidgets('Conta-gotas captura cores da imagem de referência (Por Baixo e Do Lado) mesmo com camada bloqueada', (tester) async {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'RefDropperMobile', newWidth: 16, newHeight: 16);
+      const refColor = RGBA(6, 182, 212);
+      final refBuf = PixelBuffer(32, 32);
+      refBuf.drawRectangle(0, 0, 31, 31, refColor, filled: true);
+      ctrl.loadReferenceImageBuffer(
+        refBuf,
+        'Ref_Turquesa',
+        displayMode: ReferenceDisplayMode.both,
+      );
+      ctrl.setReferenceSourceMode(ReferenceSourceMode.original);
+
+      // Bloqueia camada ativa e troca cor primária para outra
+      ctrl.setPrimaryColor(const RGBA(255, 0, 0));
+      ctrl.toggleLayerLock(ctrl.activeLayerId);
+
+      // 1. Conta-gotas no canvas transparente (referência Por Baixo) funciona mesmo bloqueado
+      ctrl.setActiveTool(MobileToolId.eyedropper);
+      ctrl.beginStroke(5, 5);
+      ctrl.endStroke();
+      expect(ctrl.primaryColor, equals(refColor));
+
+      // 2. Toque na imagem de referência lateral ("Do Lado") captura cor primária diretamente
+      ctrl.setPrimaryColor(const RGBA(20, 20, 20));
+      await _pumpPastSplash(tester, ctrl);
+      final sideRefFinder = find.byKey(const Key('mobile-reference-side-canvas-gesture'));
+      expect(sideRefFinder, findsOneWidget);
+      await tester.tap(sideRefFinder);
+      await tester.pump();
+      expect(ctrl.primaryColor, equals(refColor));
+
+      // 3. Long-press na referência lateral captura na cor secundária
+      ctrl.setSecondaryColor(const RGBA(10, 10, 10));
+      await tester.longPress(sideRefFinder);
+      await tester.pump();
+      expect(ctrl.secondaryColor, equals(refColor));
+    });
   });
 }

@@ -2,6 +2,14 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.1.1] - 2026-12-07
+### Corrigido (Desktop & Mobile Android)
+- **Conta-gotas (`Eyedropper`) na Imagem de Referência:**
+  - **Referência "Por Baixo" (`underlay` / `both`):** ao usar o Conta-gotas (`I`, `Alt+Clique`, toque ou long-press) sobre um pixel transparente do canvas, o editor agora amostra automaticamente a cor exata da imagem de referência (mapeando proporcionalmente tanto no modo *Pixel Art* quanto no *Original* com recorte).
+  - **Referência "Do Lado" (`side_by_side` / `both`):** clicar/tocar ou arrastar diretamente sobre o painel lateral de referência captura a cor na hora (Desktop: botão esquerdo = cor primária, botão direito = secundária; Mobile: toque = cor primária, segurar/arrastar = secundária).
+  - **Camadas bloqueadas/ocultas:** o Conta-gotas (leitura pura de cor) agora funciona normalmente mesmo quando a camada ativa está bloqueada ou oculta.
+  - Suíte expandida para **146 testes automatizados** (`91` Vitest + `6` Rust + `49` Flutter).
+
 ## [2.1.0] - 2026-12-07
 ### Paridade Total Mobile Android (.apk) ↔ Desktop, Renderização GPU, SAF Nativo & Identidade Unificada
 - **I/O Nativo Real no Android (`Storage Access Framework`):**
