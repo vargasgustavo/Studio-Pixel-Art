@@ -22,7 +22,9 @@ import {
 } from '../../core/commands/commandHistory';
 import {
   captureDocumentSnapshot,
+  clampTagsToFrameCount,
   getOrCreateCel,
+  pruneOrphanCels,
   type AnimationTagModel,
 } from '../../core/document/spriteDocument';
 import {
@@ -46,7 +48,12 @@ import {
 import { translateBufferRegion } from '../../core/raster/transforms';
 import type { FrameSummary, LayerSummary, PalettePreset } from '../../core/types';
 import { computeLocalProjectValidation } from '../../services/tauriBridge';
-import { editorRuntime, recompositeCurrentFrame } from '../editorRuntime';
+import {
+  bumpEditSequence,
+  editorRuntime,
+  nextUniqueId,
+  recompositeCurrentFrame,
+} from '../editorRuntime';
 import type { EditorSliceCreator, EditorState } from './types';
 
 export type AssistantsReferenceActions = Pick<
@@ -218,11 +225,27 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
 
   acceptAssistantProposal: () => {
     const state = get();
-    if (!editorRuntime.assistantPreviewBuffer) return false;
+    const previewBuf = editorRuntime.assistantPreviewBuffer;
+    if (!previewBuf) return false;
 
     const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
     if (!activeLayer || activeLayer.locked) {
       set({ statusMessage: 'Desbloqueie a camada ativa antes de aplicar a proposta.' });
+      return false;
+    }
+
+    if (
+      previewBuf.width !== editorRuntime.currentDocument.width ||
+      previewBuf.height !== editorRuntime.currentDocument.height
+    ) {
+      editorRuntime.assistantPreviewBuffer = null;
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      set((prev) => ({
+        hasAssistantProposal: false,
+        assistantProposalLabel: null,
+        overlayRevision: prev.overlayRevision + 1,
+        statusMessage: 'A proposta anterior foi descartada porque as dimensões do canvas mudaram.',
+      }));
       return false;
     }
 
@@ -235,7 +258,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
       height: editorRuntime.currentDocument.height,
     };
 
-    activeCel.buffer.data.set(editorRuntime.assistantPreviewBuffer.data);
+    activeCel.buffer.data.set(previewBuf.data);
     clearPixelBuffer(editorRuntime.overlayPixelBuffer);
     const label = state.assistantProposalLabel ?? 'Proposta do Assistente';
     editorRuntime.assistantPreviewBuffer = null;
@@ -307,7 +330,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
 
     const templateDef = ANIMATION_TEMPLATES.find((t) => t.id === templateId);
     const newFrames: FrameSummary[] = generation.frames.map((gen, idx) => ({
-      id: idx === 0 ? state.activeFrameId : `frame-${Date.now()}-${templateId}-${idx}`,
+      id: idx === 0 ? state.activeFrameId : nextUniqueId(`frame-${templateId}`),
       index: idx,
       durationMs: gen.durationMs,
       tag: templateId,
@@ -334,7 +357,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
     }
 
     const tagModel: AnimationTagModel = {
-      id: `tag-${templateId}-${Date.now()}`,
+      id: nextUniqueId(`tag-${templateId}`),
       name: templateId,
       fromFrameIndex: 0,
       toFrameIndex: newFrames.length - 1,
@@ -344,6 +367,9 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
       ...editorRuntime.currentDocument.tags.filter((t) => t.name !== templateId),
       tagModel,
     ];
+    pruneOrphanCels(editorRuntime.currentDocument);
+    clampTagsToFrameCount(editorRuntime.currentDocument);
+    bumpEditSequence();
 
     const after = captureDocumentSnapshot(
       editorRuntime.currentDocument,
@@ -403,7 +429,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
       state.activeFrameId
     );
 
-    const newFrameId = `frame-inbetween-${Date.now()}`;
+    const newFrameId = nextUniqueId('frame-inbetween');
     const avgDuration = Math.round((frameA.durationMs + frameB.durationMs) / 2);
     const inBetweenFrame: FrameSummary = {
       id: newFrameId,
@@ -419,9 +445,16 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
       const celA = getOrCreateCel(editorRuntime.currentDocument, layer.id, frameA.id);
       const celB = getOrCreateCel(editorRuntime.currentDocument, layer.id, frameB.id);
       const midCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, newFrameId);
-      const interpolated = generateDiscreteInBetweenBuffer(celA.buffer, celB.buffer, 0.5);
-      midCel.buffer.data.set(interpolated.data);
+      if (layer.locked) {
+        midCel.buffer.data.set(celA.buffer.data);
+      } else {
+        const interpolated = generateDiscreteInBetweenBuffer(celA.buffer, celB.buffer, 0.5);
+        midCel.buffer.data.set(interpolated.data);
+      }
     }
+
+    clampTagsToFrameCount(editorRuntime.currentDocument);
+    bumpEditSequence();
 
     const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, newFrameId);
     editorRuntime.commandHistory.push(
@@ -473,6 +506,11 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
 
   stabilizeFramesGroundLine: () => {
     const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de estabilizar a linha dos pés.' });
+      return 0;
+    }
     const report = get().runAnimationStabilityAnalysis();
     const jitterAnomalies = report.anomalies.filter(
       (a) => a.type === 'foot_jitter' && a.suggestedDy !== 0
@@ -639,6 +677,14 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
     const found = state.aiCandidates.find((c) => c.id === candidateId);
     if (!found) return false;
 
+    if (!asNewLayer) {
+      const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+      if (!activeLayer || activeLayer.locked) {
+        set({ statusMessage: 'Desbloqueie a camada ativa antes de aplicar o candidato.' });
+        return false;
+      }
+    }
+
     const before = captureDocumentSnapshot(
       editorRuntime.currentDocument,
       state.activeLayerId,
@@ -648,7 +694,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
     let targetLayerId = state.activeLayerId;
     if (asNewLayer) {
       const newLayer: LayerSummary = {
-        id: `layer-ai-${Date.now()}`,
+        id: nextUniqueId('layer-ai'),
         name: `IA: ${found.variantLabel}`,
         visible: true,
         locked: false,
@@ -663,7 +709,15 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
     }
 
     const targetCel = getOrCreateCel(editorRuntime.currentDocument, targetLayerId, state.activeFrameId);
-    targetCel.buffer.data.set(found.buffer.data);
+    const copyW = Math.min(editorRuntime.currentDocument.width, found.buffer.width);
+    const copyH = Math.min(editorRuntime.currentDocument.height, found.buffer.height);
+    clearPixelBuffer(targetCel.buffer);
+    for (let y = 0; y < copyH; y++) {
+      for (let x = 0; x < copyW; x++) {
+        setPixel(targetCel.buffer, x, y, getPixel(found.buffer, x, y));
+      }
+    }
+    bumpEditSequence();
 
     editorRuntime.assistantPreviewBuffer = null;
     clearPixelBuffer(editorRuntime.overlayPixelBuffer);
@@ -899,18 +953,20 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
 
     const cleanName = state.referenceImage.name || 'Imagem';
     const newPalette: PalettePreset = {
-      id: `pal-ref-${Date.now()}`,
+      id: nextUniqueId('pal-ref'),
       name: `Ref: ${cleanName}`,
       author: 'PixelForge PDI',
       license: 'Custom',
       colors: extractedColors,
     };
 
+    bumpEditSequence();
     editorRuntime.currentDocument.activePaletteId = newPalette.id;
     set((prev) => ({
       palettes: [newPalette, ...prev.palettes],
       activePaletteId: newPalette.id,
       primaryColor: extractedColors[Math.floor(extractedColors.length / 2)] ?? prev.primaryColor,
+      isDirty: true,
       statusMessage: `Paleta "${newPalette.name}" (${extractedColors.length} cores) extraída da imagem e ativada no estúdio!`,
     }));
 
@@ -964,7 +1020,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
       state.activeFrameId
     );
 
-    const newLayerId = `layer-ref-${Date.now()}`;
+    const newLayerId = nextUniqueId('layer-ref');
     const newLayerName = `PixelArt (${state.referenceImage.name || 'Imagem'})`;
     const newLayer: LayerSummary = {
       id: newLayerId,

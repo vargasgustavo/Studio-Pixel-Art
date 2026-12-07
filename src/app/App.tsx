@@ -10,8 +10,9 @@ import { PersistenceDialog } from '../components/dialogs/PersistenceDialog';
 import { ImageCropDialog } from '../components/dialogs/ImageCropDialog';
 import { HelpCenterDialog } from '../components/dialogs/HelpCenterDialog';
 import { PixelBootScreen } from '../components/splash/PixelBootScreen';
+import { writeAutosaveSnapshot } from '../core/recovery/autosaveRecovery';
 import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
-import { useEditorStore } from '../store/editorStore';
+import { getCurrentDocument, useEditorStore } from '../store/editorStore';
 
 export const App: React.FC = () => {
   useGlobalShortcuts();
@@ -25,6 +26,22 @@ export const App: React.FC = () => {
   useEffect(() => {
     void initializeNativeContext();
   }, [initializeNativeContext]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const st = useEditorStore.getState();
+      if (st.isDirty && st.interactionStart === null) {
+        const snap = writeAutosaveSnapshot(
+          getCurrentDocument(),
+          st.palettes,
+          st.currentFilePath,
+          st.referenceImage
+        );
+        useEditorStore.setState({ availableRecovery: snap });
+      }
+    }, 45_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   return (
     <div

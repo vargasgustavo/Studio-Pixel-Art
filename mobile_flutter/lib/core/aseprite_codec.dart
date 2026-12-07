@@ -21,6 +21,8 @@ class AsepriteImportResult {
 class AsepriteCodec {
   static const int fileMagic = 0xa5e0;
   static const int frameMagic = 0xf1fa;
+  static const int chunkOldPalette4 = 0x0004;
+  static const int chunkOldPalette11 = 0x0011;
   static const int chunkLayer = 0x2004;
   static const int chunkCel = 0x2005;
   static const int chunkTags = 0x2018;
@@ -33,7 +35,8 @@ class AsepriteCodec {
   }
 
   static int _readU32LE(Uint8List b, int off) =>
-      b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24);
+      (b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24)) &
+      0xFFFFFFFF;
 
   static void _writeU16LE(List<int> out, int v) {
     out.add(v & 0xff);
@@ -128,14 +131,14 @@ class AsepriteCodec {
 
         final cp = <int>[];
         _writeU16LE(cp, lIdx);
-        _writeU16LE(cp, 0);
-        _writeU16LE(cp, 0);
+        _writeU16LE(cp, cel.offsetX & 0xffff);
+        _writeU16LE(cp, cel.offsetY & 0xffff);
         cp.add(255);
         _writeU16LE(cp, 2); // Compressed Image (Zlib)
         _writeU16LE(cp, 0);
         cp.addAll(List.filled(5, 0));
-        _writeU16LE(cp, doc.width);
-        _writeU16LE(cp, doc.height);
+        _writeU16LE(cp, cel.buffer.width);
+        _writeU16LE(cp, cel.buffer.height);
         cp.addAll(zlib.encode(cel.buffer.data));
         chunks.add(_buildChunk(chunkCel, cp));
       }
@@ -193,7 +196,9 @@ class AsepriteCodec {
     final width = _readU16LE(bytes, 8);
     final height = _readU16LE(bytes, 10);
     final colorDepth = _readU16LE(bytes, 12);
-    final defaultSpeed = math.max(16, _readU16LE(bytes, 18));
+    final rawSpeed = _readU16LE(bytes, 18);
+    final defaultSpeed = math.max(16, rawSpeed == 0 ? 100 : rawSpeed);
+    final transparentPaletteIdx = bytes[28];
 
     if (width <= 0 || height <= 0 || width > 2048 || height > 2048) {
       throw FormatException('Dimensões .aseprite inválidas: ${width}x$height.');
@@ -211,7 +216,8 @@ class AsepriteCodec {
       int y,
       int w,
       int h,
-      Uint8List pixels,
+      Uint8List? pixels,
+      int? linkedFrame,
     })>[];
 
     int offset = 128;
@@ -222,14 +228,19 @@ class AsepriteCodec {
         throw FormatException('Frame #$fIdx .aseprite com magic inválido.');
       }
       final oldChunks = _readU16LE(bytes, offset + 6);
-      final dur = math.max(16, _readU16LE(bytes, offset + 8) == 0 ? defaultSpeed : _readU16LE(bytes, offset + 8));
+      final dur = math.max(
+          16,
+          _readU16LE(bytes, offset + 8) == 0
+              ? defaultSpeed
+              : _readU16LE(bytes, offset + 8));
       final newChunks = _readU32LE(bytes, offset + 12);
       final chunkCount = newChunks != 0 ? newChunks : oldChunks;
 
       frames.add(FrameModel(id: 'frame-ase-${fIdx + 1}', index: fIdx, durationMs: dur));
 
       int cOff = offset + 16;
-      final frameEnd = math.min(bytes.length, offset + frameBytes);
+      final int frameEnd =
+          math.min<int>(bytes.length, offset + math.max<int>(16, frameBytes));
       for (int c = 0; c < chunkCount && cOff + 6 <= frameEnd; c++) {
         final cSize = _readU32LE(bytes, cOff);
         final cType = _readU16LE(bytes, cOff + 4);
@@ -238,27 +249,72 @@ class AsepriteCodec {
 
         if (cType == chunkLayer && pStart + 18 <= cEnd) {
           final flags = _readU16LE(bytes, pStart);
+          final blendCode = _readU16LE(bytes, pStart + 10);
           final opacity255 = bytes[pStart + 12];
           final nameLen = _readU16LE(bytes, pStart + 16);
           final int nameEnd = math.min<int>(cEnd, pStart + 18 + nameLen);
           final name = utf8.decode(bytes.sublist(pStart + 18, nameEnd), allowMalformed: true);
+          final blendMode = switch (blendCode) {
+            1 => 'multiply',
+            11 || 12 => 'add',
+            4 => 'overlay',
+            _ => 'normal',
+          };
           aseLayers.add(LayerModel(
             id: 'layer-ase-${aseLayers.length + 1}',
             name: name.isNotEmpty ? name : 'Layer ${aseLayers.length + 1}',
             visible: (flags & 1) != 0,
             locked: (flags & 2) == 0,
             opacity: ((opacity255 / 255.0) * 100).round().clamp(0, 100),
+            blendMode: blendMode,
           ));
         } else if (cType == chunkPalette && pStart + 20 <= cEnd) {
-          final count = _readU32LE(bytes, pStart);
+          final palSize = _readU32LE(bytes, pStart);
+          final firstIdx = _readU32LE(bytes, pStart + 4);
+          final lastIdx = _readU32LE(bytes, pStart + 8);
+          final targetLen = math.min(1024, math.max(palSize, lastIdx + 1));
+          while (paletteColors.length < targetLen) {
+            paletteColors.add(const RGBA(0, 0, 0, 255));
+          }
           int pos = pStart + 20;
-          for (int i = 0; i < count && pos + 6 <= cEnd; i++) {
+          for (int idx = firstIdx; idx <= lastIdx && pos + 6 <= cEnd; idx++) {
             final entryFlags = _readU16LE(bytes, pos);
-            paletteColors.add(RGBA(bytes[pos + 2], bytes[pos + 3], bytes[pos + 4], bytes[pos + 5]));
+            final col = RGBA(bytes[pos + 2], bytes[pos + 3], bytes[pos + 4], bytes[pos + 5]);
+            if (idx < paletteColors.length) {
+              paletteColors[idx] = col;
+            } else {
+              paletteColors.add(col);
+            }
             pos += 6;
             if ((entryFlags & 1) != 0 && pos + 2 <= cEnd) {
               final nLen = _readU16LE(bytes, pos);
               pos += 2 + nLen;
+            }
+          }
+        } else if ((cType == chunkOldPalette4 || cType == chunkOldPalette11) &&
+            paletteColors.isEmpty &&
+            pStart + 2 <= cEnd) {
+          final packets = _readU16LE(bytes, pStart);
+          final scale = cType == chunkOldPalette11 ? 4 : 1;
+          int pos = pStart + 2;
+          int palIdx = 0;
+          for (int p = 0; p < packets && pos + 2 <= cEnd; p++) {
+            palIdx += bytes[pos];
+            int count = bytes[pos + 1];
+            if (count == 0) count = 256;
+            pos += 2;
+            for (int k = 0; k < count && pos + 3 <= cEnd; k++) {
+              while (paletteColors.length <= palIdx) {
+                paletteColors.add(const RGBA(0, 0, 0, 255));
+              }
+              paletteColors[palIdx] = RGBA(
+                (bytes[pos] * scale).clamp(0, 255),
+                (bytes[pos + 1] * scale).clamp(0, 255),
+                (bytes[pos + 2] * scale).clamp(0, 255),
+                255,
+              );
+              palIdx++;
+              pos += 3;
             }
           }
         } else if (cType == chunkTags && pStart + 10 <= cEnd) {
@@ -285,7 +341,19 @@ class AsepriteCodec {
           final x = _readI16LE(bytes, pStart + 2);
           final y = _readI16LE(bytes, pStart + 4);
           final celType = _readU16LE(bytes, pStart + 7);
-          if ((celType == 0 || celType == 2) && pStart + 20 <= cEnd) {
+          if (celType == 1 && pStart + 18 <= cEnd) {
+            final linkedFrame = _readU16LE(bytes, pStart + 16);
+            celOps.add((
+              frameIdx: fIdx,
+              layerIdx: layerIdx,
+              x: x,
+              y: y,
+              w: 0,
+              h: 0,
+              pixels: null,
+              linkedFrame: linkedFrame,
+            ));
+          } else if ((celType == 0 || celType == 2) && pStart + 20 <= cEnd) {
             final cw = _readU16LE(bytes, pStart + 16);
             final ch = _readU16LE(bytes, pStart + 18);
             final rawSlice = bytes.sublist(pStart + 20, cEnd);
@@ -300,6 +368,7 @@ class AsepriteCodec {
               w: cw,
               h: ch,
               pixels: pixels,
+              linkedFrame: null,
             ));
           }
         }
@@ -338,7 +407,9 @@ class AsepriteCodec {
       cels: {},
       tags: tags,
     );
+    doc.clampTagsToFrameCount();
 
+    final bpp = colorDepth == 32 ? 4 : (colorDepth == 16 ? 2 : 1);
     for (final op in celOps) {
       if (op.layerIdx >= aseLayers.length || op.frameIdx >= frames.length) {
         continue;
@@ -346,23 +417,41 @@ class AsepriteCodec {
       final layer = aseLayers[op.layerIdx];
       final frame = frames[op.frameIdx];
       final cel = doc.getOrCreateCel(layer.id, frame.id);
-      final bpp = colorDepth == 32 ? 4 : (colorDepth == 16 ? 2 : 1);
+
+      if (op.linkedFrame != null) {
+        if (op.linkedFrame! < frames.length) {
+          final srcCel =
+              doc.getOrCreateCel(layer.id, frames[op.linkedFrame!].id);
+          cel.buffer = srcCel.buffer.clone();
+        }
+        continue;
+      }
+
+      final pixels = op.pixels;
+      if (pixels == null) continue;
+
       for (int py = 0; py < op.h; py++) {
         for (int px = 0; px < op.w; px++) {
           final dx = op.x + px;
           final dy = op.y + py;
           if (dx < 0 || dy < 0 || dx >= width || dy >= height) continue;
           final idx = (py * op.w + px) * bpp;
-          if (idx + bpp > op.pixels.length) continue;
+          if (idx + bpp > pixels.length) continue;
           if (bpp == 4) {
             cel.buffer.setPixel(
               dx,
               dy,
-              RGBA(op.pixels[idx], op.pixels[idx + 1], op.pixels[idx + 2], op.pixels[idx + 3]),
+              RGBA(pixels[idx], pixels[idx + 1], pixels[idx + 2], pixels[idx + 3]),
             );
+          } else if (bpp == 2) {
+            final v = pixels[idx];
+            final a = pixels[idx + 1];
+            cel.buffer.setPixel(dx, dy, RGBA(v, v, v, a));
           } else if (bpp == 1) {
-            final pi = op.pixels[idx];
-            if (pi < paletteColors.length) {
+            final pi = pixels[idx];
+            if (pi == transparentPaletteIdx) {
+              cel.buffer.setPixel(dx, dy, const RGBA(0, 0, 0, 0));
+            } else if (pi < paletteColors.length) {
               cel.buffer.setPixel(dx, dy, paletteColors[pi]);
             }
           }

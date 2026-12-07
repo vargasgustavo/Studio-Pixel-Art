@@ -27,6 +27,7 @@ export const LayerPanel: React.FC = () => {
   const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
   const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
   const setLayerOpacity = useEditorStore((s) => s.setLayerOpacity);
+  const setLayerBlendMode = useEditorStore((s) => s.setLayerBlendMode);
   const renameLayer = useEditorStore((s) => s.renameLayer);
   const moveLayerOrder = useEditorStore((s) => s.moveLayerOrder);
 
@@ -125,7 +126,7 @@ export const LayerPanel: React.FC = () => {
       </div>
 
       {activeLayer && (
-        <div className="pf-layer-opacity-bar">
+        <div className="pf-layer-opacity-bar" style={{ gap: '6px', flexWrap: 'wrap' }}>
           <label htmlFor="pf-layer-opacity" className="pf-layer-opacity-bar__label">
             Opacidade: <strong>{activeLayer.opacity}%</strong>
           </label>
@@ -137,7 +138,25 @@ export const LayerPanel: React.FC = () => {
             value={activeLayer.opacity}
             onChange={(e) => setLayerOpacity(activeLayer.id, Number(e.target.value))}
             className="pf-slider"
+            style={{ flex: 1, minWidth: '64px' }}
           />
+          <select
+            className="pf-select"
+            aria-label="Modo de mesclagem da camada"
+            title="Modo de mesclagem (Blend Mode)"
+            value={activeLayer.blendMode}
+            onChange={(e) =>
+              setLayerBlendMode(
+                activeLayer.id,
+                e.target.value as 'normal' | 'multiply' | 'add' | 'overlay'
+              )
+            }
+          >
+            <option value="normal">Normal</option>
+            <option value="multiply">Multiply</option>
+            <option value="add">Add</option>
+            <option value="overlay">Overlay</option>
+          </select>
         </div>
       )}
 
@@ -193,6 +212,7 @@ export const LayerPanel: React.FC = () => {
                     aria-label="Novo nome da camada"
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
+                    onBlur={() => commitRename(layer.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') commitRename(layer.id);
                       if (e.key === 'Escape') setEditingLayerId(null);
@@ -203,6 +223,7 @@ export const LayerPanel: React.FC = () => {
                   <button
                     type="button"
                     className="pf-mini-btn"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => commitRename(layer.id)}
                     aria-label="Confirmar nome da camada"
                   >
@@ -212,7 +233,10 @@ export const LayerPanel: React.FC = () => {
               ) : (
                 <>
                   <span className="pf-layer-item__name">{layer.name}</span>
-                  <span className="pf-layer-item__meta">{layer.opacity}%</span>
+                  <span className="pf-layer-item__meta">
+                    {layer.blendMode !== 'normal' ? `${layer.blendMode.slice(0, 4)} · ` : ''}
+                    {layer.opacity}%
+                  </span>
                 </>
               )}
             </li>

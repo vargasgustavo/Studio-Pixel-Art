@@ -47,6 +47,7 @@ export const TimelinePanel: React.FC = () => {
   const copyActiveCel = useEditorStore((s) => s.copyActiveCel);
   const pasteToActiveCel = useEditorStore((s) => s.pasteToActiveCel);
   const addAnimationTag = useEditorStore((s) => s.addAnimationTag);
+  const removeAnimationTag = useEditorStore((s) => s.removeAnimationTag);
   const setActiveAnimationTag = useEditorStore((s) => s.setActiveAnimationTag);
   const setPlaybackDirection = useEditorStore((s) => s.setPlaybackDirection);
   const togglePlayback = useEditorStore((s) => s.togglePlayback);
@@ -306,6 +307,17 @@ export const TimelinePanel: React.FC = () => {
                 </option>
               ))}
             </select>
+            {activeTagId && (
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--danger"
+                onClick={() => removeAnimationTag(activeTagId)}
+                title="Remover Tag de Animação ativa"
+                aria-label="Remover Tag de Animação"
+              >
+                <Trash2 size={11} />
+              </button>
+            )}
             <form onSubmit={handleQuickAddTag} style={{ display: 'inline-flex', gap: '3px' }}>
               <input
                 type="text"

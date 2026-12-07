@@ -261,7 +261,7 @@ class PngSpritesheetExporter {
     final metadata = <String, dynamic>{
       'meta': {
         'app': 'PixelForge Studio Mobile',
-        'version': '2.0.0',
+        'version': kPxForgeAppVersion,
         'image': imageName,
         'format': 'RGBA8888',
         'size': {'w': layout.sheetWidth, 'h': layout.sheetHeight},
@@ -274,11 +274,19 @@ class PngSpritesheetExporter {
           'spacing': layout.spacing,
         },
         'enginePreset': presetWire,
-        'frameTags': doc.tags.map((t) => t.toJson()).toList(),
+        'frameTags': doc.tags
+            .map((t) => {
+                  'name': t.name,
+                  'from': t.fromFrameIndex,
+                  'to': t.toFrameIndex,
+                  'direction': t.direction,
+                })
+            .toList(),
       },
       'frames': layout.frameRects
           .map((r) => {
-                'filename': '${doc.name}_${r.frameIndex}.png',
+                'filename':
+                    '${doc.name}_${r.frameIndex.toString().padLeft(3, '0')}.png',
                 'frameIndex': r.frameIndex,
                 'frame': {'x': r.x, 'y': r.y, 'w': r.w, 'h': r.h},
                 'rotated': false,
@@ -302,25 +310,54 @@ class PngSpritesheetExporter {
           : layout.frameRects
                   .fold<int>(0, (acc, r) => acc + r.durationMs) ~/
               layout.frameRects.length;
+      final animEntries = doc.tags.isNotEmpty
+          ? doc.tags.map((tag) {
+              final int maxRectIdx =
+                  math.max<int>(0, layout.frameRects.length - 1);
+              final int from = tag.fromFrameIndex.clamp(0, maxRectIdx);
+              final int to = tag.toFrameIndex.clamp(from, maxRectIdx);
+              final slice = layout.frameRects.isEmpty
+                  ? <SpritesheetFrameRect>[]
+                  : layout.frameRects.sublist(from, to + 1);
+              final tagAvg = slice.isEmpty
+                  ? avgDuration
+                  : slice.fold<int>(0, (acc, r) => acc + r.durationMs) ~/ slice.length;
+              return {
+                'name': tag.name,
+                'direction': tag.direction,
+                'fpsApprox': (1000 / math.max(16, tagAvg)).round(),
+                'loop': true,
+                'frames': slice
+                    .map((r) => {
+                          'index': r.frameIndex,
+                          'rect': {'x': r.x, 'y': r.y, 'w': r.w, 'h': r.h},
+                          'durationMs': r.durationMs,
+                        })
+                    .toList(),
+              };
+            }).toList()
+          : [
+              {
+                'name': 'default',
+                'direction': 'forward',
+                'fpsApprox': (1000 / math.max(16, avgDuration)).round(),
+                'loop': true,
+                'frames': layout.frameRects
+                    .map((r) => {
+                          'index': r.frameIndex,
+                          'rect': {'x': r.x, 'y': r.y, 'w': r.w, 'h': r.h},
+                          'durationMs': r.durationMs,
+                        })
+                    .toList(),
+              },
+            ];
+
       metadata['engineIntegration'] = {
         'targetEngine': targetEngine,
         'pivotNormalized': {'x': 0.5, 'y': 1.0},
         'pixelsPerUnit': doc.width,
         'filterMode': 'Nearest / Point (no filter)',
-        'animations': [
-          {
-            'name': 'default',
-            'fpsApprox': (1000 / math.max(16, avgDuration)).round(),
-            'loop': true,
-            'frames': layout.frameRects
-                .map((r) => {
-                      'index': r.frameIndex,
-                      'rect': {'x': r.x, 'y': r.y, 'w': r.w, 'h': r.h},
-                      'durationMs': r.durationMs,
-                    })
-                .toList(),
-          },
-        ],
+        'animations': animEntries,
       };
     }
 

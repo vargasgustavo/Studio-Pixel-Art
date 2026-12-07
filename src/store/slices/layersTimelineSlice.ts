@@ -9,7 +9,9 @@ import {
 import {
   blendBufferSourceOver,
   captureDocumentSnapshot,
+  clampTagsToFrameCount,
   getOrCreateCel,
+  pruneOrphanCels,
   type AnimationTagModel,
 } from '../../core/document/spriteDocument';
 import {
@@ -22,7 +24,12 @@ import {
 } from '../../core/raster/pixelBuffer';
 import type { FrameSummary, LayerSummary } from '../../core/types';
 import { computeLocalProjectValidation } from '../../services/tauriBridge';
-import { editorRuntime, recompositeCurrentFrame } from '../editorRuntime';
+import {
+  bumpEditSequence,
+  editorRuntime,
+  nextUniqueId,
+  recompositeCurrentFrame,
+} from '../editorRuntime';
 import type { EditorSliceCreator, EditorState } from './types';
 
 export type LayersTimelineActions = Pick<
@@ -35,6 +42,7 @@ export type LayersTimelineActions = Pick<
   | 'toggleLayerVisibility'
   | 'toggleLayerLock'
   | 'setLayerOpacity'
+  | 'setLayerBlendMode'
   | 'renameLayer'
   | 'moveLayerOrder'
   | 'selectFrame'
@@ -79,7 +87,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
 
     const nextIndex = editorRuntime.currentDocument.layers.length + 1;
     const newLayer: LayerSummary = {
-      id: `layer-${Date.now()}-${nextIndex}`,
+      id: nextUniqueId('layer'),
       name: name?.trim() || `Camada ${nextIndex}`,
       visible: true,
       locked: false,
@@ -92,6 +100,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       getOrCreateCel(editorRuntime.currentDocument, newLayer.id, frame.id);
     }
 
+    bumpEditSequence();
     const after = captureDocumentSnapshot(editorRuntime.currentDocument, newLayer.id, state.activeFrameId);
     editorRuntime.commandHistory.push(
       createDocumentSnapshotCommand({
@@ -132,7 +141,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
 
     const copy: LayerSummary = {
       ...source,
-      id: `layer-${Date.now()}-copy`,
+      id: nextUniqueId('layer-copy'),
       name: `${source.name} (Cópia)`,
     };
     const idx = editorRuntime.currentDocument.layers.findIndex((l) => l.id === layerId);
@@ -142,8 +151,11 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       const srcCel = getOrCreateCel(editorRuntime.currentDocument, source.id, frame.id);
       const dstCel = getOrCreateCel(editorRuntime.currentDocument, copy.id, frame.id);
       dstCel.buffer.data.set(srcCel.buffer.data);
+      dstCel.offsetX = srcCel.offsetX;
+      dstCel.offsetY = srcCel.offsetY;
     }
 
+    bumpEditSequence();
     const after = captureDocumentSnapshot(editorRuntime.currentDocument, copy.id, state.activeFrameId);
     editorRuntime.commandHistory.push(
       createDocumentSnapshotCommand({
@@ -249,22 +261,26 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       state.activeFrameId
     );
 
-    // Mescla os Cels da camada superior sobre a inferior em cada frame
+    // Mescla os Cels da camada superior sobre a inferior em cada frame respeitando blendMode e offset
     for (const frame of editorRuntime.currentDocument.frames) {
       const upperCel = getOrCreateCel(editorRuntime.currentDocument, upperLayer.id, frame.id);
       const lowerCel = getOrCreateCel(editorRuntime.currentDocument, lowerLayer.id, frame.id);
       if (upperLayer.visible) {
-        blendBufferSourceOver(lowerCel.buffer, upperCel.buffer, upperLayer.opacity);
+        blendBufferSourceOver(
+          lowerCel.buffer,
+          upperCel.buffer,
+          upperLayer.opacity,
+          upperLayer.blendMode,
+          upperCel.offsetX - lowerCel.offsetX,
+          upperCel.offsetY - lowerCel.offsetY
+        );
       }
     }
 
     // Remove a camada superior e seus Cels
     editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.filter((l) => l.id !== upperLayer.id);
-    for (const key of Object.keys(editorRuntime.currentDocument.cels)) {
-      if (key.startsWith(`${upperLayer.id}::`)) {
-        delete editorRuntime.currentDocument.cels[key];
-      }
-    }
+    pruneOrphanCels(editorRuntime.currentDocument);
+    bumpEditSequence();
 
     const after = captureDocumentSnapshot(editorRuntime.currentDocument, lowerLayer.id, state.activeFrameId);
     editorRuntime.commandHistory.push(
@@ -321,6 +337,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
   setLayerOpacity: (layerId, opacity) => {
     const state = get();
     const clamped = Math.max(0, Math.min(100, Math.round(opacity)));
+    bumpEditSequence();
     editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
       l.id === layerId ? { ...l, opacity: clamped } : l
     );
@@ -329,6 +346,43 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
       canvasRevision: prev.canvasRevision + 1,
       isDirty: true,
+    }));
+  },
+
+  setLayerBlendMode: (layerId, blendMode) => {
+    const state = get();
+    const target = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+    if (!target || target.blendMode === blendMode) return;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, blendMode } : l
+    );
+    bumpEditSequence();
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'ChangeLayerBlendModeCommand',
+        label: `Modo de Mesclagem "${target.name}" (${blendMode.toUpperCase()})`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+      statusMessage: `Modo de mesclagem da camada "${target.name}": ${blendMode.toUpperCase()}.`,
     }));
   },
 
@@ -454,7 +508,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
 
     const nextIndex = editorRuntime.currentDocument.frames.length;
     const newFrame: FrameSummary = {
-      id: `frame-${Date.now()}-${nextIndex}`,
+      id: nextUniqueId('frame'),
       index: nextIndex,
       durationMs: 100,
     };
@@ -463,6 +517,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       getOrCreateCel(editorRuntime.currentDocument, layer.id, newFrame.id);
     }
 
+    bumpEditSequence();
     const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, newFrame.id);
     editorRuntime.commandHistory.push(
       createDocumentSnapshotCommand({
@@ -505,7 +560,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
     const source = editorRuntime.currentDocument.frames[sourceIdx]!;
     const clone: FrameSummary = {
       ...source,
-      id: `frame-${Date.now()}-dup`,
+      id: nextUniqueId('frame-dup'),
     };
     const rawFrames = [...editorRuntime.currentDocument.frames];
     rawFrames.splice(sourceIdx + 1, 0, clone);
@@ -515,8 +570,12 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       const srcCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, source.id);
       const dstCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, clone.id);
       dstCel.buffer.data.set(srcCel.buffer.data);
+      dstCel.offsetX = srcCel.offsetX;
+      dstCel.offsetY = srcCel.offsetY;
     }
 
+    clampTagsToFrameCount(editorRuntime.currentDocument);
+    bumpEditSequence();
     const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, clone.id);
     editorRuntime.commandHistory.push(
       createDocumentSnapshotCommand({
@@ -564,17 +623,15 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       .filter((f) => f.id !== frameId)
       .map((f, index) => ({ ...f, index }));
 
-    for (const key of Object.keys(editorRuntime.currentDocument.cels)) {
-      if (key.endsWith(`::${frameId}`)) {
-        delete editorRuntime.currentDocument.cels[key];
-      }
-    }
+    pruneOrphanCels(editorRuntime.currentDocument);
+    clampTagsToFrameCount(editorRuntime.currentDocument);
 
     const nextActive =
       state.activeFrameId === frameId
         ? (editorRuntime.currentDocument.frames[0]?.id ?? '')
         : state.activeFrameId;
 
+    bumpEditSequence();
     const after = captureDocumentSnapshot(editorRuntime.currentDocument, state.activeLayerId, nextActive);
     editorRuntime.commandHistory.push(
       createDocumentSnapshotCommand({
@@ -588,6 +645,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
 
     set((prev) => ({
       frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
       activeFrameId: nextActive,
       selectedFrameIds: [nextActive],
       isDirty: true,
@@ -753,7 +811,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
     const end = Math.max(start, Math.min(maxIdx, Math.floor(toFrameIndex)));
 
     const newTag: AnimationTagModel = {
-      id: `tag-${Date.now()}`,
+      id: nextUniqueId('tag'),
       name: trimmed,
       fromFrameIndex: start,
       toFrameIndex: end,
@@ -807,7 +865,9 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
       return {
         activeTagId: tag.id,
         playbackDirection: tag.direction,
+        pingPongSign: tag.direction === 'reverse' ? -1 : 1,
         activeFrameId: startFrame ? startFrame.id : state.activeFrameId,
+        selectedFrameIds: startFrame ? [startFrame.id] : state.selectedFrameIds,
         canvasRevision: state.canvasRevision + 1,
         statusMessage: `Tag ativa: "${tag.name}" (Frames #${tag.fromFrameIndex + 1} a #${tag.toFrameIndex + 1}).`,
       };
@@ -867,6 +927,7 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
     recompositeCurrentFrame(targetFrame.id, state.onionSkinConfig);
     set((prev) => ({
       activeFrameId: targetFrame.id,
+      ...(step.shouldStop ? { selectedFrameIds: [targetFrame.id] } : {}),
       pingPongSign: step.nextPingPongSign,
       isPlaying: step.shouldStop ? false : prev.isPlaying,
       canvasRevision: prev.canvasRevision + 1,

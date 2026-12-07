@@ -75,22 +75,34 @@ export const AssistantPanel: React.FC = () => {
     'Guerreiro medieval 32x32 com armadura e espada'
   );
   const [subTab, setSubTab] = useState<'all' | 'create' | 'animate' | 'system'>('all');
+  const [rampPaletteId, setRampPaletteId] = useState<string>(activePaletteId);
+  const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
 
   const showCreate = subTab === 'all' || subTab === 'create';
   const showAnimate = subTab === 'all' || subTab === 'animate';
   const showSystem = subTab === 'all' || subTab === 'system';
+  const isDiffViewOnly = Boolean(assistantProposalLabel?.startsWith('Diff View'));
 
   const stats = useMemo(() => {
     void canvasRevision;
+    if (rightDockCollapsed || !showSystem) {
+      return {
+        opaquePixels: 0,
+        uniqueColorCount: 0,
+        coveragePercent: '0.0',
+      };
+    }
     const buf = getActiveCelBuffer();
     let opaquePixels = 0;
-    const uniqueColors = new Set<string>();
+    const uniqueColors = new Set<number>();
 
     for (let i = 0; i < buf.length; i += 4) {
       const a = buf[i + 3] ?? 0;
       if (a > 0) {
         opaquePixels++;
-        uniqueColors.add(`${buf[i]},${buf[i + 1]},${buf[i + 2]},${a}`);
+        const packed =
+          (((buf[i] ?? 0) << 24) | ((buf[i + 1] ?? 0) << 16) | ((buf[i + 2] ?? 0) << 8) | a) >>> 0;
+        uniqueColors.add(packed);
       }
     }
 
@@ -103,7 +115,7 @@ export const AssistantPanel: React.FC = () => {
       uniqueColorCount: uniqueColors.size,
       coveragePercent,
     };
-  }, [width, height, canvasRevision]);
+  }, [width, height, canvasRevision, rightDockCollapsed, showSystem]);
 
   return (
     <div className="pf-panel" aria-label="Painel do Assistente Inteligente">
@@ -170,16 +182,18 @@ export const AssistantPanel: React.FC = () => {
             <span>Preview: {assistantProposalLabel}</span>
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <button
-              type="button"
-              className="pf-btn pf-btn--primary"
-              style={{ flex: 1, padding: '4px 8px' }}
-              onClick={acceptAssistantProposal}
-              aria-label="Aceitar proposta do assistente"
-            >
-              <Check size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-              Aceitar
-            </button>
+            {!isDiffViewOnly && (
+              <button
+                type="button"
+                className="pf-btn pf-btn--primary"
+                style={{ flex: 1, padding: '4px 8px' }}
+                onClick={acceptAssistantProposal}
+                aria-label="Aceitar proposta do assistente"
+              >
+                <Check size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                Aceitar
+              </button>
+            )}
             <button
               type="button"
               className="pf-btn pf-btn--ghost"
@@ -339,8 +353,11 @@ export const AssistantPanel: React.FC = () => {
             className="pf-select"
             style={{ flex: 1 }}
             aria-label="Testar paleta alternativa em preview"
-            defaultValue={activePaletteId}
-            onChange={(e) => previewPaletteAlternative(e.target.value)}
+            value={palettes.some((p) => p.id === rampPaletteId) ? rampPaletteId : activePaletteId}
+            onChange={(e) => {
+              setRampPaletteId(e.target.value);
+              previewPaletteAlternative(e.target.value);
+            }}
           >
             {palettes.map((p) => (
               <option key={p.id} value={p.id}>

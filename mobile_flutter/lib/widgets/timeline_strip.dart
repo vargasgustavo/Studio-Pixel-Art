@@ -151,7 +151,7 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
             ),
           ),
           Text(
-            '${c.document.name}.pxforge (v2.0.0)',
+            '${c.document.name}.pxforge (v2.0.1)',
             style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 10,

@@ -1,7 +1,7 @@
 {
   "name": "pixelforge-studio",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Plataforma desktop inteligente para criação, edição e animação 2D em Pixel Art",
   "type": "module",
   "scripts": {

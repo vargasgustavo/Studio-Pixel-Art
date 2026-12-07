@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
   Download,
@@ -55,6 +55,14 @@ export const PersistenceDialog: React.FC = () => {
   const [enginePreset, setEnginePreset] = useState<EngineExportPreset>('godot_spriteframes');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setSavePath(currentFilePath ?? `${projectName}.pxforge`);
+      setPngPath(`${projectName}.png`);
+      setFeedback(null);
+    }
+  }, [isOpen, currentFilePath, projectName]);
+
   const layoutPreview = useMemo(() => {
     void frames;
     return computeSpritesheetLayout(getCurrentDocument(), {
@@ -91,6 +99,7 @@ export const PersistenceDialog: React.FC = () => {
 
   const handleFileInputPxForge = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const text = await file.text();
     const res = openProjectFromContent(text, file.name);
@@ -100,8 +109,9 @@ export const PersistenceDialog: React.FC = () => {
   };
 
   const handleFileInputPng = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (files.length === 0) return;
     if (files.length > 1) {
       const batchItems: { name: string; bytes: Uint8Array }[] = [];
       for (let i = 0; i < files.length; i++) {
@@ -133,6 +143,7 @@ export const PersistenceDialog: React.FC = () => {
 
   const handleFileInputAseprite = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const buf = await file.arrayBuffer();
     const res = importAsepriteFile(new Uint8Array(buf), file.name);

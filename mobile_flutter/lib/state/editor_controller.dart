@@ -30,17 +30,51 @@ enum MobileToolId {
 
 class HistoryEntry {
   final String label;
-  final SpriteDocumentSnapshot before;
-  final SpriteDocumentSnapshot after;
+  final SpriteDocumentSnapshot? before;
+  final SpriteDocumentSnapshot? after;
+  final String? celLayerId;
+  final String? celFrameId;
+  final Uint8List? celBeforeBytes;
+  final Uint8List? celAfterBytes;
 
-  HistoryEntry({
+  HistoryEntry.snapshot({
     required this.label,
-    required this.before,
-    required this.after,
-  });
+    required SpriteDocumentSnapshot beforeSnap,
+    required SpriteDocumentSnapshot afterSnap,
+  })  : before = beforeSnap,
+        after = afterSnap,
+        celLayerId = null,
+        celFrameId = null,
+        celBeforeBytes = null,
+        celAfterBytes = null;
+
+  HistoryEntry.celPatch({
+    required this.label,
+    required String layerId,
+    required String frameId,
+    required Uint8List beforeBytes,
+    required Uint8List afterBytes,
+  })  : before = null,
+        after = null,
+        celLayerId = layerId,
+        celFrameId = frameId,
+        celBeforeBytes = beforeBytes,
+        celAfterBytes = afterBytes;
+
+  int get estimatedBytes {
+    if (celBeforeBytes != null && celAfterBytes != null) {
+      return celBeforeBytes!.lengthInBytes + celAfterBytes!.lengthInBytes + 128;
+    }
+    return (before?.estimatedBytes ?? 0) + (after?.estimatedBytes ?? 0);
+  }
 }
 
 class EditorController extends ChangeNotifier {
+  static const int maxHistoryEntries = 60;
+  static const int maxHistoryBytes = 48 * 1024 * 1024; // 48 MB
+  static int _idCounter = 1;
+  static String _nextId(String prefix) =>
+      '$prefix-${DateTime.now().millisecondsSinceEpoch}-${_idCounter++}';
   late SpriteDocument document;
   List<PalettePreset> palettes =
       kDefaultPalettes.map((p) => p.clone()).toList();
@@ -112,7 +146,9 @@ class EditorController extends ChangeNotifier {
   final List<HistoryEntry> _undoStack = [];
   final List<HistoryEntry> _redoStack = [];
 
-  SpriteDocumentSnapshot? _pendingStrokeBefore;
+  Uint8List? _pendingStrokeCelBefore;
+  String? _pendingStrokeLayerId;
+  String? _pendingStrokeFrameId;
   math.Point<int>? _strokeStartPt;
   math.Point<int>? _lastStrokePt;
   PixelBuffer? previewOverlayBuffer;
@@ -147,6 +183,9 @@ class EditorController extends ChangeNotifier {
   bool get canRedo => _redoStack.isNotEmpty;
   int get undoCount => _undoStack.length;
   int get redoCount => _redoStack.length;
+  int get historyEstimatedBytes =>
+      _undoStack.fold<int>(0, (s, e) => s + e.estimatedBytes) +
+      _redoStack.fold<int>(0, (s, e) => s + e.estimatedBytes);
 
   PalettePreset get activePalette =>
       palettes.firstWhere((p) => p.id == document.activePaletteId,
@@ -172,16 +211,47 @@ class EditorController extends ChangeNotifier {
       ? document.renderOnionSkin(activeFrameId)
       : PixelBuffer(width, height);
 
+  void _enforceHistoryBudget() {
+    while (_undoStack.length > maxHistoryEntries) {
+      _undoStack.removeAt(0);
+    }
+    int total = _undoStack.fold<int>(0, (s, e) => s + e.estimatedBytes);
+    while (_undoStack.length > 1 && total > maxHistoryBytes) {
+      final removed = _undoStack.removeAt(0);
+      total -= removed.estimatedBytes;
+    }
+  }
+
   void _pushHistory(
     String label,
     SpriteDocumentSnapshot before,
     SpriteDocumentSnapshot after,
   ) {
-    _undoStack.add(HistoryEntry(label: label, before: before, after: after));
-    if (_undoStack.length > 60) {
-      _undoStack.removeAt(0);
-    }
+    _undoStack.add(HistoryEntry.snapshot(
+      label: label,
+      beforeSnap: before,
+      afterSnap: after,
+    ));
     _redoStack.clear();
+    _enforceHistoryBudget();
+  }
+
+  void _pushCelHistory(
+    String label,
+    String layerId,
+    String frameId,
+    Uint8List beforeBytes,
+    Uint8List afterBytes,
+  ) {
+    _undoStack.add(HistoryEntry.celPatch(
+      label: label,
+      layerId: layerId,
+      frameId: frameId,
+      beforeBytes: beforeBytes,
+      afterBytes: afterBytes,
+    ));
+    _redoStack.clear();
+    _enforceHistoryBudget();
   }
 
   void undo() {
@@ -193,9 +263,26 @@ class EditorController extends ChangeNotifier {
     }
     final entry = _undoStack.removeLast();
     _redoStack.add(entry);
-    document.restoreSnapshot(entry.before);
-    activeLayerId = entry.before.activeLayerId;
-    activeFrameId = entry.before.activeFrameId;
+    if (entry.celBeforeBytes != null &&
+        entry.celLayerId != null &&
+        entry.celFrameId != null) {
+      final cel = document.getOrCreateCel(entry.celLayerId!, entry.celFrameId!);
+      if (cel.buffer.data.length == entry.celBeforeBytes!.length) {
+        cel.buffer.data.setAll(0, entry.celBeforeBytes!);
+      }
+      activeLayerId = entry.celLayerId!;
+      activeFrameId = entry.celFrameId!;
+    } else if (entry.before != null) {
+      final prevW = document.width;
+      final prevH = document.height;
+      document.restoreSnapshot(entry.before!);
+      activeLayerId = entry.before!.activeLayerId;
+      activeFrameId = entry.before!.activeFrameId;
+      if ((prevW != document.width || prevH != document.height) &&
+          referenceOriginalBuffer != null) {
+        _recomputeReferencePixelArt();
+      }
+    }
     statusMessage = 'Desfeito: ${entry.label}';
     feedbackRevision++;
     notifyListeners();
@@ -210,9 +297,26 @@ class EditorController extends ChangeNotifier {
     }
     final entry = _redoStack.removeLast();
     _undoStack.add(entry);
-    document.restoreSnapshot(entry.after);
-    activeLayerId = entry.after.activeLayerId;
-    activeFrameId = entry.after.activeFrameId;
+    if (entry.celAfterBytes != null &&
+        entry.celLayerId != null &&
+        entry.celFrameId != null) {
+      final cel = document.getOrCreateCel(entry.celLayerId!, entry.celFrameId!);
+      if (cel.buffer.data.length == entry.celAfterBytes!.length) {
+        cel.buffer.data.setAll(0, entry.celAfterBytes!);
+      }
+      activeLayerId = entry.celLayerId!;
+      activeFrameId = entry.celFrameId!;
+    } else if (entry.after != null) {
+      final prevW = document.width;
+      final prevH = document.height;
+      document.restoreSnapshot(entry.after!);
+      activeLayerId = entry.after!.activeLayerId;
+      activeFrameId = entry.after!.activeFrameId;
+      if ((prevW != document.width || prevH != document.height) &&
+          referenceOriginalBuffer != null) {
+        _recomputeReferencePixelArt();
+      }
+    }
     statusMessage = 'Refeito: ${entry.label}';
     feedbackRevision++;
     notifyListeners();
@@ -225,13 +329,13 @@ class EditorController extends ChangeNotifier {
     String? paletteId,
   }) {
     stopPlayback();
-    final w = newWidth.clamp(1, 512);
-    final h = newHeight.clamp(1, 512);
-    final lId = 'layer-${DateTime.now().millisecondsSinceEpoch}';
-    final fId = 'frame-${DateTime.now().millisecondsSinceEpoch}';
+    final w = newWidth.clamp(1, 2048);
+    final h = newHeight.clamp(1, 2048);
+    final lId = _nextId('layer');
+    final fId = _nextId('frame');
 
     document = SpriteDocument(
-      id: 'doc-${DateTime.now().millisecondsSinceEpoch}',
+      id: _nextId('doc'),
       name: name.trim().isEmpty ? 'Novo_Sprite' : name.trim(),
       width: w,
       height: h,
@@ -257,13 +361,14 @@ class EditorController extends ChangeNotifier {
     referenceCropCenterY = 0.5;
     referenceCropZoom = 1.0;
     panOffset = Offset.zero;
-    zoomScale = w <= 16
+    final maxDim = math.max(w, h);
+    zoomScale = maxDim <= 16
         ? 16.0
-        : w <= 32
+        : maxDim <= 32
             ? 10.0
-            : w <= 64
+            : maxDim <= 64
                 ? 5.5
-                : 3.0;
+                : (300.0 / maxDim).clamp(0.15, 3.0);
     statusMessage = 'Projeto "${document.name}" ($w×$h) criado.';
     notifyListeners();
   }
@@ -274,8 +379,8 @@ class EditorController extends ChangeNotifier {
     int newHeight, {
     bool centerAnchor = false,
   }) {
-    final targetW = newWidth.clamp(1, 512);
-    final targetH = newHeight.clamp(1, 512);
+    final targetW = newWidth.clamp(1, 2048);
+    final targetH = newHeight.clamp(1, 2048);
     if (targetW == width && targetH == height) return;
 
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
@@ -371,10 +476,14 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addCustomHexColor(String hex) {
+  void addCustomHexColor(String hex, {bool applyToSecondary = false}) {
     final rgba = RGBA.fromHex(hex);
     if (rgba == null) return;
-    primaryColor = rgba;
+    if (applyToSecondary) {
+      secondaryColor = rgba;
+    } else {
+      primaryColor = rgba;
+    }
     if (!activePalette.colors.contains(rgba)) {
       activePalette.colors.add(rgba);
     }
@@ -454,11 +563,18 @@ class EditorController extends ChangeNotifier {
   }
 
   void cancelPendingStroke() {
-    final before = _pendingStrokeBefore;
-    if (before != null) {
-      document.restoreSnapshot(before);
+    final beforeBytes = _pendingStrokeCelBefore;
+    final lId = _pendingStrokeLayerId;
+    final fId = _pendingStrokeFrameId;
+    if (beforeBytes != null && lId != null && fId != null) {
+      final cel = document.getOrCreateCel(lId, fId);
+      if (cel.buffer.data.length == beforeBytes.length) {
+        cel.buffer.data.setAll(0, beforeBytes);
+      }
     }
-    _pendingStrokeBefore = null;
+    _pendingStrokeCelBefore = null;
+    _pendingStrokeLayerId = null;
+    _pendingStrokeFrameId = null;
     _strokeStartPt = null;
     _lastStrokePt = null;
     previewOverlayBuffer = null;
@@ -486,11 +602,19 @@ class EditorController extends ChangeNotifier {
   // --- Interação de Pintura / Ferramentas ---
   void paintSinglePixel(int x, int y, {bool useSecondary = false}) {
     if (activeLayer.locked || !activeLayer.visible) return;
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (!activeCelBuffer.isWithinBounds(x, y)) return;
+    stopPlayback();
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     final color = useSecondary ? secondaryColor : primaryColor;
     _paintSymmetricalPoint(activeCelBuffer, x, y, color);
-    final after = document.captureSnapshot(activeLayerId, activeFrameId);
-    _pushHistory('Pintar Pixel ($x, $y)', before, after);
+    final afterBytes = Uint8List.fromList(activeCelBuffer.data);
+    _pushCelHistory(
+      'Pintar Pixel ($x, $y)',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      afterBytes,
+    );
     notifyListeners();
   }
 
@@ -504,6 +628,7 @@ class EditorController extends ChangeNotifier {
       return;
     }
     if (!activeCelBuffer.isWithinBounds(x, y)) return;
+    stopPlayback();
 
     if (activeTool == MobileToolId.eyedropper) {
       var sampled = activeCelBuffer.getPixel(x, y);
@@ -527,19 +652,26 @@ class EditorController extends ChangeNotifier {
         : (useSecondary ? secondaryColor : primaryColor);
 
     if (activeTool == MobileToolId.fill) {
-      final before = document.captureSnapshot(activeLayerId, activeFrameId);
+      final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
       final dirty = activeCelBuffer.floodFillIterative(x, y, targetColor);
       if (dirty != null) {
-        final after = document.captureSnapshot(activeLayerId, activeFrameId);
-        _pushHistory('Balde de Tinta', before, after);
+        final afterBytes = Uint8List.fromList(activeCelBuffer.data);
+        _pushCelHistory(
+          'Balde de Tinta',
+          activeLayerId,
+          activeFrameId,
+          beforeBytes,
+          afterBytes,
+        );
         statusMessage = 'Região preenchida com ${targetColor.toHex()}.';
         notifyListeners();
       }
       return;
     }
 
-    _pendingStrokeBefore =
-        document.captureSnapshot(activeLayerId, activeFrameId);
+    _pendingStrokeCelBefore = Uint8List.fromList(activeCelBuffer.data);
+    _pendingStrokeLayerId = activeLayerId;
+    _pendingStrokeFrameId = activeFrameId;
     _strokeStartPt = math.Point(x, y);
     _lastStrokePt = math.Point(x, y);
 
@@ -587,8 +719,10 @@ class EditorController extends ChangeNotifier {
   void endStroke({bool useSecondary = false}) {
     final start = _strokeStartPt;
     final last = _lastStrokePt;
-    final before = _pendingStrokeBefore;
-    if (start == null || last == null || before == null) return;
+    final beforeBytes = _pendingStrokeCelBefore;
+    final lId = _pendingStrokeLayerId ?? activeLayerId;
+    final fId = _pendingStrokeFrameId ?? activeFrameId;
+    if (start == null || last == null || beforeBytes == null) return;
 
     final targetColor = activeTool == MobileToolId.eraser
         ? const RGBA(0, 0, 0, 0)
@@ -607,9 +741,13 @@ class EditorController extends ChangeNotifier {
       }
     }
 
-    final after = document.captureSnapshot(activeLayerId, activeFrameId);
-    _pushHistory('Traço (${activeTool.name})', before, after);
-    _pendingStrokeBefore = null;
+    final afterBytes = Uint8List.fromList(
+      document.getOrCreateCel(lId, fId).buffer.data,
+    );
+    _pushCelHistory('Traço (${activeTool.name})', lId, fId, beforeBytes, afterBytes);
+    _pendingStrokeCelBefore = null;
+    _pendingStrokeLayerId = null;
+    _pendingStrokeFrameId = null;
     _strokeStartPt = null;
     _lastStrokePt = null;
     notifyListeners();
@@ -650,49 +788,101 @@ class EditorController extends ChangeNotifier {
 
   // --- Transformações Rápidas ---
   void flipHorizontal() {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     activeCelBuffer.flipHorizontal();
-    _pushHistory('Espelhar Horizontal', before,
-        document.captureSnapshot(activeLayerId, activeFrameId));
+    final afterBytes = Uint8List.fromList(activeCelBuffer.data);
+    _pushCelHistory(
+      'Espelhar Horizontal',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      afterBytes,
+    );
     notifyListeners();
   }
 
   void flipVertical() {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     activeCelBuffer.flipVertical();
-    _pushHistory('Espelhar Vertical', before,
-        document.captureSnapshot(activeLayerId, activeFrameId));
+    final afterBytes = Uint8List.fromList(activeCelBuffer.data);
+    _pushCelHistory(
+      'Espelhar Vertical',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      afterBytes,
+    );
     notifyListeners();
   }
 
   void rotate90CW() {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    if (width != height) {
+      final before = document.captureSnapshot(activeLayerId, activeFrameId);
+      document.rotateDocument90CW();
+      final after = document.captureSnapshot(activeLayerId, activeFrameId);
+      _pushHistory('Rotacionar Canvas 90° ($width×$height)', before, after);
+      if (referenceOriginalBuffer != null) {
+        _recomputeReferencePixelArt();
+      }
+      statusMessage = 'Canvas rotacionado em 90° para $width×${height}px.';
+      notifyListeners();
+      return;
+    }
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     activeCelBuffer.rotate90CW();
-    _pushHistory('Rotacionar 90°', before,
-        document.captureSnapshot(activeLayerId, activeFrameId));
+    final afterBytes = Uint8List.fromList(activeCelBuffer.data);
+    _pushCelHistory(
+      'Rotacionar 90°',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      afterBytes,
+    );
     notifyListeners();
   }
 
   void applyAutoOutline() {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     activeCelBuffer.applyAutoOutline(primaryColor);
-    _pushHistory('Contorno Automático 1px', before,
-        document.captureSnapshot(activeLayerId, activeFrameId));
+    final afterBytes = Uint8List.fromList(activeCelBuffer.data);
+    _pushCelHistory(
+      'Contorno Automático 1px',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      afterBytes,
+    );
     notifyListeners();
   }
 
   void clearActiveCel() {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     activeCelBuffer.clear();
-    _pushHistory('Limpar Camada', before,
-        document.captureSnapshot(activeLayerId, activeFrameId));
+    final afterBytes = Uint8List.fromList(activeCelBuffer.data);
+    _pushCelHistory(
+      'Limpar Camada',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      afterBytes,
+    );
     notifyListeners();
   }
 
   void replaceColorGlobal() {
+    final lockedIds = {
+      for (final l in document.layers)
+        if (l.locked) l.id,
+    };
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
     int changed = 0;
     for (final cel in document.cels.values) {
+      if (lockedIds.contains(cel.layerId)) continue;
       changed += cel.buffer.replaceColor(primaryColor, secondaryColor);
     }
     if (changed > 0) {
@@ -705,13 +895,14 @@ class EditorController extends ChangeNotifier {
 
   // --- Camadas ---
   void selectLayer(String layerId) {
+    if (!document.layers.any((l) => l.id == layerId)) return;
     activeLayerId = layerId;
     notifyListeners();
   }
 
   void addLayer() {
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
-    final newId = 'layer-${DateTime.now().millisecondsSinceEpoch}';
+    final newId = _nextId('layer');
     final layer =
         LayerModel(id: newId, name: 'Camada ${document.layers.length + 1}');
     document.layers.insert(0, layer);
@@ -728,6 +919,7 @@ class EditorController extends ChangeNotifier {
     if (document.layers.length <= 1) return;
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
     document.layers.removeWhere((l) => l.id == activeLayerId);
+    document.pruneOrphanCels();
     activeLayerId = document.layers.first.id;
     _pushHistory('Remover Camada', before,
         document.captureSnapshot(activeLayerId, activeFrameId));
@@ -754,11 +946,16 @@ class EditorController extends ChangeNotifier {
 
   // --- Timeline & Animação ---
   void selectFrame(String frameId) {
+    if (!document.frames.any((f) => f.id == frameId)) return;
     activeFrameId = frameId;
     notifyListeners();
   }
 
   void selectCel(String layerId, String frameId) {
+    if (!document.layers.any((l) => l.id == layerId) ||
+        !document.frames.any((f) => f.id == frameId)) {
+      return;
+    }
     activeLayerId = layerId;
     activeFrameId = frameId;
     notifyListeners();
@@ -766,7 +963,7 @@ class EditorController extends ChangeNotifier {
 
   void addFrame() {
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
-    final newId = 'frame-${DateTime.now().millisecondsSinceEpoch}';
+    final newId = _nextId('frame');
     final frame = FrameModel(
       id: newId,
       index: document.frames.length,
@@ -785,17 +982,25 @@ class EditorController extends ChangeNotifier {
   void duplicateActiveFrame() {
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
     final curIdx = document.frames.indexWhere((f) => f.id == activeFrameId);
-    final newId = 'frame-${DateTime.now().millisecondsSinceEpoch}';
+    final safeIdx = curIdx < 0 ? 0 : curIdx;
+    final newId = _nextId('frame-dup');
     final dup = FrameModel(
       id: newId,
-      index: curIdx + 1,
+      index: safeIdx + 1,
       durationMs: activeFrame.durationMs,
     );
-    document.frames.insert(curIdx + 1, dup);
-    for (final l in document.layers) {
-      final src = document.getOrCreateCel(l.id, activeFrameId).buffer;
-      document.getOrCreateCel(l.id, newId).buffer = src.clone();
+    document.frames.insert(safeIdx + 1, dup);
+    for (int i = 0; i < document.frames.length; i++) {
+      document.frames[i].index = i;
     }
+    for (final l in document.layers) {
+      final src = document.getOrCreateCel(l.id, activeFrameId);
+      final dst = document.getOrCreateCel(l.id, newId);
+      dst.buffer = src.buffer.clone();
+      dst.offsetX = src.offsetX;
+      dst.offsetY = src.offsetY;
+    }
+    document.clampTagsToFrameCount();
     activeFrameId = newId;
     _pushHistory('Duplicar Frame', before,
         document.captureSnapshot(activeLayerId, activeFrameId));
@@ -806,6 +1011,11 @@ class EditorController extends ChangeNotifier {
     if (document.frames.length <= 1) return;
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
     document.frames.removeWhere((f) => f.id == activeFrameId);
+    for (int i = 0; i < document.frames.length; i++) {
+      document.frames[i].index = i;
+    }
+    document.pruneOrphanCels();
+    document.clampTagsToFrameCount();
     activeFrameId = document.frames.first.id;
     _pushHistory('Excluir Frame', before,
         document.captureSnapshot(activeLayerId, activeFrameId));
@@ -859,7 +1069,8 @@ class EditorController extends ChangeNotifier {
 
   // --- Creation & Animation Assistants v1 (Offline) ---
   void generateSilhouette(SilhouetteCategory category) {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     final generated = AssistantsEngine.generateParametricSilhouette(
       width: width,
       height: height,
@@ -867,8 +1078,13 @@ class EditorController extends ChangeNotifier {
       palette: activePalette.colors,
     );
     document.getOrCreateCel(activeLayerId, activeFrameId).buffer = generated;
-    _pushHistory('Gerar Silhueta (${category.name})', before,
-        document.captureSnapshot(activeLayerId, activeFrameId));
+    _pushCelHistory(
+      'Gerar Silhueta (${category.name})',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(generated.data),
+    );
     statusMessage = 'Silhueta ${category.name} gerada no quadro ativo.';
     notifyListeners();
   }
@@ -882,29 +1098,42 @@ class EditorController extends ChangeNotifier {
   }
 
   void autoFixPixelIssues() {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     final fixed = AssistantsEngine.autoFixIssues(activeCelBuffer);
     lastIssues = AssistantsEngine.analyzePixelArtIssues(activeCelBuffer);
     if (fixed > 0) {
-      _pushHistory('Auto-Corrigir Pixel Art', before,
-          document.captureSnapshot(activeLayerId, activeFrameId));
+      _pushCelHistory(
+        'Auto-Corrigir Pixel Art',
+        activeLayerId,
+        activeFrameId,
+        beforeBytes,
+        Uint8List.fromList(activeCelBuffer.data),
+      );
     }
     statusMessage = '$fixed pixel(s) órfão(s) corrigido(s).';
     notifyListeners();
   }
 
   void applyDirectionalShading(LightDirection dir) {
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    if (activeLayer.locked || !activeLayer.visible) return;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
     final count = AssistantsEngine.applyGeometricShading(activeCelBuffer, dir);
     if (count > 0) {
-      _pushHistory('Sombreamento Geométrico', before,
-          document.captureSnapshot(activeLayerId, activeFrameId));
+      _pushCelHistory(
+        'Sombreamento Geométrico',
+        activeLayerId,
+        activeFrameId,
+        beforeBytes,
+        Uint8List.fromList(activeCelBuffer.data),
+      );
     }
     statusMessage = 'Luz e sombra aplicadas em $count pixels.';
     notifyListeners();
   }
 
   void applyAnimationTemplate(String templateId) {
+    if (activeLayer.locked || !activeLayer.visible) return;
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
     final baseBuf = activeCelBuffer.clone();
     final cycle = AssistantsEngine.generateAnimationCycle(baseBuf, templateId);
@@ -914,16 +1143,31 @@ class EditorController extends ChangeNotifier {
       return;
     }
 
+    final oldFirstFrameId = document.frames.first.id;
+    final staticLayerBackups = <String, PixelBuffer>{};
+    for (final l in document.layers) {
+      if (l.id != activeLayerId) {
+        staticLayerBackups[l.id] =
+            document.getOrCreateCel(l.id, oldFirstFrameId).buffer.clone();
+      }
+    }
+
     document.frames.clear();
     for (int i = 0; i < cycle.length; i++) {
-      final fId = 'frame-$templateId-$i';
+      final fId = _nextId('frame-$templateId-$i');
       document.frames.add(
           FrameModel(id: fId, index: i, durationMs: 110, tag: templateId));
       for (final l in document.layers) {
-        document.getOrCreateCel(l.id, fId);
+        final cel = document.getOrCreateCel(l.id, fId);
+        if (l.id == activeLayerId) {
+          cel.buffer = cycle[i];
+        } else if (staticLayerBackups.containsKey(l.id)) {
+          cel.buffer = staticLayerBackups[l.id]!.clone();
+        }
       }
-      document.getOrCreateCel(activeLayerId, fId).buffer = cycle[i];
     }
+    document.pruneOrphanCels();
+    document.clampTagsToFrameCount();
     activeFrameId = document.frames.first.id;
     _pushHistory('Ciclo de Animação ($templateId)', before,
         document.captureSnapshot(activeLayerId, activeFrameId));
@@ -934,26 +1178,33 @@ class EditorController extends ChangeNotifier {
 
   void insertInBetweenFrame() {
     if (document.frames.length < 2) return;
+    if (activeLayer.locked || !activeLayer.visible) return;
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
     final idx = document.frames.indexWhere((f) => f.id == activeFrameId);
-    final nextIdx = (idx + 1) % document.frames.length;
-    final bufA =
-        document.getOrCreateCel(activeLayerId, document.frames[idx].id).buffer;
+    final safeIdx = idx < 0 ? 0 : idx;
+    final nextIdx = (safeIdx + 1) % document.frames.length;
+    final bufA = document
+        .getOrCreateCel(activeLayerId, document.frames[safeIdx].id)
+        .buffer;
     final bufB = document
         .getOrCreateCel(activeLayerId, document.frames[nextIdx].id)
         .buffer;
     final midBuf = AssistantsEngine.generateDiscreteInBetween(bufA, bufB);
 
-    final newId = 'frame-inbetween-${DateTime.now().millisecondsSinceEpoch}';
+    final newId = _nextId('frame-inbetween');
     document.frames.insert(
-      idx + 1,
+      safeIdx + 1,
       FrameModel(
-          id: newId, index: idx + 1, durationMs: activeFrame.durationMs),
+          id: newId, index: safeIdx + 1, durationMs: activeFrame.durationMs),
     );
+    for (int i = 0; i < document.frames.length; i++) {
+      document.frames[i].index = i;
+    }
     for (final l in document.layers) {
       document.getOrCreateCel(l.id, newId);
     }
     document.getOrCreateCel(activeLayerId, newId).buffer = midBuf;
+    document.clampTagsToFrameCount();
     activeFrameId = newId;
     _pushHistory('Inserir In-Between', before,
         document.captureSnapshot(activeLayerId, activeFrameId));
@@ -962,6 +1213,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void stabilizeAnimationGroundLine() {
+    if (activeLayer.locked || !activeLayer.visible) return;
     final before = document.captureSnapshot(activeLayerId, activeFrameId);
     final buffers = document.frames
         .map((f) => document.getOrCreateCel(activeLayerId, f.id).buffer)

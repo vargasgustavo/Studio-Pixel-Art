@@ -28,21 +28,34 @@ export function isTauriRuntimeAvailable(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
+function hasParentDirTraversal(rawPath: string): boolean {
+  return rawPath.split(/[\\/]+/).some((segment) => segment === '..');
+}
+
 export function validateSafeFilePathLocal(
   rawPath: string,
-  expectedExtension: '.pxforge' | '.png' | '.gif' | '.json'
+  expectedExtension: '.pxforge' | '.png' | '.gif' | '.json' | '.ase' | '.aseprite'
 ): { ok: boolean; normalizedPath?: string; error?: string } {
   const trimmed = rawPath.trim();
   if (!trimmed) {
     return { ok: false, error: 'O caminho do arquivo não pode estar vazio.' };
   }
-  if (trimmed.includes('..')) {
+  if (hasParentDirTraversal(trimmed)) {
     return {
       ok: false,
       error: "Caminho inválido: navegação '..' (path traversal) não é permitida.",
     };
   }
-  if (!trimmed.toLowerCase().endsWith(expectedExtension)) {
+  const lower = trimmed.toLowerCase();
+  const extMatches =
+    expectedExtension === '.ase' || expectedExtension === '.aseprite'
+      ? lower.endsWith('.ase') || lower.endsWith('.aseprite')
+      : lower.endsWith(expectedExtension);
+  if (!extMatches) {
     return {
       ok: false,
       error: `Extensão de arquivo inválida. Esperado '${expectedExtension}'.`,
@@ -227,7 +240,6 @@ export async function savePxForgeProjectNative(
     return SaveFileReceiptSchema.parse(raw);
   }
 
-  // Validação e escrita atômica no cofre local (para testes e modo dev)
   const tmpKey = `${check.normalizedPath}.tmp`;
   localFileVault.set(tmpKey, content);
   const committedContent = localFileVault.get(tmpKey)!;
@@ -236,7 +248,7 @@ export async function savePxForgeProjectNative(
 
   return {
     filePath: check.normalizedPath,
-    bytesWritten: content.length,
+    bytesWritten: utf8ByteLength(content),
     atomicCommitted: true,
   };
 }
@@ -306,6 +318,17 @@ export async function exportGifNative(
   if (!check.ok || !check.normalizedPath) {
     throw new Error(check.error ?? 'Caminho de arquivo GIF inválido.');
   }
+  if (gifBytes.length < 14) {
+    throw new Error('Bytes GIF inválidos ou truncados.');
+  }
+
+  if (isTauriRuntimeAvailable()) {
+    const raw = await invoke<unknown>('export_gif_atomic', {
+      filePath: check.normalizedPath,
+      gifBytes: Array.from(gifBytes),
+    });
+    return SaveFileReceiptSchema.parse(raw);
+  }
 
   localBinaryVault.set(check.normalizedPath, new Uint8Array(gifBytes));
   return {
@@ -328,14 +351,81 @@ export async function exportJsonMetadataNative(
     throw new Error(check.error ?? 'Caminho de arquivo JSON inválido.');
   }
 
+  if (isTauriRuntimeAvailable()) {
+    const raw = await invoke<unknown>('export_json_atomic', {
+      filePath: check.normalizedPath,
+      jsonContent,
+    });
+    return SaveFileReceiptSchema.parse(raw);
+  }
+
   localFileVault.set(check.normalizedPath, jsonContent);
   return {
     filePath: check.normalizedPath,
-    bytesWritten: jsonContent.length,
+    bytesWritten: utf8ByteLength(jsonContent),
     atomicCommitted: true,
   };
 }
 
 export function getExportedJsonFromLocalVault(filePath: string): string | undefined {
   return localFileVault.get(filePath);
+}
+
+export async function exportAsepriteNative(
+  filePath: string,
+  aseBytes: Uint8Array
+): Promise<SaveFileReceipt> {
+  const check = validateSafeFilePathLocal(filePath, '.aseprite');
+  if (!check.ok || !check.normalizedPath) {
+    throw new Error(check.error ?? 'Caminho de arquivo Aseprite inválido.');
+  }
+  if (aseBytes.length < 128) {
+    throw new Error('Bytes Aseprite inválidos ou truncados.');
+  }
+
+  if (isTauriRuntimeAvailable()) {
+    const raw = await invoke<unknown>('export_aseprite_atomic', {
+      filePath: check.normalizedPath,
+      aseBytes: Array.from(aseBytes),
+    });
+    return SaveFileReceiptSchema.parse(raw);
+  }
+
+  localBinaryVault.set(check.normalizedPath, new Uint8Array(aseBytes));
+  return {
+    filePath: check.normalizedPath,
+    bytesWritten: aseBytes.byteLength,
+    atomicCommitted: true,
+  };
+}
+
+export function getExportedAsepriteFromLocalVault(filePath: string): Uint8Array | undefined {
+  return localBinaryVault.get(filePath);
+}
+
+export async function saveAutosaveRecoveryNative(content: string): Promise<void> {
+  if (!isTauriRuntimeAvailable()) return;
+  try {
+    await invoke<unknown>('save_autosave_recovery_native', { content });
+  } catch {
+    // Fallback em localStorage/memória continua ativo
+  }
+}
+
+export async function loadAutosaveRecoveryNative(): Promise<string | null> {
+  if (!isTauriRuntimeAvailable()) return null;
+  try {
+    return await invoke<string | null>('load_autosave_recovery_native');
+  } catch {
+    return null;
+  }
+}
+
+export async function discardAutosaveRecoveryNative(): Promise<void> {
+  if (!isTauriRuntimeAvailable()) return;
+  try {
+    await invoke<unknown>('discard_autosave_recovery_native');
+  } catch {
+    // Ignora falha de limpeza nativa
+  }
 }

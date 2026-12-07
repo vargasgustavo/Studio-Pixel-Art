@@ -23,9 +23,6 @@ export const ZOOM_STEPS = [
 ] as const;
 
 export function zoomToScale(zoomPercent: number): number {
-  if (zoomPercent >= 100) {
-    return Math.max(1, Math.round(zoomPercent / 100));
-  }
   return Math.max(0.05, Number((zoomPercent / 100).toFixed(4)));
 }
 
@@ -100,7 +97,7 @@ export function pixelToScreenRect(
   y: number,
   scale: number
 ): { left: number; top: number; width: number; height: number } {
-  const validScale = scale >= 1 ? Math.round(scale) : Math.max(0.05, scale);
+  const validScale = Math.max(0.05, scale);
   return {
     left: Math.floor(x) * validScale,
     top: Math.floor(y) * validScale,

@@ -1,6 +1,7 @@
 import { computeAutoFitZoomPercent } from '../../core/geometry/coordinates';
 import {
   discardAutosaveSnapshot,
+  hydrateAutosaveFromRawJson,
   recoverFromAutosaveSnapshot,
   runRasterPerformanceBenchmark,
   writeAutosaveSnapshot,
@@ -36,20 +37,26 @@ import { DEFAULT_IMAGE_TO_PIXEL_OPTIONS } from '../../core/raster/imageReference
 import type { LayerSummary } from '../../core/types';
 import {
   computeLocalProjectValidation,
+  exportAsepriteNative,
   exportGifNative,
   exportJsonMetadataNative,
   exportPngNative,
   fetchAppMetadata,
   isTauriRuntimeAvailable,
+  loadAutosaveRecoveryNative,
   loadPxForgeProjectNative,
   sanitizeProjectNameLocal,
   savePxForgeProjectNative,
   validateProjectDimensionsNative,
 } from '../../services/tauriBridge';
 import {
+  bumpEditSequence,
+  computeIsDirtyFromHistory,
   editorRuntime,
+  nextUniqueId,
   pushRecentProject,
   recompositeCurrentFrame,
+  resetSavedStateTracking,
 } from '../editorRuntime';
 import type { EditorSliceCreator, EditorState, RecentProjectEntry } from './types';
 
@@ -85,24 +92,55 @@ export type ProjectPersistenceActions = Pick<
   | 'runPerformanceBenchmark'
 >;
 
+function createEmptyReferenceState() {
+  return {
+    hasReference: false,
+    name: '',
+    originalBuffer: null,
+    pixelatedBuffer: null,
+    effectiveCropRect: null,
+    hasAspectMismatch: false,
+    isCropDialogOpen: false,
+    displayMode: 'both' as const,
+    sourceMode: 'pixelated' as const,
+    opacity: 45,
+    options: { ...DEFAULT_IMAGE_TO_PIXEL_OPTIONS },
+  };
+}
+
 export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenceActions> = (
   set,
   get
 ) => ({
   initializeNativeContext: async () => {
     if (!isTauriRuntimeAvailable()) return;
-    const metadata = await fetchAppMetadata();
-    const state = get();
-    const validation = await validateProjectDimensionsNative(
-      state.width,
-      state.height,
-      state.layers.length,
-      state.frames.length
-    );
-    set({
+    const docIdBefore = editorRuntime.currentDocument.id;
+    const stateBefore = get();
+    const [metadata, validation, rawNativeAutosave] = await Promise.all([
+      fetchAppMetadata(),
+      validateProjectDimensionsNative(
+        stateBefore.width,
+        stateBefore.height,
+        stateBefore.layers.length,
+        stateBefore.frames.length
+      ),
+      loadAutosaveRecoveryNative(),
+    ]);
+    const hydratedRecovery = rawNativeAutosave
+      ? hydrateAutosaveFromRawJson(rawNativeAutosave)
+      : null;
+
+    set((curr) => ({
       appMetadata: metadata,
-      validationInfo: validation,
-    });
+      ...(hydratedRecovery && !curr.availableRecovery
+        ? { availableRecovery: hydratedRecovery }
+        : {}),
+      ...(editorRuntime.currentDocument.id === docIdBefore &&
+      curr.width === stateBefore.width &&
+      curr.height === stateBefore.height
+        ? { validationInfo: validation }
+        : {}),
+    }));
   },
 
   createNewProject: async ({ name, width, height, paletteId }) => {
@@ -117,8 +155,8 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
     }
 
     const chosenPaletteId = paletteId ?? get().activePaletteId;
-    const baseLayerId = `layer-${Date.now()}`;
-    const baseFrameId = `frame-${Date.now()}`;
+    const baseLayerId = nextUniqueId('layer');
+    const baseFrameId = nextUniqueId('frame');
 
     editorRuntime.currentDocument = createSpriteDocument({
       name: sanitized.value,
@@ -153,6 +191,7 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
     editorRuntime.copiedCelClipboard = null;
     editorRuntime.selectionPixelClipboard = null;
     editorRuntime.commandHistory.clear();
+    resetSavedStateTracking();
     recompositeCurrentFrame(baseFrameId, get().onionSkinConfig);
 
     const autoZoom = computeAutoFitZoomPercent(width, height);
@@ -190,19 +229,7 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       hasAssistantProposal: false,
       assistantProposalLabel: null,
       aiCandidates: [],
-      referenceImage: {
-        hasReference: false,
-        name: '',
-        originalBuffer: null,
-        pixelatedBuffer: null,
-        effectiveCropRect: null,
-        hasAspectMismatch: false,
-        isCropDialogOpen: false,
-        displayMode: 'both',
-        sourceMode: 'pixelated',
-        opacity: 45,
-        options: { ...DEFAULT_IMAGE_TO_PIXEL_OPTIONS },
-      },
+      referenceImage: createEmptyReferenceState(),
       validationInfo: validation,
       statusMessage: `Projeto em branco "${sanitized.value}" (${width}×${height}) criado com sucesso.`,
     }));
@@ -252,7 +279,9 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         after,
       })
     );
+    bumpEditSequence();
 
+    editorRuntime.assistantPreviewBuffer = null;
     editorRuntime.compositedFrameBuffer = createPixelBuffer(targetW, targetH);
     editorRuntime.onionSkinBuffer = createPixelBuffer(targetW, targetH);
     editorRuntime.overlayPixelBuffer = createPixelBuffer(targetW, targetH);
@@ -266,6 +295,8 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       zoom: autoZoom,
       pan: { x: 0, y: 0 },
       selectionRect: null,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
       isDirty: true,
       historyStats: editorRuntime.commandHistory.getStats(),
       validationInfo: validation,
@@ -292,28 +323,45 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
 
   saveProject: async (explicitPath) => {
     const state = get();
+    const docToSave = editorRuntime.currentDocument;
+    const docIdBefore = docToSave.id;
+    const seqBefore = editorRuntime.editSequence;
+    const undoIdBefore = editorRuntime.commandHistory.peekUndoId();
     const targetPath =
       explicitPath?.trim() || state.currentFilePath || `${state.projectName}.pxforge`;
 
     try {
-      editorRuntime.currentDocument.name = state.projectName;
-      const serializedJson = serializePxForgeProject(editorRuntime.currentDocument, state.palettes, {
+      docToSave.name = state.projectName;
+      const serializedJson = serializePxForgeProject(docToSave, state.palettes, {
         referenceImage: state.referenceImage,
       });
       const receipt = await savePxForgeProjectNative(targetPath, serializedJson);
 
       const entry: RecentProjectEntry = {
         filePath: receipt.filePath,
-        name: editorRuntime.currentDocument.name,
-        width: editorRuntime.currentDocument.width,
-        height: editorRuntime.currentDocument.height,
+        name: docToSave.name,
+        width: docToSave.width,
+        height: docToSave.height,
         lastOpenedAt: new Date().toISOString(),
       };
+
+      if (editorRuntime.currentDocument.id !== docIdBefore) {
+        set((prev) => ({
+          recentProjects: pushRecentProject(prev.recentProjects, entry),
+        }));
+        return { ok: true, filePath: receipt.filePath, serializedJson };
+      }
+
+      editorRuntime.savedSequence = seqBefore;
+      editorRuntime.savedCommandId = undoIdBefore;
+      const stillDirty =
+        editorRuntime.editSequence !== seqBefore ||
+        editorRuntime.commandHistory.peekUndoId() !== undoIdBefore;
 
       set((prev) => ({
         currentFilePath: receipt.filePath,
         recentProjects: pushRecentProject(prev.recentProjects, entry),
-        isDirty: false,
+        isDirty: stillDirty,
         statusMessage: `Projeto salvo atomicamente em "${receipt.filePath}" (${receipt.bytesWritten} bytes).`,
       }));
 
@@ -346,7 +394,9 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       editorRuntime.overlayPixelBuffer = createPixelBuffer(loadedDoc.width, loadedDoc.height);
       editorRuntime.strokeBeforeBuffer = null;
       editorRuntime.strokeAccumulatedDirty = null;
+      editorRuntime.assistantPreviewBuffer = null;
       editorRuntime.commandHistory.clear();
+      resetSavedStateTracking();
 
       const firstLayerId = loadedDoc.layers[0]?.id ?? '';
       const firstFrameId = loadedDoc.frames[0]?.id ?? '';
@@ -361,20 +411,7 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         lastOpenedAt: new Date().toISOString(),
       };
 
-      const emptyRef = {
-        hasReference: false,
-        name: '',
-        originalBuffer: null,
-        pixelatedBuffer: null,
-        effectiveCropRect: null,
-        hasAspectMismatch: false,
-        isCropDialogOpen: false,
-        displayMode: 'both' as const,
-        sourceMode: 'pixelated' as const,
-        opacity: 45,
-        options: { ...DEFAULT_IMAGE_TO_PIXEL_OPTIONS },
-      };
-
+      const autoZoom = computeAutoFitZoomPercent(loadedDoc.width, loadedDoc.height);
       const migrationSuffix = migratedFromVersion
         ? ` [migrado automaticamente de .pxforge v${migratedFromVersion} → v2.0.0]`
         : '';
@@ -385,6 +422,8 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         recentProjects: pushRecentProject(prev.recentProjects, entry),
         width: loadedDoc.width,
         height: loadedDoc.height,
+        zoom: autoZoom,
+        pan: { x: 0, y: 0 },
         colorMode: loadedDoc.colorMode,
         palettes: loadedPalettes,
         activePaletteId: loadedDoc.activePaletteId,
@@ -396,7 +435,11 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         tags: loadedDoc.tags.map((t) => ({ ...t })),
         activeTagId: null,
         selectionRect: null,
-        referenceImage: loadedReference ?? emptyRef,
+        interactionStart: null,
+        lastStrokePoint: null,
+        hasAssistantProposal: false,
+        assistantProposalLabel: null,
+        referenceImage: loadedReference ?? createEmptyReferenceState(),
         isDirty: false,
         isPlaying: false,
         pingPongSign: 1,
@@ -464,8 +507,8 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
 
       if (mode === 'document') {
         const docName = layerOrDocName?.trim() || 'PNG_Importado';
-        const layerId = `layer-${Date.now()}`;
-        const frameId = `frame-${Date.now()}`;
+        const layerId = nextUniqueId('layer');
+        const frameId = nextUniqueId('frame');
 
         editorRuntime.currentDocument = createSpriteDocument({
           name: docName,
@@ -491,14 +534,22 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         editorRuntime.compositedFrameBuffer = createPixelBuffer(decodedBuffer.width, decodedBuffer.height);
         editorRuntime.onionSkinBuffer = createPixelBuffer(decodedBuffer.width, decodedBuffer.height);
         editorRuntime.overlayPixelBuffer = createPixelBuffer(decodedBuffer.width, decodedBuffer.height);
+        editorRuntime.strokeBeforeBuffer = null;
+        editorRuntime.strokeAccumulatedDirty = null;
+        editorRuntime.assistantPreviewBuffer = null;
         editorRuntime.commandHistory.clear();
+        resetSavedStateTracking();
+        bumpEditSequence();
         recompositeCurrentFrame(frameId, state.onionSkinConfig);
+        const autoZoom = computeAutoFitZoomPercent(decodedBuffer.width, decodedBuffer.height);
 
         set((prev) => ({
           projectName: docName,
           currentFilePath: null,
           width: decodedBuffer.width,
           height: decodedBuffer.height,
+          zoom: autoZoom,
+          pan: { x: 0, y: 0 },
           layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
           activeLayerId: layerId,
           frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
@@ -507,6 +558,9 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
           tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
           activeTagId: null,
           selectionRect: null,
+          hasAssistantProposal: false,
+          assistantProposalLabel: null,
+          referenceImage: createEmptyReferenceState(),
           isDirty: true,
           historyStats: editorRuntime.commandHistory.getStats(),
           canvasRevision: prev.canvasRevision + 1,
@@ -594,13 +648,19 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
   },
 
   undo: () => {
+    if (get().interactionStart) {
+      get().cancelToolInteraction();
+    }
     const state = get();
+    const prevW = state.width;
+    const prevH = state.height;
     const outcome = editorRuntime.commandHistory.undo(editorRuntime.currentDocument);
     if (!outcome) {
       set({ statusMessage: 'Nada para desfazer.' });
       return false;
     }
 
+    const doc = editorRuntime.currentDocument;
     const nextLayerId =
       outcome.result && outcome.result.activeLayerId
         ? outcome.result.activeLayerId
@@ -610,48 +670,80 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         ? outcome.result.activeFrameId
         : state.activeFrameId;
 
-    const validLayerId = editorRuntime.currentDocument.layers.some((l) => l.id === nextLayerId)
+    const validLayerId = doc.layers.some((l) => l.id === nextLayerId)
       ? nextLayerId
-      : (editorRuntime.currentDocument.layers[0]?.id ?? '');
-    const validFrameId = editorRuntime.currentDocument.frames.some((f) => f.id === nextFrameId)
+      : (doc.layers[0]?.id ?? '');
+    const validFrameId = doc.frames.some((f) => f.id === nextFrameId)
       ? nextFrameId
-      : (editorRuntime.currentDocument.frames[0]?.id ?? '');
+      : (doc.frames[0]?.id ?? '');
+    const validTagId =
+      state.activeTagId && doc.tags.some((t) => t.id === state.activeTagId)
+        ? state.activeTagId
+        : null;
 
-    if (
-      editorRuntime.overlayPixelBuffer.width !== editorRuntime.currentDocument.width ||
-      editorRuntime.overlayPixelBuffer.height !== editorRuntime.currentDocument.height
-    ) {
-      editorRuntime.overlayPixelBuffer = createPixelBuffer(editorRuntime.currentDocument.width, editorRuntime.currentDocument.height);
-    }
+    editorRuntime.assistantPreviewBuffer = null;
+    editorRuntime.overlayPixelBuffer = createPixelBuffer(doc.width, doc.height);
     recompositeCurrentFrame(validFrameId, state.onionSkinConfig);
     const stats = editorRuntime.commandHistory.getStats();
+    const nextSel =
+      state.selectionRect &&
+      state.selectionRect.x < doc.width &&
+      state.selectionRect.y < doc.height
+        ? {
+            x: state.selectionRect.x,
+            y: state.selectionRect.y,
+            width: Math.min(state.selectionRect.width, doc.width - state.selectionRect.x),
+            height: Math.min(state.selectionRect.height, doc.height - state.selectionRect.y),
+          }
+        : null;
 
     set((prev) => ({
-      width: editorRuntime.currentDocument.width,
-      height: editorRuntime.currentDocument.height,
-      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
-      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
-      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      width: doc.width,
+      height: doc.height,
+      activePaletteId: doc.activePaletteId,
+      layers: doc.layers.map((l) => ({ ...l })),
+      frames: doc.frames.map((f) => ({ ...f })),
+      tags: doc.tags.map((t) => ({ ...t })),
+      activeTagId: validTagId,
       activeLayerId: validLayerId,
       activeFrameId: validFrameId,
       selectedFrameIds: [validFrameId],
+      selectionRect: nextSel,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
       historyStats: stats,
-      isDirty: stats.canUndo,
+      isDirty: computeIsDirtyFromHistory(),
+      validationInfo: computeLocalProjectValidation(
+        doc.width,
+        doc.height,
+        doc.layers.length,
+        doc.frames.length
+      ),
       canvasRevision: prev.canvasRevision + 1,
       overlayRevision: prev.overlayRevision + 1,
       statusMessage: `Desfeito: ${outcome.command.label}`,
     }));
+
+    if ((prevW !== doc.width || prevH !== doc.height) && get().referenceImage.originalBuffer) {
+      get().updateReferenceImageOptions({});
+    }
     return true;
   },
 
   redo: () => {
+    if (get().interactionStart) {
+      get().cancelToolInteraction();
+    }
     const state = get();
+    const prevW = state.width;
+    const prevH = state.height;
     const outcome = editorRuntime.commandHistory.redo(editorRuntime.currentDocument);
     if (!outcome) {
       set({ statusMessage: 'Nada para refazer.' });
       return false;
     }
 
+    const doc = editorRuntime.currentDocument;
     const nextLayerId =
       outcome.result && outcome.result.activeLayerId
         ? outcome.result.activeLayerId
@@ -661,37 +753,63 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         ? outcome.result.activeFrameId
         : state.activeFrameId;
 
-    const validLayerId = editorRuntime.currentDocument.layers.some((l) => l.id === nextLayerId)
+    const validLayerId = doc.layers.some((l) => l.id === nextLayerId)
       ? nextLayerId
-      : (editorRuntime.currentDocument.layers[0]?.id ?? '');
-    const validFrameId = editorRuntime.currentDocument.frames.some((f) => f.id === nextFrameId)
+      : (doc.layers[0]?.id ?? '');
+    const validFrameId = doc.frames.some((f) => f.id === nextFrameId)
       ? nextFrameId
-      : (editorRuntime.currentDocument.frames[0]?.id ?? '');
+      : (doc.frames[0]?.id ?? '');
+    const validTagId =
+      state.activeTagId && doc.tags.some((t) => t.id === state.activeTagId)
+        ? state.activeTagId
+        : null;
 
-    if (
-      editorRuntime.overlayPixelBuffer.width !== editorRuntime.currentDocument.width ||
-      editorRuntime.overlayPixelBuffer.height !== editorRuntime.currentDocument.height
-    ) {
-      editorRuntime.overlayPixelBuffer = createPixelBuffer(editorRuntime.currentDocument.width, editorRuntime.currentDocument.height);
-    }
+    editorRuntime.assistantPreviewBuffer = null;
+    editorRuntime.overlayPixelBuffer = createPixelBuffer(doc.width, doc.height);
     recompositeCurrentFrame(validFrameId, state.onionSkinConfig);
     const stats = editorRuntime.commandHistory.getStats();
+    const nextSel =
+      state.selectionRect &&
+      state.selectionRect.x < doc.width &&
+      state.selectionRect.y < doc.height
+        ? {
+            x: state.selectionRect.x,
+            y: state.selectionRect.y,
+            width: Math.min(state.selectionRect.width, doc.width - state.selectionRect.x),
+            height: Math.min(state.selectionRect.height, doc.height - state.selectionRect.y),
+          }
+        : null;
 
     set((prev) => ({
-      width: editorRuntime.currentDocument.width,
-      height: editorRuntime.currentDocument.height,
-      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
-      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
-      tags: editorRuntime.currentDocument.tags.map((t) => ({ ...t })),
+      width: doc.width,
+      height: doc.height,
+      activePaletteId: doc.activePaletteId,
+      layers: doc.layers.map((l) => ({ ...l })),
+      frames: doc.frames.map((f) => ({ ...f })),
+      tags: doc.tags.map((t) => ({ ...t })),
+      activeTagId: validTagId,
       activeLayerId: validLayerId,
       activeFrameId: validFrameId,
       selectedFrameIds: [validFrameId],
+      selectionRect: nextSel,
+      hasAssistantProposal: false,
+      assistantProposalLabel: null,
       historyStats: stats,
-      isDirty: true,
+      isDirty: computeIsDirtyFromHistory(),
+      validationInfo: computeLocalProjectValidation(
+        doc.width,
+        doc.height,
+        doc.layers.length,
+        doc.frames.length
+      ),
       canvasRevision: prev.canvasRevision + 1,
       overlayRevision: prev.overlayRevision + 1,
       statusMessage: `Refeito: ${outcome.command.label}`,
     }));
+
+    if ((prevW !== doc.width || prevH !== doc.height) && get().referenceImage.originalBuffer) {
+      get().updateReferenceImageOptions({});
+    }
     return true;
   },
 
@@ -804,6 +922,7 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
     editorRuntime.strokeAccumulatedDirty = null;
     editorRuntime.assistantPreviewBuffer = null;
     editorRuntime.commandHistory.clear();
+    resetSavedStateTracking();
 
     const firstLayerId =
       instantiated.layers.length > 1
@@ -811,12 +930,15 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         : (instantiated.layers[0]?.id ?? '');
     const firstFrameId = instantiated.frames[0]?.id ?? '';
     recompositeCurrentFrame(firstFrameId, get().onionSkinConfig);
+    const autoZoom = computeAutoFitZoomPercent(instantiated.width, instantiated.height);
 
     set((prev) => ({
       projectName: instantiated.name,
       currentFilePath: null,
       width: instantiated.width,
       height: instantiated.height,
+      zoom: autoZoom,
+      pan: { x: 0, y: 0 },
       activePaletteId: instantiated.activePaletteId,
       layers: instantiated.layers.map((l) => ({ ...l })),
       activeLayerId: firstLayerId,
@@ -828,6 +950,7 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       selectionRect: null,
       hasAssistantProposal: false,
       assistantProposalLabel: null,
+      referenceImage: createEmptyReferenceState(),
       isDirty: false,
       isPlaying: false,
       isNewProjectDialogOpen: false,
@@ -850,6 +973,12 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
     const state = get();
     if (!items || items.length === 0) {
       return { ok: false, importedCount: 0, error: 'Nenhum arquivo PNG informado para importação em lote.' };
+    }
+    if (mode === 'frames') {
+      const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+      if (!activeLayer || activeLayer.locked) {
+        return { ok: false, importedCount: 0, error: 'Desbloqueie a camada ativa antes de importar frames em lote.' };
+      }
     }
 
     try {
@@ -980,10 +1109,13 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       editorRuntime.strokeAccumulatedDirty = null;
       editorRuntime.assistantPreviewBuffer = null;
       editorRuntime.commandHistory.clear();
+      resetSavedStateTracking();
+      bumpEditSequence();
 
       const firstLayerId = result.document.layers[0]?.id ?? '';
       const firstFrameId = result.document.frames[0]?.id ?? '';
       recompositeCurrentFrame(firstFrameId, get().onionSkinConfig);
+      const autoZoom = computeAutoFitZoomPercent(result.document.width, result.document.height);
 
       set((prev) => {
         const nextPalettes = result.palette
@@ -996,6 +1128,8 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
           currentFilePath: null,
           width: result.document.width,
           height: result.document.height,
+          zoom: autoZoom,
+          pan: { x: 0, y: 0 },
           palettes: nextPalettes,
           activePaletteId: activePalId,
           layers: result.document.layers.map((l) => ({ ...l })),
@@ -1005,6 +1139,10 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
           selectedFrameIds: [firstFrameId],
           tags: result.document.tags.map((t) => ({ ...t })),
           activeTagId: result.document.tags[0]?.id ?? null,
+          selectionRect: null,
+          hasAssistantProposal: false,
+          assistantProposalLabel: null,
+          referenceImage: createEmptyReferenceState(),
           lastCompatibilityWarnings: result.warnings,
           isDirty: true,
           isPersistenceModalOpen: false,
@@ -1046,6 +1184,16 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         activePal ? activePal.colors : []
       );
       const fileName = `${state.projectName}.aseprite`;
+      void exportAsepriteNative(fileName, bytes)
+        .then((receipt) => {
+          set({
+            statusMessage: `Arquivo Aseprite exportado em "${receipt.filePath}" (${receipt.bytesWritten} bytes).`,
+          });
+        })
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          set({ statusMessage: `Erro ao gravar .aseprite em disco: ${msg}` });
+        });
       set({
         statusMessage: `Arquivo Aseprite "${fileName}" gerado (${bytes.byteLength} bytes).`,
       });
@@ -1087,17 +1235,25 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       editorRuntime.compositedFrameBuffer = createPixelBuffer(recoveredDoc.width, recoveredDoc.height);
       editorRuntime.onionSkinBuffer = createPixelBuffer(recoveredDoc.width, recoveredDoc.height);
       editorRuntime.overlayPixelBuffer = createPixelBuffer(recoveredDoc.width, recoveredDoc.height);
+      editorRuntime.strokeBeforeBuffer = null;
+      editorRuntime.strokeAccumulatedDirty = null;
+      editorRuntime.assistantPreviewBuffer = null;
       editorRuntime.commandHistory.clear();
+      resetSavedStateTracking();
+      bumpEditSequence();
 
       const firstLayerId = recoveredDoc.layers[0]?.id ?? '';
       const firstFrameId = recoveredDoc.frames[0]?.id ?? '';
       recompositeCurrentFrame(firstFrameId, get().onionSkinConfig);
+      const autoZoom = computeAutoFitZoomPercent(recoveredDoc.width, recoveredDoc.height);
 
       set((prev) => ({
         projectName: recoveredDoc.name,
         currentFilePath: entry.originPath,
         width: recoveredDoc.width,
         height: recoveredDoc.height,
+        zoom: autoZoom,
+        pan: { x: 0, y: 0 },
         palettes: recoveredPalettes,
         activePaletteId: recoveredDoc.activePaletteId,
         layers: recoveredDoc.layers.map((l) => ({ ...l })),
@@ -1106,9 +1262,20 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
         activeFrameId: firstFrameId,
         selectedFrameIds: [firstFrameId],
         tags: recoveredDoc.tags.map((t) => ({ ...t })),
-        ...(recoveredReference ? { referenceImage: recoveredReference } : {}),
+        activeTagId: null,
+        selectionRect: null,
+        hasAssistantProposal: false,
+        assistantProposalLabel: null,
+        referenceImage: recoveredReference ?? createEmptyReferenceState(),
         isDirty: true,
+        isPlaying: false,
         historyStats: editorRuntime.commandHistory.getStats(),
+        validationInfo: computeLocalProjectValidation(
+          recoveredDoc.width,
+          recoveredDoc.height,
+          recoveredDoc.layers.length,
+          recoveredDoc.frames.length
+        ),
         canvasRevision: prev.canvasRevision + 1,
         overlayRevision: prev.overlayRevision + 1,
         statusMessage: `Sessão "${entry.projectName}" recuperada de ${entry.savedAt}.`,

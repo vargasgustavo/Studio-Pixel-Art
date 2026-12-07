@@ -41,6 +41,7 @@ export const ImageReferenceCard: React.FC = () => {
 
   const handleUploadRealImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const cleanName = file.name.replace(/\.[^.]+$/, '') || 'Imagem_Usuario';
 
@@ -56,6 +57,9 @@ export const ImageReferenceCard: React.FC = () => {
 
     const url = URL.createObjectURL(file);
     const img = new Image();
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
     img.onload = () => {
       const natW = Math.max(1, img.naturalWidth || 128);
       const natH = Math.max(1, img.naturalHeight || 128);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -121,7 +122,8 @@ class PixelForgeMobileHome extends StatefulWidget {
   State<PixelForgeMobileHome> createState() => _PixelForgeMobileHomeState();
 }
 
-class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
+class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
+    with WidgetsBindingObserver {
   int _bottomInspectorTab = 0; // 0: Camadas, 1: Paleta, 2: Assistentes
   SilhouetteCategory _selectedCategory = SilhouetteCategory.humanoid;
   final LightDirection _selectedLight = LightDirection.topLeft;
@@ -138,6 +140,34 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome> {
   int _dismissedFeedbackRev = -1;
 
   EditorController get c => widget.ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(c.checkDiskRecovery());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _activePointers.clear();
+      _isMultiTouchPinching = false;
+      c.cancelPendingStroke();
+      c.stopPlayback();
+      if (c.canUndo) {
+        unawaited(c.saveAutosaveToDisk());
+      }
+    }
+  }
 
   void _refreshUi(VoidCallback fn) {
     if (mounted) {

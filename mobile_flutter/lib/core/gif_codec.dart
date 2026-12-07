@@ -135,38 +135,35 @@ class GifCodec {
 
     int codeSize = minCodeSize + 1;
     int nextCode = eoiCode + 1;
-    var dict = <String, int>{};
+    var dict = <int, int>{};
 
     emitCode(clearCode, codeSize);
     if (indices.isNotEmpty) {
-      String prefix = '${indices[0]}';
+      int prefixCode = indices[0];
       for (int i = 1; i < indices.length; i++) {
         final k = indices[i];
-        final combined = '$prefix,$k';
-        final existing = dict[combined];
+        final combinedKey = (prefixCode << 8) | k;
+        final existing = dict[combinedKey];
         if (existing != null) {
-          prefix = combined;
+          prefixCode = existing;
         } else {
-          final prefixCode =
-              prefix.contains(',') ? dict[prefix]! : int.parse(prefix);
           emitCode(prefixCode, codeSize);
 
           if (nextCode < 4096) {
-            dict[combined] = nextCode++;
+            dict[combinedKey] = nextCode++;
             if (nextCode > (1 << codeSize) && codeSize < 12) {
               codeSize++;
             }
           } else {
             emitCode(clearCode, codeSize);
-            dict = <String, int>{};
+            dict = <int, int>{};
             codeSize = minCodeSize + 1;
             nextCode = eoiCode + 1;
           }
-          prefix = '$k';
+          prefixCode = k;
         }
       }
-      final lastCode = prefix.contains(',') ? dict[prefix]! : int.parse(prefix);
-      emitCode(lastCode, codeSize);
+      emitCode(prefixCode, codeSize);
     }
 
     emitCode(eoiCode, codeSize);
@@ -255,15 +252,26 @@ class GifCodec {
       final marker = gifBytes[offset++];
       if (marker == 0x3b) break;
       if (marker == 0x21) {
+        if (offset >= gifBytes.length) break;
         final label = gifBytes[offset++];
         if (label == 0xf9) {
+          if (offset >= gifBytes.length) break;
           final blockSize = gifBytes[offset++];
           if (blockSize == 4 && offset + 2 < gifBytes.length) {
             delays.add(gifBytes[offset + 1] | (gifBytes[offset + 2] << 8));
           }
           offset += blockSize + 1;
         } else {
-          if (label == 0xff) loopEnabled = true;
+          if (label == 0xff && offset + 12 <= gifBytes.length) {
+            final appBlockLen = gifBytes[offset];
+            if (appBlockLen == 11) {
+              final appId =
+                  String.fromCharCodes(gifBytes.sublist(offset + 1, offset + 12));
+              if (appId == 'NETSCAPE2.0' || appId == 'ANIMEXTS1.0') {
+                loopEnabled = true;
+              }
+            }
+          }
           while (offset < gifBytes.length) {
             final subLen = gifBytes[offset++];
             if (subLen == 0) break;
@@ -271,12 +279,14 @@ class GifCodec {
           }
         }
       } else if (marker == 0x2c) {
+        if (offset + 9 > gifBytes.length) break;
         frameCount++;
         final imgPacked = gifBytes[offset + 8];
         offset += 9;
         if ((imgPacked & 0x80) != 0) {
           offset += 3 * (1 << ((imgPacked & 0x07) + 1));
         }
+        if (offset >= gifBytes.length) break;
         offset++; // LZW minCodeSize
         while (offset < gifBytes.length) {
           final subLen = gifBytes[offset++];

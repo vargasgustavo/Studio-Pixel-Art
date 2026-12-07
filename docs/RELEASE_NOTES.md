@@ -1,8 +1,27 @@
-# Notas de Lançamento — PixelForge Studio v2.0.0 (Arquitetura 2.0 & Paridade Total Desktop ↔ Mobile)
+# Notas de Lançamento — PixelForge Studio v2.0.1 (Hardening Carbon, Persistência Atômica Completa & Paridade Total 2.0)
 
 **Data de Lançamento:** Dezembro de 2026  
-**Versão:** `2.0.0` (Schema `.pxforge`: `2.0.0` — com migração automática e transparente de projetos `1.0.0`)  
-**Plataformas:** Windows 11 x64 (Portátil `.exe`, Instalador NSIS `.exe`, Instalador `.msi` via Tauri 2) e Android (`.apk` via Flutter 3).
+**Versão:** `2.0.1` (Schema `.pxforge`: `2.0.0` — com migração automática e transparente de projetos `1.0.0`)  
+**Plataformas:** Windows 11 x64 (Portátil `.exe`, Instalador NSIS `.exe`, Instalador `.msi` via Tauri 2) e Android (`.apk` `2.0.1+9` via Flutter 3).
+
+---
+
+## Correções e Melhorias da v2.0.1 (Auditoria Técnica Carbon)
+
+1. **Persistência Nativa Real & Resolução Segura de Diretório Padrão (Windows/Tauri):**
+   - Caminhos relativos simples (ex.: `Novo_Projeto_01.pxforge`, `.png`, `.gif`, `.aseprite`) são resolvidos automaticamente para `Documents\PixelForge Studio\`, evitando erros de permissão (`os error 5`) quando instalado em `Program Files`.
+   - Exportação nativa atômica em disco para **GIF89a**, **JSON de Spritesheet** e **Aseprite (`.aseprite`)**, além de **Autosave em Disco Nativo (até 64 MB)** contornando o limite de 5 MB do `localStorage` em projetos HD.
+2. **Motor Gráfico, Blend Modes Reais & Transformações sem Perda:**
+   - Modos de mesclagem **`Multiply`**, **`Add`** e **`Overlay`** reais na composição de camadas e no *Merge Down* (Desktop e Mobile).
+   - Rotação 90° (`CW`/`CCW`) sem corte de pixels em sprites retangulares (`64×32 ↔ 32×64`), scanlines diretas sem pressão de GC em retângulos/elipses preenchidos em `1920×1080` e preservação de zoom fracionário (`150% = 1.5x`).
+   - Tecla `Delete`/`Backspace` apaga apenas a seleção (`deleteSelection`) preservando o clipboard (`Ctrl+C`), atalhos isolados quando há modais abertos e rastreamento exato de `isDirty` em `Save → Undo → Redo`.
+3. **Estabilidade Mobile Android (Teto de Memória 48 MB, Codecs & Layout Responsivo):**
+   - Histórico `Undo/Redo` com patches por Cel e orçamento estrito de **48 MB**, eliminando quedas por falta de memória (*OOM*) em telas grandes.
+   - Suporte a **Linked Cels**, **16bpp Grayscale** e transparência `8bpp` em arquivos `.aseprite`, autosave atômico com trava concorrente + `WidgetsBindingObserver` ao minimizar o app, e eliminação de `RenderFlex overflow` em `360×640` (retrato) e `640×360` (paisagem).
+4. **Cobertura de Testes Ampliada (133 testes automatizados):**
+   - **Desktop (Vitest + RTL):** 90 testes em 15 suítes (`typecheck`, `eslint` e `vite build` zerados).
+   - **Backend Nativo (Rust/Cargo):** 6 testes de segurança, resolução de workspace e exportadores atômicos aprovados.
+   - **Mobile (Flutter):** 37 testes em 7 suítes dedicadas, com `flutter analyze` zerado.
 
 ---
 

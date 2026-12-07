@@ -11,6 +11,10 @@ import { drawBresenhamLine, floodFillIterative } from '../raster/algorithms';
 import type { ReferenceImageState } from '../raster/imageReference';
 import { createPixelBuffer } from '../raster/pixelBuffer';
 import type { PalettePreset } from '../types';
+import {
+  discardAutosaveRecoveryNative,
+  saveAutosaveRecoveryNative,
+} from '../../services/tauriBridge';
 
 export const AUTOSAVE_STORAGE_KEY = 'pixelforge.autosave.recovery.v1';
 
@@ -42,8 +46,27 @@ function encodeStringBytes(str: string): Uint8Array {
   return new TextEncoder().encode(str);
 }
 
+export function hydrateAutosaveFromRawJson(raw: string): AutosaveSnapshotEntry | null {
+  try {
+    const parsed = JSON.parse(raw) as AutosaveSnapshotEntry;
+    if (parsed && parsed.serializedPxForgeJson && parsed.checksumCrc32) {
+      const actualCrc = computeBufferChecksumHex(
+        encodeStringBytes(parsed.serializedPxForgeJson)
+      );
+      if (actualCrc === parsed.checksumCrc32) {
+        inMemoryAutosaveSlot = parsed;
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignora JSON inválido
+  }
+  return null;
+}
+
 /**
- * Grava um snapshot de autosave validado com checksum CRC32 sem sobrescrever o arquivo original do usuário (RF-008, UC-007).
+ * Grava um snapshot de autosave validado com checksum CRC32 sem sobrescrever o arquivo original do usuário (RF-008, UC-007),
+ * persistindo também no disco nativo via Tauri para projetos HD (>5 MB) que excedam a cota de localStorage.
  */
 export function writeAutosaveSnapshot(
   doc: SpriteDocument,
@@ -68,13 +91,15 @@ export function writeAutosaveSnapshot(
   };
 
   inMemoryAutosaveSlot = entry;
+  const envelopeJson = JSON.stringify(entry);
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(AUTOSAVE_STORAGE_KEY, JSON.stringify(entry));
+      localStorage.setItem(AUTOSAVE_STORAGE_KEY, envelopeJson);
     }
   } catch {
-    // Fallback em memória já garantido
+    // Se exceder a cota de localStorage (~5 MB), persiste via Tauri em disco nativo
   }
+  void saveAutosaveRecoveryNative(envelopeJson);
 
   return entry;
 }
@@ -87,16 +112,8 @@ export function checkAvailableRecovery(): AutosaveSnapshotEntry | null {
     if (typeof localStorage !== 'undefined') {
       const raw = localStorage.getItem(AUTOSAVE_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as AutosaveSnapshotEntry;
-        if (parsed && parsed.serializedPxForgeJson && parsed.checksumCrc32) {
-          const actualCrc = computeBufferChecksumHex(
-            encodeStringBytes(parsed.serializedPxForgeJson)
-          );
-          if (actualCrc === parsed.checksumCrc32) {
-            inMemoryAutosaveSlot = parsed;
-            return parsed;
-          }
-        }
+        const hydrated = hydrateAutosaveFromRawJson(raw);
+        if (hydrated) return hydrated;
       }
     }
   } catch {
@@ -144,6 +161,7 @@ export function discardAutosaveSnapshot(): void {
   } catch {
     // Ignora
   }
+  void discardAutosaveRecoveryNative();
 }
 
 /**
@@ -156,39 +174,38 @@ export function runRasterPerformanceBenchmark(
   const scratch = createPixelBuffer(width, height);
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-  // 1. Mede latência de um stroke contínuo de Bresenham de ponta a ponta
   const t0 = now();
   drawBresenhamLine(
     scratch,
     0,
     0,
-    width - 1,
-    height - 1,
+    Math.max(0, width - 1),
+    Math.max(0, height - 1),
     { r: 245, g: 158, b: 11, a: 255 },
     1
   );
-  const strokeLatencyMs = Number(Math.max(0.01, now() - t0).toFixed(3));
+  const strokeLatencyMs = Number((now() - t0).toFixed(3));
 
-  // 2. Mede latência de Flood Fill iterativo
   const t1 = now();
-  floodFillIterative(scratch, 0, height - 1, { r: 56, g: 189, b: 248, a: 255 });
-  const floodFillLatencyMs = Number(Math.max(0.01, now() - t1).toFixed(3));
+  floodFillIterative(scratch, Math.floor(width / 2), 0, {
+    r: 56,
+    g: 189,
+    b: 248,
+    a: 255,
+  });
+  const floodFillLatencyMs = Number((now() - t1).toFixed(3));
 
-  // 3. Mede latência de composição multi-camadas do frame ativo
-  const firstFrameId = doc.frames[0]?.id ?? 'frame-1';
   const t2 = now();
-  compositeFrameLayers(doc, firstFrameId, scratch);
-  const compositionLatencyMs = Number(Math.max(0.01, now() - t2).toFixed(3));
+  const activeFrameId = doc.frames[0]?.id ?? 'frame-1';
+  compositeFrameLayers(doc, activeFrameId, scratch);
+  const compositionLatencyMs = Number((now() - t2).toFixed(3));
 
-  const estimatedViewportFps = Math.min(
-    60,
-    Math.max(1, Math.floor(1000 / Math.max(0.5, compositionLatencyMs)))
+  const frameBudgetMs = Math.max(0.2, strokeLatencyMs + compositionLatencyMs);
+  const estimatedViewportFps = Math.min(240, Math.round(1000 / frameBudgetMs));
+  const bufferMemoryBytes = Object.values(doc.cels).reduce(
+    (acc, c) => acc + c.buffer.data.byteLength,
+    0
   );
-
-  let bufferMemoryBytes = 0;
-  for (const cel of Object.values(doc.cels)) {
-    bufferMemoryBytes += cel.buffer.data.byteLength;
-  }
 
   return {
     resolution: `${width}×${height}`,

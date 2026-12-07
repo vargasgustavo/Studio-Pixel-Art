@@ -302,6 +302,7 @@ export const ImageCropDialog: React.FC = () => {
                   onPointerDown={handleStagePointerDown}
                   onPointerMove={handleStagePointerMove}
                   onPointerUp={handleStagePointerUp}
+                  onPointerCancel={handleStagePointerUp}
                   style={{
                     position: 'relative',
                     width: `${stageDisplayW}px`,

@@ -24,7 +24,13 @@ import { computeSymmetryPoints, type SymmetryMode } from '../core/raster/transfo
 import type { FrameSummary, LayerSummary, RGBA, ToolId } from '../core/types';
 import type { EditorState, RecentProjectEntry } from './slices/types';
 
-const RECENT_PROJECTS_STORAGE_KEY = 'pixelforge.recentProjects.v1';
+export const RECENT_PROJECTS_STORAGE_KEY = 'pixelforge.recentProjects.v1';
+
+let uniqueIdCounter = 1;
+export function nextUniqueId(prefix: string): string {
+  const seq = uniqueIdCounter++;
+  return `${prefix}-${Date.now()}-${seq}`;
+}
 
 export function loadRecentProjectsFromStorage(): RecentProjectEntry[] {
   try {
@@ -32,7 +38,18 @@ export function loadRecentProjectsFromStorage(): RecentProjectEntry[] {
     const raw = localStorage.getItem(RECENT_PROJECTS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(0, 10) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is RecentProjectEntry =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as RecentProjectEntry).filePath === 'string' &&
+          typeof (item as RecentProjectEntry).name === 'string' &&
+          typeof (item as RecentProjectEntry).width === 'number' &&
+          typeof (item as RecentProjectEntry).height === 'number'
+      )
+      .slice(0, 10);
   } catch {
     return [];
   }
@@ -95,6 +112,9 @@ export const editorRuntime = {
   commandHistory: new CommandHistory({ maxEntries: 100, maxBytes: 64 * 1024 * 1024 }),
   strokeBeforeBuffer: null as PixelBuffer | null,
   strokeAccumulatedDirty: null as DirtyRect | null,
+  savedCommandId: null as string | null,
+  editSequence: 0,
+  savedSequence: 0,
 };
 
 getOrCreateCel(editorRuntime.currentDocument, 'layer-1', 'frame-1');
@@ -103,6 +123,20 @@ compositeFrameLayers(
   'frame-1',
   editorRuntime.compositedFrameBuffer
 );
+
+export function bumpEditSequence(): void {
+  editorRuntime.editSequence++;
+}
+
+export function resetSavedStateTracking(): void {
+  editorRuntime.editSequence = 0;
+  editorRuntime.savedSequence = 0;
+  editorRuntime.savedCommandId = editorRuntime.commandHistory.peekUndoId();
+}
+
+export function computeIsDirtyFromHistory(): boolean {
+  return editorRuntime.commandHistory.peekUndoId() !== editorRuntime.savedCommandId;
+}
 
 export function getCurrentDocument(): SpriteDocument {
   return editorRuntime.currentDocument;
@@ -138,7 +172,8 @@ export function getOverlayCelBuffer(): Uint8ClampedArray {
 
 export function recompositeCurrentFrame(
   frameId: string,
-  onionConfig: OnionSkinConfig = DEFAULT_ONION_SKIN_CONFIG
+  onionConfig: OnionSkinConfig = DEFAULT_ONION_SKIN_CONFIG,
+  options?: { skipOnionSkin?: boolean }
 ): void {
   if (
     editorRuntime.compositedFrameBuffer.width !== editorRuntime.currentDocument.width ||
@@ -149,10 +184,10 @@ export function recompositeCurrentFrame(
       editorRuntime.currentDocument.height
     );
   }
-  if (
+  const onionSizeChanged =
     editorRuntime.onionSkinBuffer.width !== editorRuntime.currentDocument.width ||
-    editorRuntime.onionSkinBuffer.height !== editorRuntime.currentDocument.height
-  ) {
+    editorRuntime.onionSkinBuffer.height !== editorRuntime.currentDocument.height;
+  if (onionSizeChanged) {
     editorRuntime.onionSkinBuffer = createPixelBuffer(
       editorRuntime.currentDocument.width,
       editorRuntime.currentDocument.height
@@ -164,12 +199,15 @@ export function recompositeCurrentFrame(
     frameId,
     editorRuntime.compositedFrameBuffer
   );
-  renderOnionSkinBuffer(
-    editorRuntime.currentDocument,
-    frameId,
-    onionConfig,
-    editorRuntime.onionSkinBuffer
-  );
+
+  if (!options?.skipOnionSkin || onionSizeChanged) {
+    renderOnionSkinBuffer(
+      editorRuntime.currentDocument,
+      frameId,
+      onionConfig,
+      editorRuntime.onionSkinBuffer
+    );
+  }
 }
 
 export function resolveTargetColor(
@@ -211,11 +249,11 @@ export function paintSymmetricalPoint(
   y: number,
   brushSize: number,
   color: RGBA,
-  symmetryMode: SymmetryMode
+  symmetry: SymmetryMode
 ): DirtyRect | null {
-  const pts = computeSymmetryPoints(x, y, buffer.width, buffer.height, symmetryMode);
+  const points = computeSymmetryPoints(x, y, buffer.width, buffer.height, symmetry);
   let dirty: DirtyRect | null = null;
-  for (const pt of pts) {
+  for (const pt of points) {
     const r =
       brushSize <= 1
         ? setPixel(buffer, pt.x, pt.y, color)
@@ -233,13 +271,13 @@ export function paintSymmetricalSegment(
   y1: number,
   brushSize: number,
   color: RGBA,
-  symmetryMode: SymmetryMode
+  symmetry: SymmetryMode
 ): DirtyRect | null {
-  const startPts = computeSymmetryPoints(x0, y0, buffer.width, buffer.height, symmetryMode);
-  const endPts = computeSymmetryPoints(x1, y1, buffer.width, buffer.height, symmetryMode);
-  const count = Math.min(startPts.length, endPts.length);
-
+  const startPts = computeSymmetryPoints(x0, y0, buffer.width, buffer.height, symmetry);
+  const endPts = computeSymmetryPoints(x1, y1, buffer.width, buffer.height, symmetry);
   let dirty: DirtyRect | null = null;
+
+  const count = Math.min(startPts.length, endPts.length);
   for (let i = 0; i < count; i++) {
     const s = startPts[i]!;
     const e = endPts[i]!;

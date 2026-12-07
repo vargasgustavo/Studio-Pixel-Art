@@ -255,6 +255,7 @@ export interface EditorState {
   selectByColorAt: (x: number, y: number) => DirtyRect | null;
   copySelection: () => boolean;
   cutSelection: () => boolean;
+  deleteSelection: () => boolean;
   pasteSelection: (offsetX?: number, offsetY?: number) => boolean;
   flipActiveTarget: (axis: 'horizontal' | 'vertical') => void;
   rotateActiveTarget90: (direction: 'cw' | 'ccw') => void;
@@ -290,6 +291,7 @@ export interface EditorState {
   toggleLayerVisibility: (layerId: string) => void;
   toggleLayerLock: (layerId: string) => void;
   setLayerOpacity: (layerId: string, opacity: number) => void;
+  setLayerBlendMode: (layerId: string, blendMode: LayerSummary['blendMode']) => void;
   renameLayer: (layerId: string, name: string) => void;
   moveLayerOrder: (layerId: string, direction: 'up' | 'down') => void;
 

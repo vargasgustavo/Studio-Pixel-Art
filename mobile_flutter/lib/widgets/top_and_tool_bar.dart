@@ -82,59 +82,72 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
               ),
             ),
           ),
-          const Spacer(),
-          _topIconBtn(
-            key: const Key('btn-new-project'),
-            icon: Icons.note_add_outlined,
-            tooltip: 'Novo Projeto',
-            onTap: () => _showNewProjectDialog(context),
-          ),
-          _topIconBtn(
-            key: const Key('btn-pxforge-io'),
-            icon: Icons.import_export,
-            tooltip: 'Exportar / .pxforge / GIF / Spritesheet / Autosave',
-            onTap: () => _showPxForgeDialog(context),
-          ),
-          _topIconBtn(
-            key: const Key('btn-undo'),
-            icon: Icons.undo,
-            tooltip: 'Desfazer (${c.undoCount})',
-            enabled: c.canUndo,
-            onTap: c.undo,
-          ),
-          _topIconBtn(
-            key: const Key('btn-redo'),
-            icon: Icons.redo,
-            tooltip: 'Refazer (${c.redoCount})',
-            enabled: c.canRedo,
-            onTap: c.redo,
-          ),
-          _topIconBtn(
-            key: const Key('btn-grid'),
-            icon: Icons.grid_on,
-            tooltip: 'Grade de Pixels',
-            active: c.showGrid,
-            onTap: c.toggleGrid,
-          ),
-          _topIconBtn(
-            key: const Key('btn-onion'),
-            icon: Icons.layers_outlined,
-            tooltip: 'Onion Skin',
-            active: c.showOnionSkin,
-            onTap: c.toggleOnionSkin,
-          ),
-          _topIconBtn(
-            key: const Key('btn-theme'),
-            icon: c.isDarkTheme ? Icons.light_mode : Icons.dark_mode,
-            tooltip: 'Alternar Tema',
-            onTap: c.toggleTheme,
-          ),
-          _topIconBtn(
-            key: const Key('btn-mobile-help'),
-            icon: Icons.help_outline,
-            tooltip: 'Central de Ajuda & Tutoriais',
-            active: true,
-            onTap: () => _showMobileHelpDialog(context),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _topIconBtn(
+                      key: const Key('btn-new-project'),
+                      icon: Icons.note_add_outlined,
+                      tooltip: 'Novo Projeto',
+                      onTap: () => _showNewProjectDialog(context),
+                    ),
+                    _topIconBtn(
+                      key: const Key('btn-pxforge-io'),
+                      icon: Icons.import_export,
+                      tooltip: 'Exportar / .pxforge / GIF / Spritesheet / Autosave',
+                      onTap: () => _showPxForgeDialog(context),
+                    ),
+                    _topIconBtn(
+                      key: const Key('btn-undo'),
+                      icon: Icons.undo,
+                      tooltip: 'Desfazer (${c.undoCount})',
+                      enabled: c.canUndo,
+                      onTap: c.undo,
+                    ),
+                    _topIconBtn(
+                      key: const Key('btn-redo'),
+                      icon: Icons.redo,
+                      tooltip: 'Refazer (${c.redoCount})',
+                      enabled: c.canRedo,
+                      onTap: c.redo,
+                    ),
+                    _topIconBtn(
+                      key: const Key('btn-grid'),
+                      icon: Icons.grid_on,
+                      tooltip: 'Grade de Pixels',
+                      active: c.showGrid,
+                      onTap: c.toggleGrid,
+                    ),
+                    _topIconBtn(
+                      key: const Key('btn-onion'),
+                      icon: Icons.layers_outlined,
+                      tooltip: 'Onion Skin',
+                      active: c.showOnionSkin,
+                      onTap: c.toggleOnionSkin,
+                    ),
+                    _topIconBtn(
+                      key: const Key('btn-theme'),
+                      icon: c.isDarkTheme ? Icons.light_mode : Icons.dark_mode,
+                      tooltip: 'Alternar Tema',
+                      onTap: c.toggleTheme,
+                    ),
+                    _topIconBtn(
+                      key: const Key('btn-mobile-help'),
+                      icon: Icons.help_outline,
+                      tooltip: 'Central de Ajuda & Tutoriais',
+                      active: true,
+                      onTap: () => _showMobileHelpDialog(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -189,80 +202,83 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              _modeChip('Draw', WorkspaceMode.draw, Icons.brush, 0),
-              const SizedBox(width: 4),
-              _modeChip(
-                  'Animate', WorkspaceMode.animate, Icons.movie_outlined, 1),
-              const SizedBox(width: 4),
-              _modeChip('Assist', WorkspaceMode.assist, Icons.auto_awesome, 2),
-              const Spacer(),
-              for (final sz in [1, 2, 4])
-                Padding(
-                  padding: const EdgeInsets.only(left: 3),
-                  child: InkWell(
-                    onTap: () => c.setBrushSize(sz),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: c.brushSize == sz
-                            ? const Color(0x28F59E0B)
-                            : widget.bgElevated,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _modeChip('Draw', WorkspaceMode.draw, Icons.brush, 0),
+                const SizedBox(width: 4),
+                _modeChip(
+                    'Animate', WorkspaceMode.animate, Icons.movie_outlined, 1),
+                const SizedBox(width: 4),
+                _modeChip('Assist', WorkspaceMode.assist, Icons.auto_awesome, 2),
+                const SizedBox(width: 10),
+                for (final sz in [1, 2, 4])
+                  Padding(
+                    padding: const EdgeInsets.only(left: 3),
+                    child: InkWell(
+                      onTap: () => c.setBrushSize(sz),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
                           color: c.brushSize == sz
-                              ? const Color(0xFFF59E0B)
-                              : widget.borderCol,
+                              ? const Color(0x28F59E0B)
+                              : widget.bgElevated,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: c.brushSize == sz
+                                ? const Color(0xFFF59E0B)
+                                : widget.borderCol,
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        '${sz}px',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: c.brushSize == sz
-                              ? const Color(0xFFF59E0B)
-                              : widget.textSecondary,
+                        child: Text(
+                          '${sz}px',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: c.brushSize == sz
+                                ? const Color(0xFFF59E0B)
+                                : widget.textSecondary,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              const SizedBox(width: 6),
-              InkWell(
-                key: const Key('btn-swap-colors'),
-                onTap: c.swapColors,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: c.primaryColor.toColor(),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: Colors.white, width: 1.5),
+                const SizedBox(width: 6),
+                InkWell(
+                  key: const Key('btn-swap-colors'),
+                  onTap: c.swapColors,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: c.primaryColor.toColor(),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    Container(
-                      width: 16,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color: c.secondaryColor.toColor(),
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(
-                            color: const Color(0xFF38BDF8), width: 1.5),
+                      const SizedBox(width: 2),
+                      Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: c.secondaryColor.toColor(),
+                          borderRadius: BorderRadius.circular(3),
+                          border: Border.all(
+                              color: const Color(0xFF38BDF8), width: 1.5),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(Icons.swap_horiz,
-                        size: 14, color: widget.textSecondary),
-                  ],
+                      const SizedBox(width: 2),
+                      Icon(Icons.swap_horiz,
+                          size: 14, color: widget.textSecondary),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 5),
           SingleChildScrollView(

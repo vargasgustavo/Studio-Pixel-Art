@@ -73,6 +73,13 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
         setState(() {
           _lifecycleState = MobileSplashLifecycleState.animating;
         });
+        final reduceMotion =
+            MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        if (reduceMotion) {
+          Future<void>.delayed(const Duration(milliseconds: 120), () {
+            if (mounted) _triggerSmoothExit();
+          });
+        }
       }
     } catch (_) {
       if (!mounted) return;
@@ -173,7 +180,7 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                                   color: const Color(0x6606B6D4)),
                             ),
                             child: const Text(
-                              'PIXELFORGE • v2.0.0',
+                              'PIXELFORGE • v2.0.1',
                               style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 9.5,

@@ -1,6 +1,6 @@
 # ROADMAP & DOCUMENTAÇÃO TÉCNICA — SPLASH SCREEN PROFISSIONAL, ANIMADA E MULTIPLATAFORMA
 
-**Projeto:** PixelForge Studio v2.0.0 (Desktop Windows/macOS/Linux via Tauri v2 + React 19 & Mobile Android/iOS via Flutter 3)  
+**Projeto:** PixelForge Studio v2.0.1 (Desktop Windows/macOS/Linux via Tauri v2 + React 19 & Mobile Android/iOS via Flutter 3)  
 **Identidade Visual Ativa:** Opção 3 — *"Espírito do Pixel"* (Mascote Fênix / Chama Criativa & Grade Isométrica de Paleta, Tema `Ember & Turquoise`)  
 **Status do Documento:** Em Execução Incremental (Atualizado conforme validação de cada fase)
 

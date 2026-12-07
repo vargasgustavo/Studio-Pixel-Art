@@ -33,6 +33,7 @@ export function useGlobalShortcuts(): void {
   const setSelectionRect = useEditorStore((s) => s.setSelectionRect);
   const copySelection = useEditorStore((s) => s.copySelection);
   const cutSelection = useEditorStore((s) => s.cutSelection);
+  const deleteSelection = useEditorStore((s) => s.deleteSelection);
   const pasteSelection = useEditorStore((s) => s.pasteSelection);
   const clearSelection = useEditorStore((s) => s.clearSelection);
   const clearActiveCanvas = useEditorStore((s) => s.clearActiveCanvas);
@@ -63,9 +64,37 @@ export function useGlobalShortcuts(): void {
         return;
       }
 
+      const modalState = useEditorStore.getState();
+      const isAnyModalOpen =
+        modalState.isNewProjectDialogOpen ||
+        modalState.isPersistenceModalOpen ||
+        modalState.isHelpDialogOpen ||
+        modalState.referenceImage.isCropDialogOpen;
+
+      if (isAnyModalOpen) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          if (modalState.isHelpDialogOpen) {
+            closeHelpDialog();
+          } else if (modalState.referenceImage.isCropDialogOpen) {
+            setReferenceCropDialogOpen(false);
+          } else if (modalState.isNewProjectDialogOpen) {
+            setNewProjectDialogOpen(false);
+          } else if (modalState.isPersistenceModalOpen) {
+            setPersistenceModalOpen(false);
+          }
+        }
+        return;
+      }
+
       const lower = event.key.toLowerCase();
 
-      if (event.ctrlKey || event.metaKey) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+        if (event.key === '\\') {
+          event.preventDefault();
+          toggleRightDock();
+          return;
+        }
         if (lower === 'n') {
           event.preventDefault();
           setNewProjectDialogOpen(true);
@@ -152,7 +181,7 @@ export function useGlobalShortcuts(): void {
         return;
       }
 
-      if (event.altKey) {
+      if (event.altKey && !event.ctrlKey && !event.metaKey) {
         if (lower === 'n') {
           event.preventDefault();
           addFrame();
@@ -178,8 +207,16 @@ export function useGlobalShortcuts(): void {
       }
 
       if (event.key === 'Tab') {
-        event.preventDefault();
-        toggleRightDock();
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        const isWorkspaceSurface =
+          !activeEl ||
+          activeEl === document.body ||
+          activeEl === document.documentElement ||
+          activeEl.tagName === 'CANVAS';
+        if (!event.shiftKey && isWorkspaceSurface) {
+          event.preventDefault();
+          toggleRightDock();
+        }
         return;
       }
 
@@ -343,7 +380,7 @@ export function useGlobalShortcuts(): void {
           const st = useEditorStore.getState();
           event.preventDefault();
           if (st.selectionRect !== null) {
-            cutSelection();
+            deleteSelection();
           } else {
             clearActiveCanvas();
           }
@@ -390,6 +427,7 @@ export function useGlobalShortcuts(): void {
     closeHelpDialog,
     copySelection,
     cutSelection,
+    deleteSelection,
     duplicateFrame,
     duplicateLayer,
     flipActiveTarget,

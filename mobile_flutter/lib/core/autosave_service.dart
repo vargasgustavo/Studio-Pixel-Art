@@ -55,6 +55,8 @@ class MobileAutosaveService {
 
   final Directory? overrideDirectory;
   Directory? _cachedDir;
+  Future<void>? _activeWrite;
+  static int _tmpCounter = 1;
 
   MobileAutosaveService({this.overrideDirectory});
 
@@ -100,39 +102,59 @@ class MobileAutosaveService {
     required List<PalettePreset> palettes,
     PxForgeReferenceSnapshot? referenceImage,
   }) async {
-    final serialized = document.serializeToPxForgeJson(
-      palettes,
-      referenceImage: referenceImage,
-      compressZlib: true,
-    );
-    final checksum = computeCrc32Hex(utf8.encode(serialized));
-    final file = await _autosaveFile();
-    final tmpFile = File('${file.path}.tmp');
+    while (_activeWrite != null) {
+      await _activeWrite;
+    }
 
-    final entry = MobileAutosaveEntry(
-      projectId: document.id,
-      projectName: document.name,
-      width: document.width,
-      height: document.height,
-      savedAt: DateTime.now().toUtc().toIso8601String(),
-      checksumCrc32: checksum,
-      serializedPxForgeJson: serialized,
-      filePath: file.path,
-    );
+    Future<MobileAutosaveEntry> performWrite() async {
+      final serialized = document.serializeToPxForgeJson(
+        palettes,
+        referenceImage: referenceImage,
+        compressZlib: true,
+      );
+      final checksum = computeCrc32Hex(utf8.encode(serialized));
+      final file = await _autosaveFile();
+      final tmpFile = File('${file.path}.$pid.${_tmpCounter++}.tmp');
 
-    final envelopeJson = jsonEncode(entry.toJson());
-    final raf = tmpFile.openSync(mode: FileMode.write);
+      final entry = MobileAutosaveEntry(
+        projectId: document.id,
+        projectName: document.name,
+        width: document.width,
+        height: document.height,
+        savedAt: DateTime.now().toUtc().toIso8601String(),
+        checksumCrc32: checksum,
+        serializedPxForgeJson: serialized,
+        filePath: file.path,
+      );
+
+      final envelopeJson = jsonEncode(entry.toJson());
+      final raf = tmpFile.openSync(mode: FileMode.write);
+      try {
+        raf.writeStringSync(envelopeJson);
+        raf.flushSync();
+      } finally {
+        raf.closeSync();
+      }
+
+      try {
+        // Em Android/POSIX, renameSync substitui o destino atomicamente sem janela de perda.
+        tmpFile.renameSync(file.path);
+      } on FileSystemException {
+        if (file.existsSync()) {
+          file.deleteSync();
+        }
+        tmpFile.renameSync(file.path);
+      }
+      return entry;
+    }
+
+    final future = performWrite();
+    _activeWrite = future.then((_) {}, onError: (_) {});
     try {
-      raf.writeStringSync(envelopeJson);
-      raf.flushSync();
+      return await future;
     } finally {
-      raf.closeSync();
+      _activeWrite = null;
     }
-    if (file.existsSync()) {
-      file.deleteSync();
-    }
-    tmpFile.renameSync(file.path);
-    return entry;
   }
 
   /// Verifica se existe um snapshot de recuperação íntegro no disco (validando JSON e CRC32).

@@ -266,8 +266,22 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({
     renderStoryboardEmblemToCanvas(canvasRef.current, layeredEmblem, 1, themeMode, true);
 
     if (isReducedMotion) {
+      exitTimerRef.current = window.setTimeout(() => {
+        triggerSmoothExit(true);
+      }, 160);
       return () => clearAllTimers();
     }
+
+    watchdogTimerRef.current = window.setTimeout(() => {
+      if (hasTriggeredExitRef.current) return;
+      clearAllTimers();
+      setMachine((prev) => ({
+        ...prev,
+        state: 'TIMEOUT',
+        errorDetails:
+          'Tempo limite de inicialização excedido (8.000 ms). Um recurso local ou ponte IPC não respondeu a tempo.',
+      }));
+    }, DEFAULT_SPLASH_TIMING.watchdogTimeoutMs);
 
     intervalRef.current = window.setInterval(() => {
       if (hasTriggeredExitRef.current) return;

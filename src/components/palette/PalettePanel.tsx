@@ -242,6 +242,7 @@ export const PalettePanel: React.FC = () => {
 
   const handleImportPaletteFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const text = await file.text();
     importPaletteFromText(text, file.name.replace(/\.(gpl|pal|hex)$/i, ''));
@@ -414,6 +415,7 @@ export const PalettePanel: React.FC = () => {
                 onPointerDown={handleWheelPointerDown}
                 onPointerMove={handleWheelPointerMove}
                 onPointerUp={handleWheelPointerUp}
+                onPointerCancel={handleWheelPointerUp}
                 style={{
                   width: `${WHEEL_SIZE}px`,
                   height: `${WHEEL_SIZE}px`,

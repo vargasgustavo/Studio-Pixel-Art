@@ -1,0 +1,184 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../app/App';
+import { zoomToScale, pixelToScreenRect } from '../core/geometry/coordinates';
+import { getPixel } from '../core/raster/pixelBuffer';
+import {
+  getExportedAsepriteFromLocalVault,
+  getExportedGifFromLocalVault,
+  getExportedJsonFromLocalVault,
+  getExportedPngFromLocalVault,
+  validateSafeFilePathLocal,
+} from '../services/tauriBridge';
+import {
+  getCompositedPixelBuffer,
+  getCurrentDocument,
+  useEditorStore,
+} from '../store/editorStore';
+
+describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rotação Retangular, Undo/Dirty e Atalhos)', () => {
+  it('persiste GIF, Spritesheet JSON e Aseprite no cofre/disco e aceita pontos duplos legítimos no nome', async () => {
+    expect(validateSafeFilePathLocal('heroi_v1..2.pxforge', '.pxforge').ok).toBe(true);
+    expect(validateSafeFilePathLocal('../escape.pxforge', '.pxforge').ok).toBe(false);
+
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_Export_Carbon',
+      width: 16,
+      height: 16,
+    });
+    useEditorStore.getState().setPrimaryColor({ r: 244, g: 63, b: 94, a: 255 });
+    useEditorStore.getState().paintPixelAt(4, 4);
+
+    const gifRes = await useEditorStore.getState().exportAnimatedGif('Teste_Export_Carbon.gif');
+    expect(gifRes.ok).toBe(true);
+
+    const sheetRes = await useEditorStore.getState().exportSpritesheetBundle({
+      layoutMode: 'horizontal',
+      columns: 1,
+      padding: 0,
+      spacing: 0,
+      scale: 1,
+      enginePreset: 'godot_spriteframes',
+    });
+    expect(sheetRes.ok).toBe(true);
+
+    const aseRes = useEditorStore.getState().exportAsepriteFile();
+    expect(aseRes.ok).toBe(true);
+
+    // Aguarda gravação assíncrona do .aseprite no vault
+    await new Promise((r) => setTimeout(r, 20));
+    expect(getExportedGifFromLocalVault('Teste_Export_Carbon.gif')).toBeDefined();
+    expect(getExportedPngFromLocalVault('Teste_Export_Carbon_spritesheet.png')).toBeDefined();
+    expect(getExportedJsonFromLocalVault('Teste_Export_Carbon_spritesheet.json')).toBeDefined();
+    expect(getExportedAsepriteFromLocalVault('Teste_Export_Carbon.aseprite')).toBeDefined();
+  });
+
+  it('aplica modos de mesclagem reais (multiply, add, overlay) na composição e no mergeLayerDown', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_BlendModes',
+      width: 8,
+      height: 8,
+    });
+    // Camada base: cinza médio (128, 128, 128)
+    useEditorStore.getState().setPrimaryColor({ r: 128, g: 128, b: 128, a: 255 });
+    useEditorStore.getState().paintPixelAt(2, 2);
+
+    // Camada superior: vermelho puro (200, 50, 50) em modo multiply
+    useEditorStore.getState().addLayer('Luz Multiply');
+    const topId = useEditorStore.getState().activeLayerId;
+    useEditorStore.getState().setPrimaryColor({ r: 200, g: 50, b: 50, a: 255 });
+    useEditorStore.getState().paintPixelAt(2, 2);
+    useEditorStore.getState().setLayerBlendMode(topId, 'multiply');
+
+    const compMultiply = getPixel(getCompositedPixelBuffer(), 2, 2);
+    expect(compMultiply.r).toBeLessThan(128);
+    expect(compMultiply.g).toBeLessThan(50);
+
+    // Alterna para modo Add -> deve clarear acima de 128
+    useEditorStore.getState().setLayerBlendMode(topId, 'add');
+    const compAdd = getPixel(getCompositedPixelBuffer(), 2, 2);
+    expect(compAdd.r).toBe(255);
+    expect(compAdd.g).toBe(178);
+
+    // Merge down deve preservar o resultado do blend mode Add
+    expect(useEditorStore.getState().mergeLayerDown(topId)).toBe(true);
+    const mergedPx = getPixel(getCompositedPixelBuffer(), 2, 2);
+    expect(mergedPx.r).toBe(255);
+    expect(mergedPx.g).toBe(178);
+  });
+
+  it('rotaciona canvas retangular 64x32 em 90 graus trocando dimensões para 32x64 sem perder pixels nas bordas', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Sprite_Retangular_64x32',
+      width: 64,
+      height: 32,
+    });
+    const GOLD = { r: 251, g: 191, b: 36, a: 255 };
+    useEditorStore.getState().setPrimaryColor(GOLD);
+    // Pinta no extremo direito x=63, y=5 (que seria cortado na implementação antiga)
+    useEditorStore.getState().paintPixelAt(63, 5);
+
+    useEditorStore.getState().rotateActiveTarget90('cw');
+    expect(useEditorStore.getState().width).toBe(32);
+    expect(useEditorStore.getState().height).toBe(64);
+    expect(getCurrentDocument().width).toBe(32);
+    expect(getCurrentDocument().height).toBe(64);
+    // (x=63, y=5) em 64x32 rotacionado 90° CW -> (newW - 1 - y = 32 - 1 - 5 = 26, newY = x = 63)
+    expect(getPixel(getCompositedPixelBuffer(), 26, 63)).toEqual(GOLD);
+
+    // Undo restaura 64x32 e o pixel original em (63, 5)
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().width).toBe(64);
+    expect(useEditorStore.getState().height).toBe(32);
+    expect(getPixel(getCompositedPixelBuffer(), 63, 5)).toEqual(GOLD);
+  });
+
+  it('rastreia isDirty corretamente após Save -> Undo -> Redo e preserva clipboard ao apagar seleção (Delete)', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_Dirty_Delete',
+      width: 16,
+      height: 16,
+    });
+    const CYAN = { r: 6, g: 182, b: 212, a: 255 };
+    const RED = { r: 239, g: 68, b: 68, a: 255 };
+
+    useEditorStore.getState().setPrimaryColor(CYAN);
+    useEditorStore.getState().paintPixelAt(1, 1);
+    useEditorStore.getState().setSelectionRect({ x: 1, y: 1, width: 1, height: 1 });
+    expect(useEditorStore.getState().copySelection()).toBe(true);
+
+    // Desenha outro pixel em (5, 5), seleciona e apaga via deleteSelection -> clipboard deve continuar com CYAN!
+    useEditorStore.getState().setPrimaryColor(RED);
+    useEditorStore.getState().paintPixelAt(5, 5);
+    useEditorStore.getState().setSelectionRect({ x: 5, y: 5, width: 1, height: 1 });
+    expect(useEditorStore.getState().deleteSelection()).toBe(true);
+    expect(getPixel(getCompositedPixelBuffer(), 5, 5).a).toBe(0);
+
+    expect(useEditorStore.getState().pasteSelection(10, 10)).toBe(true);
+    expect(getPixel(getCompositedPixelBuffer(), 10, 10)).toEqual(CYAN);
+
+    // Salva projeto -> isDirty vira false
+    const saveRes = await useEditorStore.getState().saveProjectAs('Teste_Dirty_Delete.pxforge');
+    expect(saveRes.ok).toBe(true);
+    expect(useEditorStore.getState().isDirty).toBe(false);
+
+    // Undo após salvar diverge do estado salvo -> isDirty deve ser true!
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().isDirty).toBe(true);
+
+    // Redo retorna exatamente ao comando salvo -> isDirty volta para false!
+    useEditorStore.getState().redo();
+    expect(useEditorStore.getState().isDirty).toBe(false);
+  });
+
+  it('preserva escala fracionária 150% (1.5x), isola atalhos com modal aberto e mantém Tab nativo em botões focados', () => {
+    expect(zoomToScale(150)).toBeCloseTo(1.5, 5);
+    expect(pixelToScreenRect(4, 2, zoomToScale(150))).toEqual({
+      left: 6,
+      top: 3,
+      width: 1.5,
+      height: 1.5,
+    });
+
+    render(<App />);
+    act(() => {
+      useEditorStore.getState().setActiveTool('pencil');
+      useEditorStore.getState().setNewProjectDialogOpen(true);
+    });
+
+    // Com modal aberto, pressionar 'E' não deve trocar a ferramenta para borracha
+    fireEvent.keyDown(window, { key: 'e' });
+    expect(useEditorStore.getState().activeTool).toBe('pencil');
+
+    // Escape fecha o modal
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useEditorStore.getState().isNewProjectDialogOpen).toBe(false);
+
+    // Quando um botão interativo está focado, Tab não deve sequestrar o foco recolhendo o dock
+    const dockBefore = useEditorStore.getState().rightDockCollapsed;
+    const anyBtn = screen.getAllByRole('button')[0]!;
+    anyBtn.focus();
+    fireEvent.keyDown(anyBtn, { key: 'Tab' });
+    expect(useEditorStore.getState().rightDockCollapsed).toBe(dockBefore);
+  });
+});

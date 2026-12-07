@@ -42,7 +42,7 @@ function writeUint32BE(target: Uint8Array, offset: number, value: number): void 
   target[offset + 3] = value & 0xff;
 }
 
-function readUint32BE(source: Uint8Array, offset: number): number {
+function readUint32BE(source: Uint8Array | Uint8ClampedArray, offset: number): number {
   return (
     (((source[offset] ?? 0) << 24) |
       ((source[offset + 1] ?? 0) << 16) |
@@ -489,10 +489,7 @@ export function inflateZlib(
   }
 
   const finalSlice = out.subarray(0, outPos);
-  const expectedAdler = readUint32BE(
-    zlibBytes instanceof Uint8Array ? zlibBytes : new Uint8Array(zlibBytes),
-    zlibBytes.length - 4
-  );
+  const expectedAdler = readUint32BE(zlibBytes, zlibBytes.length - 4);
   const actualAdler = computeAdler32(finalSlice);
   if (actualAdler !== expectedAdler) {
     throw new Error(

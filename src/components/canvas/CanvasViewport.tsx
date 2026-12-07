@@ -193,10 +193,24 @@ export const CanvasViewport: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const st = useEditorStore.getState();
+      if (
+        st.isNewProjectDialogOpen ||
+        st.isPersistenceModalOpen ||
+        st.isHelpDialogOpen ||
+        st.referenceImage.isCropDialogOpen
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.isContentEditable)
       ) {
         return;
       }
@@ -204,22 +218,36 @@ export const CanvasViewport: React.FC = () => {
         e.preventDefault();
         setSpacePressed(true);
       } else if (e.key === 'Escape') {
-        cancelToolInteraction();
-        setIsDrawing(false);
         setIsResizeOpen(false);
+        if (st.interactionStart !== null) {
+          cancelToolInteraction();
+        }
+        setIsDrawing(false);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
         setSpacePressed(false);
         setIsPanning(false);
+        panOriginRef.current = null;
       }
+    };
+    const onWindowBlur = () => {
+      setSpacePressed(false);
+      setIsPanning(false);
+      panOriginRef.current = null;
+      if (useEditorStore.getState().interactionStart !== null) {
+        cancelToolInteraction();
+      }
+      setIsDrawing(false);
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
     };
   }, [cancelToolInteraction]);
 
@@ -309,6 +337,11 @@ export const CanvasViewport: React.FC = () => {
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button === 1 || spacePressed) {
       e.preventDefault();
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignora JSDOM
+      }
       setIsPanning(true);
       panOriginRef.current = { clientX: e.clientX, clientY: e.clientY };
     }
@@ -323,7 +356,14 @@ export const CanvasViewport: React.FC = () => {
     }
   };
 
-  const handleStagePointerUp = () => {
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignora JSDOM
+    }
     if (isPanning) {
       setIsPanning(false);
       panOriginRef.current = null;
@@ -444,7 +484,7 @@ export const CanvasViewport: React.FC = () => {
       activeTool === 'rectangle' ||
       activeTool === 'ellipse';
     const bSize = isBrushTool ? Math.max(1, brushSize) : 1;
-    const half = Math.floor(bSize / 2);
+    const half = Math.floor((bSize - 1) / 2);
     const startX = Math.max(0, cursorPosition.x - half);
     const startY = Math.max(0, cursorPosition.y - half);
     const endX = Math.min(width - 1, cursorPosition.x - half + bSize - 1);
@@ -683,6 +723,7 @@ export const CanvasViewport: React.FC = () => {
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
+        onPointerCancel={handleStagePointerUp}
       >
         <div
           className="pf-viewport__stage-inner"
@@ -867,12 +908,12 @@ export const CanvasViewport: React.FC = () => {
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
             onPointerLeave={() => {
               if (isDrawing) {
                 commitToolInteraction();
                 setIsDrawing(false);
               }
-              setIsPanning(false);
               setCursorPosition(null);
             }}
           />

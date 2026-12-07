@@ -152,6 +152,11 @@ export class CommandHistory {
     this.redoStack = [];
   }
 
+  public peekUndoId(): string | null {
+    const top = this.undoStack[this.undoStack.length - 1];
+    return top ? top.id : null;
+  }
+
   public getStats(): CommandHistoryStats {
     let totalBytes = 0;
     for (const cmd of this.undoStack) totalBytes += cmd.byteSize;

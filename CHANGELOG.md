@@ -2,6 +2,23 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.0.1] - 2026-12-02
+### Corrigido e Otimizado (Auditoria Técnica Carbon — Hardening Desktop, Rust & Mobile Flutter)
+- **Persistência Nativa, Exportação Real em Disco e Autosave HD (Tauri / Rust):**
+  - Resolução automática de nomes simples de arquivo para `%USERPROFILE%\Documents\PixelForge Studio` em builds instalados (`C:\Program Files\...`), eliminando falhas `Access is denied (os error 5)` ao salvar/exportar pela primeira vez.
+  - Novos comandos IPC atômicos nativos (`export_gif_atomic`, `export_json_atomic`, `export_aseprite_atomic`, `save_autosave_recovery_native`, `load_autosave_recovery_native`, `discard_autosave_recovery_native`) com escrita `.pid.seq.tmp` e retentativa contra bloqueios transitórios do Windows Defender.
+  - Sincronização das chaves de armazenamento e limpeza do Modo Seguro na `splashStateMachine.ts`.
+- **Motor Raster, Blend Modes, Rotação Retangular e Histórico (`Undo/Redo` & `isDirty`):**
+  - Implementação matemática real dos modos de mesclagem **`multiply`**, **`add`** e **`overlay`** + suporte a `cel.offsetX`/`cel.offsetY` em `blendBufferSourceOver`, `compositeFrameLayers` e `mergeLayerDown` (Desktop e Mobile).
+  - Rotação de 90° (`CW`/`CCW`) **sem perda de pixels** em documentos retangulares (`W != H`, ex.: `64×32 ↔ 32×64`) e atualização proporcional de `selectionRect`.
+  - Scanlines diretas em retângulos e elipses preenchidos (eliminando milhões de alocações em grades HD `1920×1080`), preservação de escalas fracionárias (`150% = 1.5x`) e `skipOnionSkin` durante traços contínuos.
+  - Rastreamento preciso de `isDirty` via comando salvo (`peekUndoId`) após `Save → Undo → Redo`, nova ação `deleteSelection` (`Delete`/`Backspace` sem sobrescrever o clipboard), isolamento de atalhos com modal aberto e preservação de `Tab` em controles focados.
+- **Memória Mobile (`OOM Guard`), Codecs Binários & Responsividade (`RenderFlex`):**
+  - Histórico no `EditorController` migrado para patches leves por Cel com teto estrito de **48 MB** de RAM, evitando estouro de memória em projetos `512×512`–`2048×2048` no Android.
+  - Escrita atômica serializada no `MobileAutosaveService` sem janela de perda em Android/POSIX e ciclo de vida `WidgetsBindingObserver` (cancelamento de gesto pendente, pausa de animação e autosave ao minimizar).
+  - Suporte a **Linked Cels (`celType = 1`)**, **Grayscale `16bpp`**, paletas legadas (`0x0004`/`0x0011`) e índice transparente `8bpp` no codec `.aseprite`, além de dicionário LZW inteiro no `GifCodec`.
+  - Layout adaptativo sem `RenderFlex overflow` em retrato estreito (`360×640`) e paisagem (`640×360`), e suíte expandida para **133 testes automatizados** (`90` Vitest + `6` Rust + `37` Flutter).
+
 ## [2.0.0] - 2026-12-01
 ### Breaking / Evolução de Schema & Arquitetura Multiplataforma (v2.0.0)
 - **`.pxforge` Schema `2.0.0` com Compressão Zlib, Persistência de Referência/Recorte e Migração Automática (`v1.0.0 → v2.0.0`):**

@@ -6,25 +6,130 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     final hCtrl = TextEditingController(text: c.height.toString());
     bool centerAnchor = false;
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Expandir / Redimensionar Canvas',
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('Expandir / Redimensionar Canvas',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Altere as dimensões (ex.: de 50×50 para 75×75) preservando toda a arte desenhada.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('input-resize-width'),
+                        controller: wCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Largura (px)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('input-resize-height'),
+                        controller: hCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Altura (px)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Centralizar arte existente',
+                      style: TextStyle(fontSize: 12)),
+                  value: centerAnchor,
+                  onChanged: (v) =>
+                      setDialogState(() => centerAnchor = v ?? false),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                key: const Key('btn-confirm-resize'),
+                onPressed: () {
+                  final nw = int.tryParse(wCtrl.text) ?? c.width;
+                  final nh = int.tryParse(hCtrl.text) ?? c.height;
+                  c.resizeCanvas(nw, nh, centerAnchor: centerAnchor);
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Aplicar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        wCtrl.dispose();
+        hCtrl.dispose();
+      });
+    }
+  }
+
+  Future<void> _showNewProjectDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController(text: 'Novo_Sprite_Mobile');
+    final wCtrl = TextEditingController(text: '32');
+    final hCtrl = TextEditingController(text: '32');
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Novo Projeto PixelForge',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Altere as dimensões (ex.: de 50×50 para 75×75) preservando toda a arte desenhada.',
-                style: TextStyle(fontSize: 12),
+              TextField(
+                key: const Key('input-new-name'),
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nome do Projeto',
+                  isDense: true,
+                ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final dim in [16, 32, 50, 64, 75, 128])
+                    ActionChip(
+                      label: Text('$dim×$dim',
+                          style: const TextStyle(fontSize: 11)),
+                      onPressed: () {
+                        wCtrl.text = dim.toString();
+                        hCtrl.text = dim.toString();
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
-                      key: const Key('input-resize-width'),
+                      key: const Key('input-new-width'),
                       controller: wCtrl,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
@@ -36,7 +141,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
-                      key: const Key('input-resize-height'),
+                      key: const Key('input-new-height'),
                       controller: hCtrl,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
@@ -47,16 +152,6 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Centralizar arte existente',
-                    style: TextStyle(fontSize: 12)),
-                value: centerAnchor,
-                onChanged: (v) =>
-                    setDialogState(() => centerAnchor = v ?? false),
-              ),
             ],
           ),
           actions: [
@@ -65,109 +160,29 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              key: const Key('btn-confirm-resize'),
+              key: const Key('btn-confirm-new-project'),
               onPressed: () {
-                final nw = int.tryParse(wCtrl.text) ?? c.width;
-                final nh = int.tryParse(hCtrl.text) ?? c.height;
-                c.resizeCanvas(nw, nh, centerAnchor: centerAnchor);
+                final nw = int.tryParse(wCtrl.text) ?? 32;
+                final nh = int.tryParse(hCtrl.text) ?? 32;
+                c.createNewProject(
+                  name: nameCtrl.text,
+                  newWidth: nw,
+                  newHeight: nh,
+                );
                 Navigator.of(ctx).pop();
               },
-              child: const Text('Aplicar'),
+              child: const Text('Criar Projeto'),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Future<void> _showNewProjectDialog(BuildContext context) async {
-    final nameCtrl = TextEditingController(text: 'Novo_Sprite_Mobile');
-    final wCtrl = TextEditingController(text: '32');
-    final hCtrl = TextEditingController(text: '32');
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Novo Projeto PixelForge',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const Key('input-new-name'),
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nome do Projeto',
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final dim in [16, 32, 50, 64, 75, 128])
-                  ActionChip(
-                    label: Text('$dim×$dim',
-                        style: const TextStyle(fontSize: 11)),
-                    onPressed: () {
-                      wCtrl.text = dim.toString();
-                      hCtrl.text = dim.toString();
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('input-new-width'),
-                    controller: wCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Largura (px)',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    key: const Key('input-new-height'),
-                    controller: hCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Altura (px)',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            key: const Key('btn-confirm-new-project'),
-            onPressed: () {
-              final nw = int.tryParse(wCtrl.text) ?? 32;
-              final nh = int.tryParse(hCtrl.text) ?? 32;
-              c.createNewProject(
-                name: nameCtrl.text,
-                newWidth: nw,
-                newHeight: nh,
-              );
-              Navigator.of(ctx).pop();
-            },
-            child: const Text('Criar Projeto'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        nameCtrl.dispose();
+        wCtrl.dispose();
+        hCtrl.dispose();
+      });
+    }
   }
 
   Future<void> _showPxForgeDialog(BuildContext context) async {
@@ -175,193 +190,215 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     final jsonCtrl = TextEditingController(text: exported);
     String exportFeedback = '';
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Exportação & .pxforge v2.0.0 (PC ↔ Celular)',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Projeto .pxforge Schema 2.0.0 (Cels Zlib + Imagem de Referência + migração automática v1.0.0):',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: jsonCtrl,
-                    maxLines: 5,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 10),
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('Exportação & .pxforge v2.0.0 (PC ↔ Celular)',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Projeto .pxforge Schema 2.0.0 (Cels Zlib + Imagem de Referência + migração automática v1.0.0):',
+                      style: TextStyle(fontSize: 11),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Exportadores de Jogos & Interoperabilidade (Paridade Desktop):',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ActionChip(
-                        key: const Key('btn-mobile-export-gif'),
-                        avatar: const Icon(Icons.gif_box_outlined, size: 15),
-                        label: const Text('GIF89a', style: TextStyle(fontSize: 10.5)),
-                        onPressed: () {
-                          final bytes = c.exportAnimatedGifBytes();
-                          Clipboard.setData(ClipboardData(text: base64Encode(bytes)));
-                          setDialogState(() {
-                            exportFeedback =
-                                'GIF89a (${bytes.length} bytes) copiado em Base64!';
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        key: const Key('btn-mobile-export-spritesheet-godot'),
-                        avatar: const Icon(Icons.grid_view_outlined, size: 15),
-                        label: const Text('Spritesheet (Godot)',
-                            style: TextStyle(fontSize: 10.5)),
-                        onPressed: () {
-                          final bundle = c.exportSpritesheetBundle(
-                            config: const SpritesheetExportConfig(
-                              enginePreset: EngineExportPreset.godotSpriteframes,
-                            ),
-                          );
-                          Clipboard.setData(ClipboardData(text: bundle.metadataJson));
-                          setDialogState(() {
-                            exportFeedback =
-                                'Spritesheet ${bundle.layout.sheetWidth}×${bundle.layout.sheetHeight} (PNG ${bundle.pngBytes.length}B + JSON Godot) copiado!';
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        key: const Key('btn-mobile-export-spritesheet-unity'),
-                        avatar: const Icon(Icons.view_module_outlined, size: 15),
-                        label: const Text('Spritesheet (Unity)',
-                            style: TextStyle(fontSize: 10.5)),
-                        onPressed: () {
-                          final bundle = c.exportSpritesheetBundle(
-                            config: const SpritesheetExportConfig(
-                              enginePreset:
-                                  EngineExportPreset.unityTextureImporter,
-                            ),
-                          );
-                          Clipboard.setData(ClipboardData(text: bundle.metadataJson));
-                          setDialogState(() {
-                            exportFeedback =
-                                'Spritesheet Unity ${bundle.layout.sheetWidth}×${bundle.layout.sheetHeight} (JSON copiado)!';
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        key: const Key('btn-mobile-export-ase'),
-                        avatar: const Icon(Icons.layers_outlined, size: 15),
-                        label: const Text('Aseprite (.ase)',
-                            style: TextStyle(fontSize: 10.5)),
-                        onPressed: () {
-                          final bytes = c.exportAsepriteBytes();
-                          Clipboard.setData(ClipboardData(text: base64Encode(bytes)));
-                          setDialogState(() {
-                            exportFeedback =
-                                'Aseprite .ase (${bytes.length} bytes) copiado em Base64!';
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Autosave Atômico em Disco (CRC32):',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ActionChip(
-                        key: const Key('btn-mobile-autosave-write'),
-                        avatar: const Icon(Icons.save_outlined, size: 15),
-                        label: const Text('Salvar Autosave',
-                            style: TextStyle(fontSize: 10.5)),
-                        onPressed: () async {
-                          final entry = await c.saveAutosaveToDisk();
-                          setDialogState(() {
-                            exportFeedback =
-                                'Autosave gravado (CRC32: ${entry.checksumCrc32}).';
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        key: const Key('btn-mobile-autosave-recover'),
-                        avatar: const Icon(Icons.restore, size: 15),
-                        label: const Text('Recuperar do Disco',
-                            style: TextStyle(fontSize: 10.5)),
-                        onPressed: () async {
-                          final ok = await c.recoverFromDiskAutosave();
-                          setDialogState(() {
-                            exportFeedback = ok
-                                ? 'Sessão recuperada com sucesso!'
-                                : c.statusMessage;
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        key: const Key('btn-mobile-autosave-discard'),
-                        avatar: const Icon(Icons.delete_sweep_outlined, size: 15),
-                        label: const Text('Descartar',
-                            style: TextStyle(fontSize: 10.5)),
-                        onPressed: () async {
-                          await c.discardDiskAutosave();
-                          setDialogState(() {
-                            exportFeedback = 'Autosave descartado do disco.';
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                  if (exportFeedback.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      exportFeedback,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        color: Color(0xFF38BDF8),
-                        fontWeight: FontWeight.w600,
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: jsonCtrl,
+                      maxLines: 5,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 10),
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Exportadores de Jogos & Interoperabilidade (Paridade Desktop):',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ActionChip(
+                          key: const Key('btn-mobile-export-png'),
+                          avatar: const Icon(Icons.image_outlined, size: 15),
+                          label: const Text('Frame PNG', style: TextStyle(fontSize: 10.5)),
+                          onPressed: () {
+                            final pngBytes = PngSpritesheetExporter.encodePngRgba(
+                              c.compositedFrameBuffer,
+                              scale: 1,
+                            );
+                            Clipboard.setData(ClipboardData(text: base64Encode(pngBytes)));
+                            setDialogState(() {
+                              exportFeedback =
+                                  'Frame PNG (${pngBytes.length} bytes) copiado em Base64!';
+                            });
+                          },
+                        ),
+                        ActionChip(
+                          key: const Key('btn-mobile-export-gif'),
+                          avatar: const Icon(Icons.gif_box_outlined, size: 15),
+                          label: const Text('GIF89a', style: TextStyle(fontSize: 10.5)),
+                          onPressed: () {
+                            final bytes = c.exportAnimatedGifBytes();
+                            Clipboard.setData(ClipboardData(text: base64Encode(bytes)));
+                            setDialogState(() {
+                              exportFeedback =
+                                  'GIF89a (${bytes.length} bytes) copiado em Base64!';
+                            });
+                          },
+                        ),
+                        ActionChip(
+                          key: const Key('btn-mobile-export-spritesheet-godot'),
+                          avatar: const Icon(Icons.grid_view_outlined, size: 15),
+                          label: const Text('Spritesheet (Godot)',
+                              style: TextStyle(fontSize: 10.5)),
+                          onPressed: () {
+                            final bundle = c.exportSpritesheetBundle(
+                              config: const SpritesheetExportConfig(
+                                enginePreset: EngineExportPreset.godotSpriteframes,
+                              ),
+                            );
+                            Clipboard.setData(ClipboardData(text: bundle.metadataJson));
+                            setDialogState(() {
+                              exportFeedback =
+                                  'Spritesheet ${bundle.layout.sheetWidth}×${bundle.layout.sheetHeight} (PNG ${bundle.pngBytes.length}B + JSON Godot) copiado!';
+                            });
+                          },
+                        ),
+                        ActionChip(
+                          key: const Key('btn-mobile-export-spritesheet-unity'),
+                          avatar: const Icon(Icons.view_module_outlined, size: 15),
+                          label: const Text('Spritesheet (Unity)',
+                              style: TextStyle(fontSize: 10.5)),
+                          onPressed: () {
+                            final bundle = c.exportSpritesheetBundle(
+                              config: const SpritesheetExportConfig(
+                                enginePreset:
+                                    EngineExportPreset.unityTextureImporter,
+                              ),
+                            );
+                            Clipboard.setData(ClipboardData(text: bundle.metadataJson));
+                            setDialogState(() {
+                              exportFeedback =
+                                  'Spritesheet Unity ${bundle.layout.sheetWidth}×${bundle.layout.sheetHeight} (JSON copiado)!';
+                            });
+                          },
+                        ),
+                        ActionChip(
+                          key: const Key('btn-mobile-export-ase'),
+                          avatar: const Icon(Icons.layers_outlined, size: 15),
+                          label: const Text('Aseprite (.ase)',
+                              style: TextStyle(fontSize: 10.5)),
+                          onPressed: () {
+                            final bytes = c.exportAsepriteBytes();
+                            Clipboard.setData(ClipboardData(text: base64Encode(bytes)));
+                            setDialogState(() {
+                              exportFeedback =
+                                  'Aseprite .ase (${bytes.length} bytes) copiado em Base64!';
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Autosave Atômico em Disco (CRC32):',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ActionChip(
+                          key: const Key('btn-mobile-autosave-write'),
+                          avatar: const Icon(Icons.save_outlined, size: 15),
+                          label: const Text('Salvar Autosave',
+                              style: TextStyle(fontSize: 10.5)),
+                          onPressed: () async {
+                            final entry = await c.saveAutosaveToDisk();
+                            setDialogState(() {
+                              exportFeedback =
+                                  'Autosave gravado (CRC32: ${entry.checksumCrc32}).';
+                            });
+                          },
+                        ),
+                        ActionChip(
+                          key: const Key('btn-mobile-autosave-recover'),
+                          avatar: const Icon(Icons.restore, size: 15),
+                          label: const Text('Recuperar do Disco',
+                              style: TextStyle(fontSize: 10.5)),
+                          onPressed: () async {
+                            final ok = await c.recoverFromDiskAutosave();
+                            setDialogState(() {
+                              exportFeedback = ok
+                                  ? 'Sessão recuperada com sucesso!'
+                                  : c.statusMessage;
+                            });
+                          },
+                        ),
+                        ActionChip(
+                          key: const Key('btn-mobile-autosave-discard'),
+                          avatar: const Icon(Icons.delete_sweep_outlined, size: 15),
+                          label: const Text('Descartar',
+                              style: TextStyle(fontSize: 10.5)),
+                          onPressed: () async {
+                            await c.discardDiskAutosave();
+                            setDialogState(() {
+                              exportFeedback = 'Autosave descartado do disco.';
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    if (exportFeedback.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        exportFeedback,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: Color(0xFF38BDF8),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: jsonCtrl.text));
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Copiar .pxforge'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  c.importPxForgeJson(jsonCtrl.text);
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Carregar JSON'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: jsonCtrl.text));
-                Navigator.of(ctx).pop();
-              },
-              child: const Text('Copiar .pxforge'),
-            ),
-            FilledButton(
-              onPressed: () {
-                c.importPxForgeJson(jsonCtrl.text);
-                Navigator.of(ctx).pop();
-              },
-              child: const Text('Carregar JSON'),
-            ),
-          ],
         ),
-      ),
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        jsonCtrl.dispose();
+      });
+    }
   }
 
   Future<void> _showMobileImageCropDialog(BuildContext context) async {
@@ -623,8 +660,11 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 Expanded(
                   child: Text(
                     'Central de Ajuda & Tutoriais — PixelForge',
-                    style:
-                        TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFF8FAFC),
+                    ),
                   ),
                 ),
               ],
@@ -907,7 +947,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
             actions: [
               TextButton(
                 onPressed: () {
-                  c.addCustomHexColor(activeRgba.toHex());
+                  c.addCustomHexColor(
+                    activeRgba.toHex(),
+                    applyToSecondary: !editPrimary,
+                  );
                   Navigator.of(ctx).pop();
                 },
                 child: const Text('+ Salvar na Paleta'),

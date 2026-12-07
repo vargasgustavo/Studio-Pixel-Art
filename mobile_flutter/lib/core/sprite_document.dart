@@ -6,7 +6,7 @@ import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
 
 const String kPxForgeSupportedSchemaVersion = '2.0.0';
-const String kPxForgeAppVersion = '2.0.0';
+const String kPxForgeAppVersion = '2.0.1';
 
 class LayerModel {
   final String id;
@@ -577,8 +577,10 @@ class DeserializedPxForgeDocument {
 class SpriteDocumentSnapshot {
   final int width;
   final int height;
+  final String activePaletteId;
   final List<LayerModel> layers;
   final List<FrameModel> frames;
+  final List<AnimationTagModel> tags;
   final Map<String, CelModel> cels;
   final String activeLayerId;
   final String activeFrameId;
@@ -586,12 +588,22 @@ class SpriteDocumentSnapshot {
   SpriteDocumentSnapshot({
     required this.width,
     required this.height,
+    required this.activePaletteId,
     required this.layers,
     required this.frames,
+    required this.tags,
     required this.cels,
     required this.activeLayerId,
     required this.activeFrameId,
   });
+
+  int get estimatedBytes {
+    int total = 256;
+    for (final c in cels.values) {
+      total += c.buffer.data.lengthInBytes + 64;
+    }
+    return total;
+  }
 }
 
 class SpriteDocument {
@@ -599,6 +611,8 @@ class SpriteDocument {
   String name;
   int width;
   int height;
+  String colorMode;
+  String createdAt;
   String activePaletteId;
   List<LayerModel> layers;
   List<FrameModel> frames;
@@ -610,12 +624,14 @@ class SpriteDocument {
     required this.name,
     required this.width,
     required this.height,
+    this.colorMode = 'rgba',
+    String? createdAt,
     required this.activePaletteId,
     required this.layers,
     required this.frames,
     required this.cels,
     required this.tags,
-  });
+  }) : createdAt = createdAt ?? DateTime.now().toUtc().toIso8601String();
 
   static String makeCelKey(String layerId, String frameId) =>
       '$layerId::$frameId';
@@ -644,6 +660,59 @@ class SpriteDocument {
     return false;
   }
 
+  void pruneOrphanCels() {
+    final validLayers = {for (final l in layers) l.id};
+    final validFrames = {for (final f in frames) f.id};
+    cels.removeWhere((key, cel) =>
+        !validLayers.contains(cel.layerId) ||
+        !validFrames.contains(cel.frameId));
+  }
+
+  void clampTagsToFrameCount() {
+    if (frames.isEmpty) {
+      tags = [];
+      return;
+    }
+    final maxIdx = frames.length - 1;
+    tags = tags.map((t) {
+      final from = t.fromFrameIndex.clamp(0, maxIdx);
+      final to = t.toFrameIndex.clamp(from, maxIdx);
+      return AnimationTagModel(
+        id: t.id,
+        name: t.name,
+        fromFrameIndex: from,
+        toFrameIndex: to,
+        direction: t.direction,
+      );
+    }).toList();
+  }
+
+  void rotateDocument90CW() {
+    final oldW = width;
+    final oldH = height;
+    final newW = oldH;
+    final newH = oldW;
+
+    for (final layer in layers) {
+      for (final frame in frames) {
+        final cel = getOrCreateCel(layer.id, frame.id);
+        final oldBuf = cel.buffer;
+        final nextBuf = PixelBuffer(newW, newH);
+        for (int sy = 0; sy < oldBuf.height; sy++) {
+          for (int sx = 0; sx < oldBuf.width; sx++) {
+            final px = oldBuf.getPixel(sx, sy);
+            if (px.a == 0) continue;
+            nextBuf.setPixel(newW - 1 - sy, sx, px);
+          }
+        }
+        cel.buffer = nextBuf;
+      }
+    }
+    width = newW;
+    height = newH;
+    pruneOrphanCels();
+  }
+
   SpriteDocumentSnapshot captureSnapshot(
       String activeLayerId, String activeFrameId) {
     final clonedCels = <String, CelModel>{};
@@ -653,8 +722,10 @@ class SpriteDocument {
     return SpriteDocumentSnapshot(
       width: width,
       height: height,
+      activePaletteId: activePaletteId,
       layers: layers.map((l) => l.clone()).toList(),
       frames: frames.map((f) => f.clone()).toList(),
+      tags: tags.map((t) => t.clone()).toList(),
       cels: clonedCels,
       activeLayerId: activeLayerId,
       activeFrameId: activeFrameId,
@@ -664,8 +735,10 @@ class SpriteDocument {
   void restoreSnapshot(SpriteDocumentSnapshot snap) {
     width = snap.width;
     height = snap.height;
+    activePaletteId = snap.activePaletteId;
     layers = snap.layers.map((l) => l.clone()).toList();
     frames = snap.frames.map((f) => f.clone()).toList();
+    tags = snap.tags.map((t) => t.clone()).toList();
     cels = {
       for (final e in snap.cels.entries) e.key: e.value.clone(),
     };
@@ -699,38 +772,78 @@ class SpriteDocument {
         cel.buffer = nextBuf;
       }
     }
+    pruneOrphanCels();
+  }
+
+  static int _blendChannel(int dst, int src, String mode) {
+    switch (mode) {
+      case 'multiply':
+        return ((dst * src) / 255.0).round().clamp(0, 255);
+      case 'add':
+        return math.min(255, dst + src);
+      case 'overlay':
+        return dst < 128
+            ? ((2 * dst * src) / 255.0).round().clamp(0, 255)
+            : (255 - (2 * (255 - dst) * (255 - src)) / 255.0)
+                .round()
+                .clamp(0, 255);
+      default:
+        return src;
+    }
   }
 
   static void blendBufferSourceOver(
     PixelBuffer dst,
     PixelBuffer src,
-    int layerOpacityPercent,
-  ) {
+    int layerOpacityPercent, {
+    String blendMode = 'normal',
+    int offsetX = 0,
+    int offsetY = 0,
+  }) {
     if (layerOpacityPercent <= 0) return;
     final factor = layerOpacityPercent.clamp(0, 100) / 100.0;
-    final w = math.min(dst.width, src.width);
-    final h = math.min(dst.height, src.height);
 
-    for (int y = 0; y < h; y++) {
-      for (int x = 0; x < w; x++) {
-        final sIdx = src.pixelIndex(x, y);
+    for (int sy = 0; sy < src.height; sy++) {
+      final dy = sy + offsetY;
+      if (dy < 0 || dy >= dst.height) continue;
+      for (int sx = 0; sx < src.width; sx++) {
+        final dx = sx + offsetX;
+        if (dx < 0 || dx >= dst.width) continue;
+
+        final sIdx = src.pixelIndex(sx, sy);
         final rawA = src.data[sIdx + 3];
         if (rawA == 0) continue;
 
         final srcA = (rawA / 255.0) * factor;
         if (srcA <= 0) continue;
 
-        final dIdx = dst.pixelIndex(x, y);
+        final dIdx = dst.pixelIndex(dx, dy);
         final dstA = dst.data[dIdx + 3] / 255.0;
 
         final sr = src.data[sIdx];
         final sg = src.data[sIdx + 1];
         final sb = src.data[sIdx + 2];
 
+        final dr = dst.data[dIdx];
+        final dg = dst.data[dIdx + 1];
+        final db = dst.data[dIdx + 2];
+
+        int effR = sr;
+        int effG = sg;
+        int effB = sb;
+        if (blendMode != 'normal' && dstA > 0) {
+          final br = _blendChannel(dr, sr, blendMode);
+          final bg = _blendChannel(dg, sg, blendMode);
+          final bb = _blendChannel(db, sb, blendMode);
+          effR = (sr * (1.0 - dstA) + br * dstA).round().clamp(0, 255);
+          effG = (sg * (1.0 - dstA) + bg * dstA).round().clamp(0, 255);
+          effB = (sb * (1.0 - dstA) + bb * dstA).round().clamp(0, 255);
+        }
+
         if (srcA >= 0.999 || dstA == 0) {
-          dst.data[dIdx] = sr;
-          dst.data[dIdx + 1] = sg;
-          dst.data[dIdx + 2] = sb;
+          dst.data[dIdx] = effR;
+          dst.data[dIdx + 1] = effG;
+          dst.data[dIdx + 2] = effB;
           dst.data[dIdx + 3] = (srcA * 255).round();
           continue;
         }
@@ -738,15 +851,12 @@ class SpriteDocument {
         final outA = srcA + dstA * (1.0 - srcA);
         if (outA <= 0) continue;
 
-        final dr = dst.data[dIdx];
-        final dg = dst.data[dIdx + 1];
-        final db = dst.data[dIdx + 2];
-
-        dst.data[dIdx] = ((sr * srcA + dr * dstA * (1.0 - srcA)) / outA).round();
+        dst.data[dIdx] =
+            ((effR * srcA + dr * dstA * (1.0 - srcA)) / outA).round();
         dst.data[dIdx + 1] =
-            ((sg * srcA + dg * dstA * (1.0 - srcA)) / outA).round();
+            ((effG * srcA + dg * dstA * (1.0 - srcA)) / outA).round();
         dst.data[dIdx + 2] =
-            ((sb * srcA + db * dstA * (1.0 - srcA)) / outA).round();
+            ((effB * srcA + db * dstA * (1.0 - srcA)) / outA).round();
         dst.data[dIdx + 3] = (outA * 255).round();
       }
     }
@@ -759,7 +869,14 @@ class SpriteDocument {
       if (!layer.visible || layer.opacity <= 0) continue;
       final cel = cels[makeCelKey(layer.id, frameId)];
       if (cel == null) continue;
-      blendBufferSourceOver(out, cel.buffer, layer.opacity);
+      blendBufferSourceOver(
+        out,
+        cel.buffer,
+        layer.opacity,
+        blendMode: layer.blendMode,
+        offsetX: cel.offsetX,
+        offsetY: cel.offsetY,
+      );
     }
     return out;
   }
@@ -866,7 +983,7 @@ class SpriteDocument {
         'schemaVersion': kPxForgeSupportedSchemaVersion,
         'appName': 'PixelForge Studio Mobile',
         'appVersion': kPxForgeAppVersion,
-        'createdAt': nowIso,
+        'createdAt': createdAt,
         'updatedAt': nowIso,
       },
       'document': {
@@ -874,7 +991,7 @@ class SpriteDocument {
         'name': name,
         'width': width,
         'height': height,
-        'colorMode': 'rgba',
+        'colorMode': colorMode,
         'activePaletteId': activePaletteId,
         'layers': layers.map((l) => l.toJson()).toList(),
         'frames': frames.asMap().entries.map((e) {
@@ -896,6 +1013,11 @@ class SpriteDocument {
   static DeserializedPxForgeDocument deserializeFromPxForgeJsonDetailed(
     String rawJson,
   ) {
+    if (rawJson.length > 64 * 1024 * 1024) {
+      throw const FormatException(
+        'Arquivo .pxforge excede o limite máximo seguro de 64 MB.',
+      );
+    }
     final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
     final manifest = decoded['manifest'] as Map<String, dynamic>?;
     if (manifest == null || manifest['magic'] != 'PXFORGE_STUDIO_PROJECT') {
@@ -914,6 +1036,10 @@ class SpriteDocument {
     final docJson = decoded['document'] as Map<String, dynamic>;
     final w = (docJson['width'] as num).toInt();
     final h = (docJson['height'] as num).toInt();
+    if (w <= 0 || h <= 0 || w > 2048 || h > 2048) {
+      throw FormatException(
+          'Dimensões de canvas inválidas no .pxforge: ${w}x$h (permitido 1..2048).');
+    }
 
     final parsedLayers = (docJson['layers'] as List<dynamic>)
         .map((e) => LayerModel.fromJson(e as Map<String, dynamic>))
@@ -921,6 +1047,14 @@ class SpriteDocument {
     final parsedFrames = (docJson['frames'] as List<dynamic>)
         .map((e) => FrameModel.fromJson(e as Map<String, dynamic>))
         .toList();
+    if (parsedLayers.isEmpty || parsedFrames.isEmpty) {
+      throw const FormatException(
+          'Documento .pxforge inválido: deve possuir ao menos 1 camada e 1 frame.');
+    }
+    for (int i = 0; i < parsedFrames.length; i++) {
+      parsedFrames[i].index = i;
+    }
+
     final parsedTags = ((docJson['tags'] as List<dynamic>?) ?? [])
         .map((e) => AnimationTagModel.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -932,16 +1066,18 @@ class SpriteDocument {
               .map((c) {
                 final cm = c as Map<String, dynamic>;
                 return RGBA(
-                  (cm['r'] as num).toInt(),
-                  (cm['g'] as num).toInt(),
-                  (cm['b'] as num).toInt(),
-                  (cm['a'] as num?)?.toInt() ?? 255,
+                  (cm['r'] as num).toInt().clamp(0, 255),
+                  (cm['g'] as num).toInt().clamp(0, 255),
+                  (cm['b'] as num).toInt().clamp(0, 255),
+                  ((cm['a'] as num?)?.toInt() ?? 255).clamp(0, 255),
                 );
               })
               .toList();
           return PalettePreset(
             id: (m['id'] as String?) ?? 'pal-imported',
             name: (m['name'] as String?) ?? 'Paleta Importada',
+            author: (m['author'] as String?) ?? 'PixelForge Studio',
+            license: (m['license'] as String?) ?? 'CC0-1.0',
             colors: cols.isNotEmpty ? cols : kDefaultPalettes.first.colors,
           );
         })
@@ -952,6 +1088,8 @@ class SpriteDocument {
       name: (docJson['name'] as String?) ?? 'Projeto_Mobile',
       width: w,
       height: h,
+      colorMode: (docJson['colorMode'] as String?) ?? 'rgba',
+      createdAt: (manifest['createdAt'] as String?),
       activePaletteId:
           (docJson['activePaletteId'] as String?) ?? 'pf-master-16',
       layers: parsedLayers,
@@ -959,6 +1097,7 @@ class SpriteDocument {
       cels: {},
       tags: parsedTags,
     );
+    doc.clampTagsToFrameCount();
 
     for (final l in parsedLayers) {
       for (final f in parsedFrames) {
@@ -972,6 +1111,10 @@ class SpriteDocument {
       final cMap = cItem as Map<String, dynamic>;
       final layerId = cMap['layerId'] as String;
       final frameId = cMap['frameId'] as String;
+      if (!doc.layers.any((l) => l.id == layerId) ||
+          !doc.frames.any((f) => f.id == frameId)) {
+        continue;
+      }
       final encoding = (cMap['encoding'] as String?) ?? 'raw';
       final expectedCrc = (cMap['checksumCrc32'] as String).toUpperCase();
       final rawDecoded = base64Decode(cMap['rgbaBase64'] as String);
@@ -990,8 +1133,15 @@ class SpriteDocument {
         throw FormatException(
             'Corrupção detectada no Cel ${cMap['id']}: CRC32 inválido.');
       }
-      final cel = doc.getOrCreateCel(layerId, frameId);
-      cel.buffer = PixelBuffer(w, h, bytes);
+      final key = makeCelKey(layerId, frameId);
+      doc.cels[key] = CelModel(
+        id: (cMap['id'] as String?) ?? 'cel-$layerId-$frameId',
+        layerId: layerId,
+        frameId: frameId,
+        offsetX: ((cMap['offsetX'] as num?) ?? 0).toInt(),
+        offsetY: ((cMap['offsetY'] as num?) ?? 0).toInt(),
+        buffer: PixelBuffer(w, h, bytes),
+      );
     }
 
     PxForgeReferenceSnapshot? restoredRef;
@@ -999,6 +1149,10 @@ class SpriteDocument {
     if (refJson != null) {
       final rw = (refJson['width'] as num).toInt();
       final rh = (refJson['height'] as num).toInt();
+      if (rw <= 0 || rh <= 0 || rw > 4096 || rh > 4096) {
+        throw FormatException(
+            'Dimensões inválidas na imagem de referência (.pxforge): ${rw}x$rh.');
+      }
       final enc = (refJson['encoding'] as String?) ?? 'raw';
       final expectedRefCrc = (refJson['checksumCrc32'] as String).toUpperCase();
       final rawRef = base64Decode(refJson['rgbaBase64'] as String);
@@ -1021,8 +1175,9 @@ class SpriteDocument {
           : null;
       final optsMap =
           (refJson['options'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      final rawRefName = (refJson['name'] as String?)?.trim() ?? '';
       restoredRef = PxForgeReferenceSnapshot(
-        name: (refJson['name'] as String?) ?? 'Imagem_Referencia',
+        name: rawRefName.isNotEmpty ? rawRefName : 'Imagem_Referencia',
         originalBuffer: PixelBuffer(rw, rh, refBytes),
         displayMode: (refJson['displayMode'] as String?) ?? 'both',
         sourceMode: (refJson['sourceMode'] as String?) ?? 'pixelated',

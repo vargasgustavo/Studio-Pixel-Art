@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { HelpCircle, PanelRightClose } from 'lucide-react';
 import { useEditorStore } from '../../store/editorStore';
 import { AnimationPreviewPanel } from '../canvas/AnimationPreviewPanel';
@@ -12,9 +12,17 @@ type DockFilter = 'all' | 'studio' | 'assist';
 export const RightDock: React.FC = () => {
   const [dockFilter, setDockFilter] = useState<DockFilter>('all');
   const dockRef = useRef<HTMLElement | null>(null);
+  const workspaceMode = useEditorStore((s) => s.workspaceMode);
+  const rightDockTab = useEditorStore((s) => s.rightDockTab);
   const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
   const toggleRightDock = useEditorStore((s) => s.toggleRightDock);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
+
+  useEffect(() => {
+    if (workspaceMode === 'assist' || rightDockTab === 'assistant') {
+      setDockFilter((prev) => (prev === 'studio' ? 'assist' : prev));
+    }
+  }, [workspaceMode, rightDockTab]);
 
   const handleSelectFilter = (next: DockFilter) => {
     setDockFilter(next);

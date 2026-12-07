@@ -132,12 +132,28 @@ export function drawRectangle(
   filled = false,
   brushSize = 1
 ): DirtyRect | null {
-  const points = plotRectanglePoints(x0, y0, x1, y1, filled);
+  if (filled) {
+    const minX = Math.max(0, Math.min(Math.floor(x0), Math.floor(x1)));
+    const maxX = Math.min(buffer.width - 1, Math.max(Math.floor(x0), Math.floor(x1)));
+    const minY = Math.max(0, Math.min(Math.floor(y0), Math.floor(y1)));
+    const maxY = Math.min(buffer.height - 1, Math.max(Math.floor(y0), Math.floor(y1)));
+    if (minX > maxX || minY > maxY) return null;
+
+    let dirty: DirtyRect | null = null;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        dirty = mergeDirtyRects(dirty, setPixel(buffer, x, y, color));
+      }
+    }
+    return dirty;
+  }
+
+  const points = plotRectanglePoints(x0, y0, x1, y1, false);
   let dirty: DirtyRect | null = null;
 
   for (const pt of points) {
     const rect =
-      filled || brushSize <= 1
+      brushSize <= 1
         ? setPixel(buffer, pt.x, pt.y, color)
         : stampBrush(buffer, pt.x, pt.y, brushSize, color);
     dirty = mergeDirtyRects(dirty, rect);
@@ -177,11 +193,11 @@ export function plotEllipsePoints(
   const a2 = 8 * a * a;
   b1 = 8 * b * b;
 
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   const points: Point2D[] = [];
 
   const addPoint = (x: number, y: number) => {
-    const key = `${x},${y}`;
+    const key = (y + 32768) * 131072 + (x + 32768);
     if (!seen.has(key)) {
       seen.add(key);
       points.push({ x, y });
@@ -252,12 +268,71 @@ export function drawEllipse(
   filled = false,
   brushSize = 1
 ): DirtyRect | null {
-  const points = plotEllipsePoints(x0, y0, x1, y1, filled);
+  if (filled) {
+    let left = Math.min(Math.floor(x0), Math.floor(x1));
+    let right = Math.max(Math.floor(x0), Math.floor(x1));
+    let top = Math.min(Math.floor(y0), Math.floor(y1));
+    let bottom = Math.max(Math.floor(y0), Math.floor(y1));
+
+    const a = Math.abs(right - left);
+    const b = Math.abs(bottom - top);
+    let b1 = b & 1;
+
+    let dx = 4 * (1 - a) * b * b;
+    let dy = 4 * (b1 + 1) * a * a;
+    let err = dx + dy + b1 * a * a;
+    let e2 = 0;
+
+    top += Math.floor((b + 1) / 2);
+    bottom = top - b1;
+    const a2 = 8 * a * a;
+    b1 = 8 * b * b;
+
+    let dirty: DirtyRect | null = null;
+    const fillSpan = (xs: number, xe: number, y: number) => {
+      if (y < 0 || y >= buffer.height) return;
+      const minSpanX = Math.max(0, Math.min(xs, xe));
+      const maxSpanX = Math.min(buffer.width - 1, Math.max(xs, xe));
+      for (let x = minSpanX; x <= maxSpanX; x++) {
+        dirty = mergeDirtyRects(dirty, setPixel(buffer, x, y, color));
+      }
+    };
+
+    do {
+      fillSpan(left, right, top);
+      fillSpan(left, right, bottom);
+
+      e2 = 2 * err;
+      if (e2 <= dy) {
+        top++;
+        bottom--;
+        dy += a2;
+        err += dy;
+      }
+      if (e2 >= dx || 2 * err > dy) {
+        left++;
+        right--;
+        dx += b1;
+        err += dx;
+      }
+    } while (left <= right);
+
+    while (top - bottom <= b) {
+      fillSpan(left - 1, right + 1, top);
+      fillSpan(left - 1, right + 1, bottom);
+      top++;
+      bottom--;
+    }
+
+    return dirty;
+  }
+
+  const points = plotEllipsePoints(x0, y0, x1, y1, false);
   let dirty: DirtyRect | null = null;
 
   for (const pt of points) {
     const rect =
-      filled || brushSize <= 1
+      brushSize <= 1
         ? setPixel(buffer, pt.x, pt.y, color)
         : stampBrush(buffer, pt.x, pt.y, brushSize, color);
     dirty = mergeDirtyRects(dirty, rect);

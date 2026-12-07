@@ -104,6 +104,7 @@ export function importAsepriteBinary(
   const height = readU16LE(bytes, 10);
   const colorDepth = readU16LE(bytes, 12);
   const defaultSpeed = readU16LE(bytes, 18) || 100;
+  const transparentPaletteIdx = readU8(bytes, 28);
 
   if (width <= 0 || height <= 0 || width > 2048 || height > 2048) {
     throw new Error(`Dimensões do arquivo .aseprite (${width}x${height}) fora do limite seguro.`);
@@ -285,6 +286,36 @@ export function importAsepriteBinary(
           }
           paletteColors[idx] = { r, g, b, a };
         }
+      } else if (
+        (chunkType === ASE_CHUNK_OLD_PALETTE_1 || chunkType === ASE_CHUNK_OLD_PALETTE_2) &&
+        paletteColors.length === 0 &&
+        payloadStart + 2 <= chunkEnd
+      ) {
+        const scale6Bit = chunkType === ASE_CHUNK_OLD_PALETTE_2;
+        const packets = readU16LE(bytes, payloadStart);
+        let palPos = payloadStart + 2;
+        let colorCursor = 0;
+        for (let p = 0; p < packets && palPos + 2 <= chunkEnd; p++) {
+          colorCursor += readU8(bytes, palPos);
+          let count = readU8(bytes, palPos + 1);
+          if (count === 0) count = 256;
+          palPos += 2;
+          for (let cIdx = 0; cIdx < count && palPos + 3 <= chunkEnd; cIdx++) {
+            const rawR = readU8(bytes, palPos);
+            const rawG = readU8(bytes, palPos + 1);
+            const rawB = readU8(bytes, palPos + 2);
+            palPos += 3;
+            paletteColors[colorCursor + cIdx] = scale6Bit
+              ? {
+                  r: Math.round((rawR * 255) / 63),
+                  g: Math.round((rawG * 255) / 63),
+                  b: Math.round((rawB * 255) / 63),
+                  a: 255,
+                }
+              : { r: rawR, g: rawG, b: rawB, a: 255 };
+          }
+          colorCursor += count;
+        }
       } else if (chunkType === ASE_CHUNK_TILESET) {
         unsupportedSet.add('Tileset Chunk (0x2023)');
       } else if (chunkType === ASE_CHUNK_SLICE) {
@@ -391,7 +422,11 @@ export function importAsepriteBinary(
         } else {
           const pIdx = cy * celW + cx;
           const palIdx = raw[pIdx] ?? 0;
-          color = paletteColors[palIdx] ?? { r: 0, g: 0, b: 0, a: 0 };
+          if (palIdx === transparentPaletteIdx) {
+            color = { r: 0, g: 0, b: 0, a: 0 };
+          } else {
+            color = paletteColors[palIdx] ?? { r: 0, g: 0, b: 0, a: 0 };
+          }
         }
 
         if (color.a > 0) {
@@ -533,8 +568,8 @@ export function exportAsepriteBinary(
 
       const celPayload: number[] = [];
       writeU16LEToArr(celPayload, aseLayerIdx);
-      writeU16LEToArr(celPayload, 0); // X = 0
-      writeU16LEToArr(celPayload, 0); // Y = 0
+      writeU16LEToArr(celPayload, cel.offsetX & 0xffff);
+      writeU16LEToArr(celPayload, cel.offsetY & 0xffff);
       celPayload.push(255); // Opacity = 255
       writeU16LEToArr(celPayload, 2); // celType = 2 (Compressed Image ZLIB)
       writeU16LEToArr(celPayload, 0); // z-index

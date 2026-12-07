@@ -109,6 +109,11 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                   _isMultiTouchPinching = true;
                   c.cancelPendingStroke();
                 }
+                // Ignora micro-oscilação durante toque rápido de 2/3 dedos (Undo/Redo)
+                if (_maxPointerTravel < 12.0 &&
+                    (details.scale - 1.0).abs() < 0.04) {
+                  return;
+                }
                 c.setZoomScale(
                   _pinchBaseZoom * details.scale,
                   focalDelta: details.focalPointDelta,
@@ -125,11 +130,14 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                 c.updateStroke(pt.x, pt.y);
               }
             },
-            onScaleEnd: (_) {
+            onScaleEnd: (details) {
               if (!_isMultiTouchPinching && !c.panGestureMode) {
                 c.endStroke();
               }
               _isMultiTouchPinching = false;
+              if (details.pointerCount == 0) {
+                _activePointers.clear();
+              }
             },
             onTapUp: (details) {
               if (_isMultiTouchPinching ||

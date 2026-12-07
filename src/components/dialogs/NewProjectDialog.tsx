@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, FilePlus2, X } from 'lucide-react';
 import { CANVAS_PRESETS } from '../../core/types';
 import { useEditorStore } from '../../store/editorStore';
@@ -17,6 +17,13 @@ export const NewProjectDialog: React.FC = () => {
   const [height, setHeight] = useState(32);
   const [paletteId, setPaletteId] = useState(activePaletteId);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPaletteId(activePaletteId);
+      setErrorMsg(null);
+    }
+  }, [isOpen, activePaletteId]);
 
   if (!isOpen) return null;
 

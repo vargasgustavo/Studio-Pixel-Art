@@ -2,8 +2,18 @@ part of '../main.dart';
 
 extension _BottomInspectorExt on _PixelForgeMobileHomeState {
   Widget _buildBottomInspector(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final usableHeight =
+        mq.size.height - mq.padding.top - mq.padding.bottom - mq.viewInsets.bottom;
+    if (usableHeight < 290) {
+      return const SizedBox.shrink();
+    }
+    final isCompactHeight = usableHeight < 480;
+    final inspectorHeight =
+        isCompactHeight ? math.max(106.0, usableHeight * 0.32) : 178.0;
+
     return Container(
-      height: 178,
+      height: inspectorHeight,
       decoration: BoxDecoration(
         color: widget.bgPanel,
         border: Border(top: BorderSide(color: widget.borderCol)),
@@ -11,112 +21,113 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
       child: Column(
         children: [
           // 1. DESTAQUE: Barra Rápida Imagem Real -> Pixel Art & PDI Completo (5 perfis + K-Means++)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: const BoxDecoration(
-              color: Color(0x1AF59E0B),
-              border: Border(
-                bottom: BorderSide(color: Color(0x55F59E0B)),
+          if (!isCompactHeight)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: const BoxDecoration(
+                color: Color(0x1AF59E0B),
+                border: Border(
+                  bottom: BorderSide(color: Color(0x55F59E0B)),
+                ),
               ),
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  const Icon(Icons.auto_awesome,
-                      size: 13, color: Color(0xFFF59E0B)),
-                  const SizedBox(width: 4),
-                  const Text(
-                    'DESTAQUE • Imagem Real → Pixel Art:',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFFF59E0B),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    const Icon(Icons.auto_awesome,
+                        size: 13, color: Color(0xFFF59E0B)),
+                    const SizedBox(width: 4),
+                    const Text(
+                      'DESTAQUE • Imagem Real → Pixel Art:',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFF59E0B),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  _actionChip(
-                    label: 'Importar Imagem',
-                    icon: Icons.add_photo_alternate_outlined,
-                    active: c.hasReferenceImage,
-                    onTap: () => c.loadSampleRealImage('portrait',
-                        displayMode: ReferenceDisplayMode.both),
-                  ),
-                  if (c.hasReferenceImage) ...[
+                    const SizedBox(width: 6),
                     _actionChip(
-                      label: 'Enquadrar',
-                      icon: Icons.crop,
-                      active: true,
-                      onTap: () => _showMobileImageCropDialog(context),
+                      label: 'Importar Imagem',
+                      icon: Icons.add_photo_alternate_outlined,
+                      active: c.hasReferenceImage,
+                      onTap: () => c.loadSampleRealImage('portrait',
+                          displayMode: ReferenceDisplayMode.both),
                     ),
-                    _actionChip(
-                      key: const Key('pdi-preset-clean_sprite'),
-                      label: 'Sprite Limpo',
-                      icon: Icons.cleaning_services_outlined,
-                      active: c.referencePresetId == 'clean_sprite',
-                      onTap: () => c.applyReferencePreset('clean_sprite'),
-                    ),
-                    _actionChip(
-                      key: const Key('pdi-preset-cutout_sprite'),
-                      label: 'Sem Fundo + Borda',
-                      icon: Icons.content_cut,
-                      active: c.referencePresetId == 'cutout_sprite',
-                      onTap: () => c.applyReferencePreset('cutout_sprite'),
-                    ),
-                    _actionChip(
-                      key: const Key('pdi-preset-retro_16bit'),
-                      label: '16-Bit Atkinson',
-                      icon: Icons.blur_on,
-                      active: c.referencePresetId == 'retro_16bit',
-                      onTap: () => c.applyReferencePreset('retro_16bit'),
-                    ),
-                    _actionChip(
-                      key: const Key('pdi-preset-classic_8bit'),
-                      label: '8-Bit Bayer 4×4',
-                      icon: Icons.grid_4x4,
-                      active: c.referencePresetId == 'classic_8bit',
-                      onTap: () => c.applyReferencePreset('classic_8bit'),
-                    ),
-                    _actionChip(
-                      key: const Key('pdi-preset-lineart_guide'),
-                      label: 'Lineart Edge',
-                      icon: Icons.gesture,
-                      active: c.referencePresetId == 'lineart_guide',
-                      onTap: () => c.applyReferencePreset('lineart_guide'),
-                    ),
-                    _actionChip(
-                      key: const Key('btn-extract-kmeans'),
-                      label: 'Extrair K-Means++',
-                      icon: Icons.palette_outlined,
-                      onTap: c.extractReferencePaletteToStudio,
-                    ),
-                    _actionChip(
-                      label: 'Do Lado',
-                      icon: Icons.view_sidebar_outlined,
-                      active: c.referenceDisplayMode ==
-                          ReferenceDisplayMode.sideBySide,
-                      onTap: () => c.setReferenceDisplayMode(
-                          ReferenceDisplayMode.sideBySide),
-                    ),
-                    _actionChip(
-                      label: 'Por Baixo',
-                      icon: Icons.flip_to_back,
-                      active: c.referenceDisplayMode ==
-                          ReferenceDisplayMode.underlay,
-                      onTap: () => c.setReferenceDisplayMode(
-                          ReferenceDisplayMode.underlay),
-                    ),
-                    _actionChip(
-                      label: '+ Camada',
-                      icon: Icons.layers,
-                      active: true,
-                      onTap: c.applyReferenceAsEditableLayer,
-                    ),
+                    if (c.hasReferenceImage) ...[
+                      _actionChip(
+                        label: 'Enquadrar',
+                        icon: Icons.crop,
+                        active: true,
+                        onTap: () => _showMobileImageCropDialog(context),
+                      ),
+                      _actionChip(
+                        key: const Key('pdi-preset-clean_sprite'),
+                        label: 'Sprite Limpo',
+                        icon: Icons.cleaning_services_outlined,
+                        active: c.referencePresetId == 'clean_sprite',
+                        onTap: () => c.applyReferencePreset('clean_sprite'),
+                      ),
+                      _actionChip(
+                        key: const Key('pdi-preset-cutout_sprite'),
+                        label: 'Sem Fundo + Borda',
+                        icon: Icons.content_cut,
+                        active: c.referencePresetId == 'cutout_sprite',
+                        onTap: () => c.applyReferencePreset('cutout_sprite'),
+                      ),
+                      _actionChip(
+                        key: const Key('pdi-preset-retro_16bit'),
+                        label: '16-Bit Atkinson',
+                        icon: Icons.blur_on,
+                        active: c.referencePresetId == 'retro_16bit',
+                        onTap: () => c.applyReferencePreset('retro_16bit'),
+                      ),
+                      _actionChip(
+                        key: const Key('pdi-preset-classic_8bit'),
+                        label: '8-Bit Bayer 4×4',
+                        icon: Icons.grid_4x4,
+                        active: c.referencePresetId == 'classic_8bit',
+                        onTap: () => c.applyReferencePreset('classic_8bit'),
+                      ),
+                      _actionChip(
+                        key: const Key('pdi-preset-lineart_guide'),
+                        label: 'Lineart Edge',
+                        icon: Icons.gesture,
+                        active: c.referencePresetId == 'lineart_guide',
+                        onTap: () => c.applyReferencePreset('lineart_guide'),
+                      ),
+                      _actionChip(
+                        key: const Key('btn-extract-kmeans'),
+                        label: 'Extrair K-Means++',
+                        icon: Icons.palette_outlined,
+                        onTap: c.extractReferencePaletteToStudio,
+                      ),
+                      _actionChip(
+                        label: 'Do Lado',
+                        icon: Icons.view_sidebar_outlined,
+                        active: c.referenceDisplayMode ==
+                            ReferenceDisplayMode.sideBySide,
+                        onTap: () => c.setReferenceDisplayMode(
+                            ReferenceDisplayMode.sideBySide),
+                      ),
+                      _actionChip(
+                        label: 'Por Baixo',
+                        icon: Icons.flip_to_back,
+                        active: c.referenceDisplayMode ==
+                            ReferenceDisplayMode.underlay,
+                        onTap: () => c.setReferenceDisplayMode(
+                            ReferenceDisplayMode.underlay),
+                      ),
+                      _actionChip(
+                        label: '+ Camada',
+                        icon: Icons.layers,
+                        active: true,
+                        onTap: c.applyReferenceAsEditableLayer,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
           // Inspector Tab Bar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -271,27 +282,30 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
           ),
         ),
         const SizedBox(width: 8),
-        Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _actionChip(
-              label: '+ Camada',
-              icon: Icons.add,
-              onTap: c.addLayer,
-            ),
-            const SizedBox(height: 4),
-            _actionChip(
-              label: 'Limpar',
-              icon: Icons.cleaning_services_outlined,
-              onTap: c.clearActiveCel,
-            ),
-            const SizedBox(height: 4),
-            _actionChip(
-              label: 'Excluir',
-              icon: Icons.delete_outline,
-              onTap: c.removeActiveLayer,
-            ),
-          ],
+        SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _actionChip(
+                label: '+ Camada',
+                icon: Icons.add,
+                onTap: c.addLayer,
+              ),
+              const SizedBox(height: 4),
+              _actionChip(
+                label: 'Limpar',
+                icon: Icons.cleaning_services_outlined,
+                onTap: c.clearActiveCel,
+              ),
+              const SizedBox(height: 4),
+              _actionChip(
+                label: 'Excluir',
+                icon: Icons.delete_outline,
+                onTap: c.removeActiveLayer,
+              ),
+            ],
+          ),
         ),
       ],
     );

@@ -174,7 +174,7 @@ export function executeStartupModuleTaskSync(
     }
     case 'storage_recovery': {
       if (typeof window !== 'undefined' && window.localStorage) {
-        const rawRecents = window.localStorage.getItem('pixelforge_recent_projects_v1');
+        const rawRecents = window.localStorage.getItem('pixelforge.recentProjects.v1');
         if (rawRecents) {
           const parsed = JSON.parse(rawRecents);
           if (!Array.isArray(parsed)) {
@@ -216,6 +216,8 @@ export function executeStartupModuleTaskSync(
 export function resetCorruptedLocalConfigForSafeMode(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
+    window.localStorage.removeItem('pixelforge.recentProjects.v1');
+    window.localStorage.removeItem('pixelforge.autosave.recovery.v1');
     window.localStorage.removeItem('pixelforge_recent_projects_v1');
     window.localStorage.removeItem('pixelforge_autosave_recovery_v1');
   } catch {
