@@ -403,5 +403,23 @@ void main() {
       await tester.tap(find.byKey(const Key('btn-close-mobile-help')));
       await tester.pumpAndSettle();
     });
+
+    testWidgets('Tema Claro aplica Brightness.light e contrastes corretos em Dialogs e Chips', (tester) async {
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      expect(ctrl.isDarkTheme, isTrue);
+      ctrl.toggleTheme();
+      await tester.pumpAndSettle();
+      expect(ctrl.isDarkTheme, isFalse);
+
+      final ctx = tester.element(find.byType(Scaffold).first);
+      final theme = Theme.of(ctx);
+      expect(theme.brightness, equals(Brightness.light));
+      expect(theme.scaffoldBackgroundColor, equals(StudioThemePalette.light.bgApp));
+      expect(theme.dialogTheme.backgroundColor, equals(StudioThemePalette.light.bgPanel));
+      expect(theme.chipTheme.backgroundColor, equals(StudioThemePalette.light.bgElevated));
+      expect(theme.chipTheme.labelStyle?.color, equals(StudioThemePalette.light.textPrimary));
+    });
   });
 }

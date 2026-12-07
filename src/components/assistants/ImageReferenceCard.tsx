@@ -89,15 +89,15 @@ export const ImageReferenceCard: React.FC = () => {
       aria-label="Conversor de Imagem Real para Pixel Art em Destaque"
       style={{
         background:
-          'linear-gradient(180deg, rgba(245, 158, 11, 0.10) 0%, rgba(17, 21, 31, 0.96) 100%)',
-        borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+          'linear-gradient(180deg, var(--pf-accent-soft) 0%, var(--pf-bg-panel) 100%)',
+        borderBottom: '1px solid var(--pf-border-strong)',
       }}
     >
       <div
         className="pf-assistant-card"
         style={{
           borderColor: 'var(--pf-accent)',
-          boxShadow: '0 0 14px rgba(245, 158, 11, 0.14)',
+          boxShadow: '0 0 14px var(--pf-accent-glow)',
         }}
         data-testid="image-to-pixel-assistant-card"
       >

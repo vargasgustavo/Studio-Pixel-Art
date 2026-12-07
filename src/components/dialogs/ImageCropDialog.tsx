@@ -291,7 +291,7 @@ export const ImageCropDialog: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   minHeight: '264px',
-                  backgroundColor: '#070a0f',
+                  backgroundColor: 'var(--pf-bg-viewport)',
                   borderRadius: '6px',
                   overflow: 'hidden',
                   padding: '6px',
@@ -581,7 +581,7 @@ export const ImageCropDialog: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   minHeight: '234px',
-                  backgroundColor: '#070a0f',
+                  backgroundColor: 'var(--pf-bg-viewport)',
                   borderRadius: '6px',
                   padding: '8px',
                 }}

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
+import globalCss from '../styles/global.css?raw';
 import { zoomToScale, pixelToScreenRect } from '../core/geometry/coordinates';
 import { getPixel } from '../core/raster/pixelBuffer';
 import {
@@ -292,5 +293,35 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     fireEvent.click(screen.getByTestId('help-try-action-topic-pencil-eraser-fill'));
     expect(useEditorStore.getState().isHelpDialogOpen).toBe(false);
     expect(useEditorStore.getState().activeTool).toBe('eyedropper');
+  });
+
+  it('Tema Claro sincroniza data-theme no documento e no workspace sem ser sobrescrito por data-identity', () => {
+    // Garante que identidades escuras exigem [data-theme='dark'] e nunca sobrescrevem o Tema Claro
+    expect(globalCss).not.toMatch(/\.pf-workspace\[data-identity='spirit'\]\s*\{/);
+    expect(globalCss).toContain(".pf-workspace[data-theme='dark'][data-identity='spirit']");
+    expect(globalCss).toContain(".pf-workspace[data-theme='light']");
+
+    act(() => {
+      useEditorStore.setState({ theme: 'dark' });
+    });
+
+    render(<App />);
+    const workspace = screen.getByTestId('pixelforge-workspace');
+    expect(workspace.getAttribute('data-theme')).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    act(() => {
+      useEditorStore.getState().toggleTheme();
+    });
+
+    expect(workspace.getAttribute('data-theme')).toBe('light');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    act(() => {
+      useEditorStore.getState().toggleTheme();
+    });
+
+    expect(workspace.getAttribute('data-theme')).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 });

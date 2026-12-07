@@ -77,10 +77,34 @@ class _PixelForgeMobileAppState extends State<PixelForgeMobileApp> {
       dialogTheme: DialogThemeData(
         backgroundColor: palette.bgPanel,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          color: palette.textPrimary,
+          fontSize: 15,
+          fontWeight: FontWeight.bold,
+        ),
+        contentTextStyle: TextStyle(
+          color: palette.textPrimary,
+          fontSize: 12,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(color: palette.border),
         ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: palette.bgElevated,
+        selectedColor: palette.accentSoft,
+        side: BorderSide(color: palette.border),
+        labelStyle: TextStyle(
+          color: palette.textPrimary,
+          fontSize: 11,
+        ),
+        secondaryLabelStyle: TextStyle(
+          color: palette.accent,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+        checkmarkColor: palette.accent,
       ),
       useMaterial3: true,
     );

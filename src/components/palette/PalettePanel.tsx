@@ -344,7 +344,7 @@ export const PalettePanel: React.FC = () => {
             gap: '8px',
             padding: '8px',
             borderRadius: '8px',
-            backgroundColor: 'rgba(9, 11, 16, 0.55)',
+            backgroundColor: 'var(--pf-bg-panel-header)',
             border: '1px solid var(--pf-border)',
           }}
         >

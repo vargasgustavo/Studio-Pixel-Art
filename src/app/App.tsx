@@ -28,6 +28,10 @@ export const App: React.FC = () => {
   }, [initializeNativeContext]);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       const st = useEditorStore.getState();
       if (st.isDirty && st.interactionStart === null) {

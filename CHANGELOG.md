@@ -2,6 +2,18 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.2.1] - 2026-12-07
+### Correção Completa do Tema Claro (Desktop & Mobile Android)
+- **Desktop — Bug Crítico de Especificidade CSS Corrigido:**
+  - `.pf-workspace[data-identity='spirit']` possuía especificidade maior (`0,2,0`) que `[data-theme='light']` (`0,1,0`), mantendo todo o aplicativo Desktop escuro mesmo ao ativar o Tema Claro. Os temas escuros de identidade agora são escopados em `.pf-workspace[data-theme='dark'][data-identity='...']` e o Tema Claro agora usa `:root[data-theme='light'], [data-theme='light'], .pf-workspace[data-theme='light']` com destaque unificado Coral Rubi (`#e11d48`) e `--pf-on-accent: #ffffff`.
+  - `App.tsx` sincroniza `document.documentElement.setAttribute('data-theme', theme)` automaticamente na inicialização e em cada alternância.
+  - Removidos fundos/cores escuras fixas em `.pf-viewport-toast`, `.pf-play-btn`, `.pf-btn--primary`, `.pf-help-nav-btn--active`, `.pf-boot-res-pill`, `PixelBootScreen.tsx`, `ImageReferenceCard.tsx`, `PalettePanel.tsx` e `ImageCropDialog.tsx`.
+- **Mobile Android — Contraste & Polimento do Tema Claro (*Slate Clean*):**
+  - `ThemeData` agora define `dialogTheme` (`titleTextStyle`/`contentTextStyle`) e `chipTheme` (`ActionChip`/`ChoiceChip`) com contraste explícito para o Tema Claro.
+  - Sombra da Splash Screen adaptada dinamicamente ao Tema Claro (`0x280F172A`).
+- **Regressão Automatizada:**
+  - Suíte expandida para **150 testes automatizados** (`93` Vitest + `6` Rust + `51` Flutter), incluindo proteção estática de especificidade CSS no Desktop e validação de `ThemeData` / `Dialog` / `Chip` no Mobile.
+
 ## [2.2.0] - 2026-12-07
 ### Atalhos ABNT2 Aprimorados, Gestos Multi-Toque Refinados & Tutoriais Interativos (Desktop e Mobile)
 - **Mapeamento de Teclas Desktop (100% Compatível com ABNT2):**

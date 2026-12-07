@@ -367,7 +367,10 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({
             isErrorOrTimeout ? 'rgba(239, 68, 68, 0.65)' : 'rgba(244, 63, 94, 0.35)'
           }`,
           borderRadius: '16px',
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+          boxShadow:
+            themeMode === 'light'
+              ? '0 18px 42px rgba(15, 23, 42, 0.18)'
+              : '0 20px 50px rgba(0, 0, 0, 0.75)',
           color: palette.textPrimary,
         }}
       >

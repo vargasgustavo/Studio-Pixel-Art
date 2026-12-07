@@ -159,9 +159,11 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                           : borderPrimary,
                       width: 1.2,
                     ),
-                    boxShadow: const [
+                    boxShadow: [
                       BoxShadow(
-                        color: Color(0x88000000),
+                        color: dark
+                            ? const Color(0x88000000)
+                            : const Color(0x280F172A),
                         blurRadius: 36,
                       ),
                     ],
@@ -185,7 +187,7 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                                   color: palette.turquoise.withValues(alpha: 0.45)),
                             ),
                             child: Text(
-                              'PIXELFORGE • v2.2.0',
+                              'PIXELFORGE • v2.2.1',
                               style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 9.5,
