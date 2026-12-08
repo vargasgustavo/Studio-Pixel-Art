@@ -206,6 +206,7 @@ class PixelCanvasPainter extends CustomPainter {
   final DirtyRect? selectionRect;
   final double scale;
   final bool showGrid;
+  final bool tilemapMode;
   final bool isDark;
   final int renderRevision;
 
@@ -223,6 +224,7 @@ class PixelCanvasPainter extends CustomPainter {
     this.selectionRect,
     required this.scale,
     required this.showGrid,
+    this.tilemapMode = false,
     required this.isDark,
     this.renderRevision = 0,
   });
@@ -268,6 +270,32 @@ class PixelCanvasPainter extends CustomPainter {
     final nearestPaint = Paint()
       ..filterQuality = FilterQuality.none
       ..isAntiAlias = false;
+
+    // 1.2. Modo Tilemap 3×3 (Textura Contínua Seamless ao Vivo — 8 cópias ao redor via GPU)
+    if (tilemapMode) {
+      final tileBgPaint = Paint()
+        ..color = palette.checkerA.withValues(alpha: 0.65);
+      final tileImgPaint = Paint()
+        ..filterQuality = FilterQuality.none
+        ..isAntiAlias = false
+        ..color = const Color.fromRGBO(255, 255, 255, 0.72);
+      final tileBorderPaint = Paint()
+        ..color = palette.border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0;
+
+      for (var oy = -1; oy <= 1; oy++) {
+        for (var ox = -1; ox <= 1; ox++) {
+          if (ox == 0 && oy == 0) continue;
+          final r = dstCanvasRect.shift(
+            Offset(ox * dstCanvasRect.width, oy * dstCanvasRect.height),
+          );
+          canvas.drawRect(r, tileBgPaint);
+          _drawLayer(canvas, composited, compositedImage, r, tileImgPaint);
+          canvas.drawRect(r, tileBorderPaint);
+        }
+      }
+    }
 
     // 1.5. Imagem de Referência POR BAIXO do Quadro (Tracing com recorte sincronizado)
     if (referenceUnderlay != null) {
@@ -391,7 +419,12 @@ class PixelCanvasPainter extends CustomPainter {
         if (px.a == 0) continue;
         pxPaint.color = px.toColor();
         canvas.drawRect(
-          Rect.fromLTWH(x * scale, y * scale, scale, scale),
+          Rect.fromLTWH(
+            dstRect.left + x * scale,
+            dstRect.top + y * scale,
+            scale,
+            scale,
+          ),
           pxPaint,
         );
       }
@@ -403,6 +436,7 @@ class PixelCanvasPainter extends CustomPainter {
     return oldDelegate.renderRevision != renderRevision ||
         oldDelegate.scale != scale ||
         oldDelegate.showGrid != showGrid ||
+        oldDelegate.tilemapMode != tilemapMode ||
         oldDelegate.isDark != isDark ||
         oldDelegate.referenceOpacity != referenceOpacity ||
         oldDelegate.compositedImage != compositedImage ||
@@ -414,4 +448,81 @@ class PixelCanvasPainter extends CustomPainter {
         oldDelegate.overlay != overlay ||
         oldDelegate.referenceUnderlay != referenceUnderlay;
   }
+}
+
+/// Lupa de Dedo (Finger Loupe) — amplia a vizinhança 9×9 em volta do pixel sob o dedo.
+class FingerLoupePainter extends CustomPainter {
+  final PixelBuffer buffer;
+  final int centerX;
+  final int centerY;
+  final bool isDark;
+  final Color accentColor;
+  final int renderRevision;
+
+  FingerLoupePainter({
+    required this.buffer,
+    required this.centerX,
+    required this.centerY,
+    required this.isDark,
+    required this.accentColor,
+    required this.renderRevision,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const gridCells = 9;
+    const half = gridCells ~/ 2;
+    final cellW = size.width / gridCells;
+    final cellH = size.height / gridCells;
+    final palette = StudioThemePalette.of(isDark);
+
+    final checkerA = Paint()..color = palette.checkerA;
+    final checkerB = Paint()..color = palette.checkerB;
+    final outOfBoundsPaint = Paint()..color = palette.bgViewport;
+    final pxPaint = Paint()..style = PaintingStyle.fill;
+    final gridPaint = Paint()
+      ..color = palette.border.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.6;
+
+    for (var gy = 0; gy < gridCells; gy++) {
+      for (var gx = 0; gx < gridCells; gx++) {
+        final px = centerX - half + gx;
+        final py = centerY - half + gy;
+        final rect = Rect.fromLTWH(gx * cellW, gy * cellH, cellW, cellH);
+
+        if (!buffer.isWithinBounds(px, py)) {
+          canvas.drawRect(rect, outOfBoundsPaint);
+        } else {
+          canvas.drawRect(rect, ((px + py) & 1) == 0 ? checkerA : checkerB);
+          final color = buffer.getPixel(px, py);
+          if (color.a > 0) {
+            pxPaint.color = color.toColor();
+            canvas.drawRect(rect, pxPaint);
+          }
+        }
+        canvas.drawRect(rect, gridPaint);
+      }
+    }
+
+    // Mira central exata no pixel sob o dedo
+    final centerRect = Rect.fromLTWH(half * cellW, half * cellH, cellW, cellH);
+    final outerCross = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4;
+    final innerCross = Paint()
+      ..color = accentColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    canvas.drawRect(centerRect.deflate(0.5), outerCross);
+    canvas.drawRect(centerRect.deflate(1.2), innerCross);
+  }
+
+  @override
+  bool shouldRepaint(covariant FingerLoupePainter oldDelegate) =>
+      oldDelegate.centerX != centerX ||
+      oldDelegate.centerY != centerY ||
+      oldDelegate.renderRevision != renderRevision ||
+      oldDelegate.isDark != isDark;
 }

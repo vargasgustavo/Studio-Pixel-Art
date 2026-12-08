@@ -104,6 +104,7 @@ export interface EditorState {
   // Ferramentas, Seleções, Simetria e Cores (Fase 6)
   activeTool: ToolId;
   brushSize: number;
+  pixelPerfect: boolean;
   shapeFilled: boolean;
   symmetryMode: SymmetryMode;
   selectionRect: DirtyRect | null;
@@ -122,6 +123,7 @@ export interface EditorState {
   zoom: number;
   pan: Point2D;
   showGrid: boolean;
+  tilemapMode: boolean;
   showOnionSkin: boolean;
   onionSkinConfig: OnionSkinConfig;
   cursorPosition: Point2D | null;
@@ -208,7 +210,8 @@ export interface EditorState {
   openProjectFromPath: (filePath: string) => Promise<{ ok: boolean; error?: string }>;
   exportActiveFramePng: (
     scale?: number,
-    filePath?: string
+    filePath?: string,
+    backgroundColor?: RGBA | null
   ) => Promise<{ ok: boolean; pngBytes?: Uint8Array; filePath?: string; error?: string }>;
   importPngBytes: (
     pngBytes: Uint8Array,
@@ -236,6 +239,8 @@ export interface EditorState {
   // Ações de Ferramentas, Paletas e Cores (Fase 6)
   setActiveTool: (tool: ToolId) => void;
   setBrushSize: (size: number) => void;
+  setPixelPerfect: (enabled: boolean) => void;
+  togglePixelPerfect: () => void;
   setShapeFilled: (filled: boolean) => void;
   setSymmetryMode: (mode: SymmetryMode) => void;
   setPrimaryColor: (color: RGBA) => void;
@@ -252,7 +257,7 @@ export interface EditorState {
   replaceColorGlobal: (
     fromColor: RGBA,
     toColor: RGBA,
-    scope?: 'cel' | 'document'
+    scope?: 'cel' | 'frame' | 'document'
   ) => number;
   quantizeActiveCelColors: (maxColors: number) => RGBA[];
 
@@ -277,6 +282,7 @@ export interface EditorState {
   setPan: (pan: Point2D) => void;
   panBy: (dx: number, dy: number) => void;
   toggleGrid: () => void;
+  toggleTilemapMode: () => void;
   toggleOnionSkin: () => void;
   setOnionSkinConfig: (partial: Partial<OnionSkinConfig>) => void;
   setCursorPosition: (pos: Point2D | null) => void;
@@ -355,7 +361,9 @@ export interface EditorState {
 
   // Ações de Exportação para Jogos (Fase 9)
   exportAnimatedGif: (
-    filePath?: string
+    filePath?: string,
+    scale?: number,
+    backgroundColor?: RGBA | null
   ) => Promise<{ ok: boolean; gifBytes?: Uint8Array; filePath?: string; error?: string }>;
   exportSpritesheetBundle: (
     config: SpritesheetConfig,
@@ -368,7 +376,8 @@ export interface EditorState {
     error?: string;
   }>;
   exportPngSequenceFiles: (
-    scale?: number
+    scale?: number,
+    backgroundColor?: RGBA | null
   ) => Promise<{ ok: boolean; items?: PngSequenceItem[]; error?: string }>;
 
   // Ações de Gestão de Assets e Compatibilidade Aseprite (Fase 10)

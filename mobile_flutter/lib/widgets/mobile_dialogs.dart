@@ -233,6 +233,9 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     final jsonCtrl = TextEditingController(text: exported);
     String exportFeedback = '';
     bool feedbackIsError = false;
+    int exportScale = 4;
+    bool useSolidBg = false;
+    RGBA solidBgColor = const RGBA(20, 16, 28);
     final slug = _safeFileSlug(c.document.name);
 
     try {
@@ -364,6 +367,70 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                       ),
                       const SizedBox(height: 6),
                       Wrap(
+                        spacing: 5,
+                        runSpacing: 5,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Escala PNG/GIF (${c.width * exportScale}×${c.height * exportScale}px):',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: t.textSecondary,
+                            ),
+                          ),
+                          for (final sc in ProToolsEngine.allowedExportScales)
+                            ChoiceChip(
+                              key: Key('mobile-export-scale-${sc}x'),
+                              label: Text('${sc}x',
+                                  style: const TextStyle(fontSize: 10)),
+                              selected: exportScale == sc,
+                              onSelected: (_) =>
+                                  setDialogState(() => exportScale = sc),
+                            ),
+                          ChoiceChip(
+                            key: const Key('mobile-export-solid-bg'),
+                            label: Text(
+                              useSolidBg ? 'Fundo: Sólido' : 'Fundo: Transp.',
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            selected: useSolidBg,
+                            onSelected: (_) =>
+                                setDialogState(() => useSolidBg = !useSolidBg),
+                          ),
+                        ],
+                      ),
+                      if (useSolidBg) ...[
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            for (final bgOpt in [
+                              ('Escuro', const RGBA(20, 16, 28)),
+                              ('Branco', const RGBA(255, 255, 255)),
+                              ('Preto', const RGBA(0, 0, 0)),
+                              ('Primária', c.primaryColor),
+                            ])
+                              ActionChip(
+                                avatar: Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: bgOpt.$2.toColor(),
+                                    borderRadius: BorderRadius.circular(3),
+                                    border: Border.all(color: t.border),
+                                  ),
+                                ),
+                                label: Text(bgOpt.$1,
+                                    style: const TextStyle(fontSize: 9.5)),
+                                onPressed: () => setDialogState(
+                                    () => solidBgColor = bgOpt.$2),
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Wrap(
                         spacing: 6,
                         runSpacing: 6,
                         children: [
@@ -371,20 +438,21 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                             key: const Key('btn-mobile-export-png'),
                             avatar:
                                 const Icon(Icons.image_outlined, size: 15),
-                            label: const Text('Frame PNG',
-                                style: TextStyle(fontSize: 10.5)),
+                            label: Text('Frame PNG (${exportScale}x)',
+                                style: const TextStyle(fontSize: 10.5)),
                             onPressed: () async {
-                              final pngBytes =
-                                  PngSpritesheetExporter.encodePngRgba(
-                                c.compositedFrameBuffer,
-                                scale: 1,
+                              final pngBytes = c.exportActiveFramePngBytes(
+                                scale: exportScale,
+                                backgroundColor:
+                                    useSolidBg ? solidBgColor : null,
                               );
                               final msg = await _saveOrFallbackExport(
-                                suggestedName: '$slug.png',
+                                suggestedName: '${slug}_${exportScale}x.png',
                                 mimeType: 'image/png',
                                 bytes: pngBytes,
                                 clipboardFallbackText: base64Encode(pngBytes),
-                                successLabel: 'Frame PNG',
+                                successLabel:
+                                    'Frame PNG (${c.width * exportScale}×${c.height * exportScale}px)',
                               );
                               setDialogState(() {
                                 exportFeedback = msg;
@@ -396,16 +464,21 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                             key: const Key('btn-mobile-export-gif'),
                             avatar:
                                 const Icon(Icons.gif_box_outlined, size: 15),
-                            label: const Text('GIF89a',
-                                style: TextStyle(fontSize: 10.5)),
+                            label: Text('GIF89a (${exportScale}x)',
+                                style: const TextStyle(fontSize: 10.5)),
                             onPressed: () async {
-                              final bytes = c.exportAnimatedGifBytes();
+                              final bytes = c.exportAnimatedGifBytes(
+                                scale: exportScale,
+                                backgroundColor:
+                                    useSolidBg ? solidBgColor : null,
+                              );
                               final msg = await _saveOrFallbackExport(
-                                suggestedName: '$slug.gif',
+                                suggestedName: '${slug}_${exportScale}x.gif',
                                 mimeType: 'image/gif',
                                 bytes: bytes,
                                 clipboardFallbackText: base64Encode(bytes),
-                                successLabel: 'GIF89a Animado',
+                                successLabel:
+                                    'GIF89a (${c.width * exportScale}×${c.height * exportScale}px)',
                               );
                               setDialogState(() {
                                 exportFeedback = msg;
@@ -1084,10 +1157,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                 summary:
                                     'Paridade completa com o Desktop: edite regiões isoladas, mescle camadas com Blend Modes e crie harmonias de cor:',
                                 steps: [
-                                  'Seleção Retangular: arraste sobre a área desejada e use Copiar, Recortar, Colar, Mover Seleção ou Apagar nos chips contextuais.',
-                                  'Camadas Completas: na aba Camadas, ajuste Opacidade (0–100%), Blend Mode (Normal, Multiply, Add, Overlay), Renomear, Duplicar, Subir/Descer e Mesclar ↓.',
-                                  'Círculo Cromático Avançado: na aba Paleta, digite códigos #HEX, ajuste Saturação/Brilho, toque nas 5 Harmonias clicáveis ou use "Reduzir 8 cores" (K-Means++).',
-                                  'Toque no indicador de dimensões (ex.: 32×32px) no topo para expandir o quadro preservando toda a arte.',
+                                  'Lupa de Dedo (Topo): mostra automaticamente uma lupa 9×9 ampliada no canto oposto ao dedo enquanto você desenha — nunca mais o dedo tampa o pixel!',
+                                  'Lápis Pixel Perfect & Tilemap 3×3 (Topo): ative Pixel Perfect para eliminar pixels duplos em "L" nas curvas e Tilemap 3×3 para criar pisos e texturas contínuas ao vivo.',
+                                  'Substituir Cor Global (Paleta): escolha o escopo (Camada, Frame ou Animação) e toque em "Trocar #HEX→#HEX" para recolorir tudo em 1 toque.',
+                                  'Exportação 1x–16x (Arquivos): exporte Frame PNG e GIF89a em até 16x Nearest-Neighbor com fundo transparente ou sólido — nítido no WhatsApp, Discord e Instagram!',
                                 ],
                                 tip:
                                     'Na aba Assistentes, escolha também a Direção da Luz (↖ ↑ ↗ ← →) antes de tocar em "Sombrear".',

@@ -156,6 +156,8 @@ const SHORTCUT_GROUPS: {
       { keys: ['Tab'], action: 'Recolher / Expandir Painel Lateral (ou Ctrl+\\)', matchIds: ['Tab', 'Ctrl+\\'] },
       { keys: ['Shift', 'T'], action: 'Recolher / Expandir Linha do Tempo (ou ~)', matchIds: ['Shift+T', '`', '~'] },
       { keys: ['Alt', 'T'], action: 'Alternar Tema Escuro ↔ Claro', matchIds: ['Alt+T'] },
+      { keys: ['Alt', 'P'], action: 'Alternar Lápis Pixel Perfect (Sem "L" duplos)', matchIds: ['Alt+P'] },
+      { keys: ['Alt', 'M'], action: 'Alternar Modo Tilemap 3×3 Contínuo', matchIds: ['Alt+M'] },
       { keys: ['Alt', 'A'], action: 'Desenhar Referência Direto no Quadro', matchIds: ['Alt+A'] },
       { keys: ['Alt', 'Shift', 'A'], action: 'Auto-Desenhar Referência (Animado)', matchIds: ['Alt+Shift+A'] },
     ],

@@ -4,6 +4,7 @@ import 'package:pixelforge_mobile/core/android_file_bridge.dart';
 import 'package:pixelforge_mobile/core/pdi_engine.dart';
 import 'package:pixelforge_mobile/core/pixel_buffer.dart';
 import 'package:pixelforge_mobile/core/png_spritesheet_exporter.dart';
+import 'package:pixelforge_mobile/core/pro_tools.dart';
 import 'package:pixelforge_mobile/core/reference_auto_draw.dart';
 import 'package:pixelforge_mobile/main.dart';
 import 'package:pixelforge_mobile/state/editor_controller.dart';
@@ -529,6 +530,80 @@ void main() {
       );
       ctrl.loadReferenceImageBuffer(refBuf, 'AutoImport_Mobile');
       expect(ctrl.document.layers.length, equals(beforeAnimLayers + 1));
+    });
+
+    testWidgets('Pacote v2.4.0 Mobile: Pixel Perfect, Color Replace, Tilemap 3×3, Lupa de Dedo e Exportação 4x + Fundo Sólido', (tester) async {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Teste_Pro_Mobile_v240', newWidth: 8, newHeight: 8);
+      await _pumpPastSplash(tester, ctrl);
+
+      // 1. Toggles da TopBar (Pixel Perfect, Tilemap 3×3, Lupa de Dedo)
+      expect(ctrl.pixelPerfect, isFalse);
+      expect(ctrl.tilemapMode, isFalse);
+      expect(ctrl.showFingerLoupe, isTrue);
+
+      final ppBtn = find.byKey(const Key('btn-mobile-pixel-perfect'));
+      await tester.ensureVisible(ppBtn);
+      await tester.tap(ppBtn);
+      await tester.pump();
+      expect(ctrl.pixelPerfect, isTrue);
+
+      final tileBtn = find.byKey(const Key('btn-mobile-tilemap'));
+      await tester.ensureVisible(tileBtn);
+      await tester.tap(tileBtn);
+      await tester.pump();
+      expect(ctrl.tilemapMode, isTrue);
+
+      // Traço livre com Pixel Perfect remove o canto em "L" (1,0)
+      const red = RGBA(220, 40, 60);
+      const cyan = RGBA(10, 210, 230);
+      ctrl.setActiveTool(MobileToolId.pencil);
+      ctrl.setBrushSize(1);
+      ctrl.setPrimaryColor(red);
+      ctrl.beginStroke(0, 0);
+      ctrl.updateStroke(1, 0);
+      ctrl.updateStroke(1, 1);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(0, 0), equals(red));
+      expect(ctrl.compositedFrameBuffer.getPixel(1, 0).a, equals(0));
+      expect(ctrl.compositedFrameBuffer.getPixel(1, 1), equals(red));
+
+      // 2. Color Replace em 3 escopos (frame vs document) + Undo
+      ctrl.addFrame();
+      ctrl.beginStroke(2, 2);
+      ctrl.endStroke();
+      ctrl.selectFrame(ctrl.document.frames.first.id);
+      ctrl.replaceColorGlobal(
+        fromColor: red,
+        toColor: cyan,
+        scope: MobileReplaceScope.frame,
+      );
+      expect(ctrl.compositedFrameBuffer.getPixel(0, 0), equals(cyan));
+      ctrl.selectFrame(ctrl.document.frames[1].id);
+      expect(ctrl.compositedFrameBuffer.getPixel(2, 2), equals(red));
+      ctrl.replaceColorGlobal(
+        fromColor: red,
+        toColor: cyan,
+        scope: MobileReplaceScope.document,
+      );
+      expect(ctrl.compositedFrameBuffer.getPixel(2, 2), equals(cyan));
+      ctrl.undo();
+      expect(ctrl.compositedFrameBuffer.getPixel(2, 2), equals(red));
+
+      // 3. Exportação PNG e GIF escalada 4x (32×32) com fundo sólido
+      const solidBg = RGBA(20, 16, 28);
+      final png4x = ctrl.exportActiveFramePngBytes(scale: 4, backgroundColor: solidBg);
+      // IHDR width/height bytes 16..23 (big-endian)
+      final pngW = (png4x[16] << 24) | (png4x[17] << 16) | (png4x[18] << 8) | png4x[19];
+      final pngH = (png4x[20] << 24) | (png4x[21] << 16) | (png4x[22] << 8) | png4x[23];
+      expect(pngW, equals(32));
+      expect(pngH, equals(32));
+
+      final gif4x = ctrl.exportAnimatedGifBytes(scale: 4, backgroundColor: solidBg);
+      final gifW = gif4x[6] | (gif4x[7] << 8);
+      final gifH = gif4x[8] | (gif4x[9] << 8);
+      expect(gifW, equals(32));
+      expect(gifH, equals(32));
     });
   });
 }

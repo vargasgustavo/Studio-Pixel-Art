@@ -662,6 +662,36 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 onTap: () => _showChromaticWheelDialog(context),
               ),
               const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-replace-scope'),
+                label: switch (_replaceScope) {
+                  MobileReplaceScope.cel => 'Escopo: Camada',
+                  MobileReplaceScope.frame => 'Escopo: Frame',
+                  MobileReplaceScope.document => 'Escopo: Animação',
+                },
+                icon: Icons.tune,
+                onTap: () => _refreshUi(() {
+                  _replaceScope = switch (_replaceScope) {
+                    MobileReplaceScope.cel => MobileReplaceScope.frame,
+                    MobileReplaceScope.frame => MobileReplaceScope.document,
+                    MobileReplaceScope.document => MobileReplaceScope.cel,
+                  };
+                }),
+              ),
+              const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-replace-color'),
+                label:
+                    'Trocar ${c.primaryColor.toHex()}→${c.secondaryColor.toHex()}',
+                icon: Icons.find_replace_rounded,
+                active: true,
+                onTap: () => c.replaceColorGlobal(
+                  fromColor: c.primaryColor,
+                  toColor: c.secondaryColor,
+                  scope: _replaceScope,
+                ),
+              ),
+              const SizedBox(width: 4),
               for (final preset in c.palettes)
                 Padding(
                   padding: const EdgeInsets.only(right: 4),

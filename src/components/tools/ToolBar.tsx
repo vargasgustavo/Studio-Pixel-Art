@@ -44,6 +44,7 @@ const SYMMETRY_LABELS: Record<SymmetryMode, string> = {
 export const ToolBar: React.FC = () => {
   const activeTool = useEditorStore((s) => s.activeTool);
   const brushSize = useEditorStore((s) => s.brushSize);
+  const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
   const primaryColor = useEditorStore((s) => s.primaryColor);
@@ -52,6 +53,7 @@ export const ToolBar: React.FC = () => {
 
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
   const setBrushSize = useEditorStore((s) => s.setBrushSize);
+  const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
   const setShapeFilled = useEditorStore((s) => s.setShapeFilled);
   const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
   const flipActiveTarget = useEditorStore((s) => s.flipActiveTarget);
@@ -133,6 +135,18 @@ export const ToolBar: React.FC = () => {
             {SYMMETRY_LABELS[symmetryMode]}
           </button>
         </div>
+        <button
+          type="button"
+          className={`pf-brush-btn ${pixelPerfect ? 'pf-brush-btn--active' : ''}`}
+          style={{ width: '100%', marginTop: '4px', fontSize: '9.5px' }}
+          onClick={togglePixelPerfect}
+          aria-pressed={pixelPerfect}
+          aria-label="Alternar traço Pixel Perfect"
+          data-testid="toggle-pixel-perfect-btn"
+          title="Lápis Pixel Perfect [Alt+P]: remove pixels duplos em L automaticamente em traços 1px"
+        >
+          {pixelPerfect ? 'PP: ON' : 'Pixel Perf'}
+        </button>
       </div>
 
       <div className="pf-toolbar__divider" />

@@ -131,6 +131,19 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               final pt = _globalToCanvasPixel(details.focalPoint,
                   clampToBounds: false);
               if (pt != null) {
+                final stageBox =
+                    _stageAreaKey.currentContext?.findRenderObject();
+                final stageW =
+                    (stageBox is RenderBox && stageBox.hasSize) ? stageBox.size.width : 360.0;
+                final localX = (stageBox is RenderBox && stageBox.hasSize)
+                    ? stageBox.globalToLocal(details.focalPoint).dx
+                    : details.focalPoint.dx;
+                if (c.showFingerLoupe) {
+                  _refreshUi(() {
+                    _loupePixel = pt;
+                    _loupeOnRight = localX < stageW * 0.55;
+                  });
+                }
                 c.beginStroke(pt.x, pt.y);
               }
             },
@@ -180,12 +193,28 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               final pt =
                   _globalToCanvasPixel(details.focalPoint, clampToBounds: true);
               if (pt != null) {
+                if (c.showFingerLoupe) {
+                  final stageBox =
+                      _stageAreaKey.currentContext?.findRenderObject();
+                  final stageW =
+                      (stageBox is RenderBox && stageBox.hasSize) ? stageBox.size.width : 360.0;
+                  final localX = (stageBox is RenderBox && stageBox.hasSize)
+                      ? stageBox.globalToLocal(details.focalPoint).dx
+                      : details.focalPoint.dx;
+                  _refreshUi(() {
+                    _loupePixel = pt;
+                    _loupeOnRight = localX < stageW * 0.55;
+                  });
+                }
                 c.updateStroke(pt.x, pt.y);
               }
             },
             onScaleEnd: (details) {
               if (!_isMultiTouchPinching && !c.panGestureMode) {
                 c.endStroke();
+              }
+              if (_loupePixel != null) {
+                _refreshUi(() => _loupePixel = null);
               }
               _isMultiTouchPinching = false;
               if (details.pointerCount == 0) {
@@ -218,6 +247,9 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               if (pt != null) {
                 c.cancelPendingStroke();
                 HapticFeedback.heavyImpact();
+                if (c.showFingerLoupe) {
+                  _refreshUi(() => _loupePixel = pt);
+                }
                 c.sampleColorAt(pt.x, pt.y);
               }
             },
@@ -226,7 +258,15 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               final pt = _globalToCanvasPixel(details.globalPosition,
                   clampToBounds: false);
               if (pt != null) {
+                if (c.showFingerLoupe) {
+                  _refreshUi(() => _loupePixel = pt);
+                }
                 c.sampleColorAt(pt.x, pt.y);
+              }
+            },
+            onLongPressEnd: (_) {
+              if (_loupePixel != null) {
+                _refreshUi(() => _loupePixel = null);
               }
             },
             child: ClipRect(
@@ -406,6 +446,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                                 selectionRect: c.selectionRect,
                                 scale: c.zoomScale,
                                 showGrid: c.showGrid,
+                                tilemapMode: c.tilemapMode,
                                 isDark: t.isDark,
                                 renderRevision: c.renderRevision,
                               ),
@@ -420,6 +461,84 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
             ),
           ),
         ),
+
+        // Lupa de Dedo (Finger Loupe) — amplia 9×9 pixels ao redor do toque em tempo real
+        if (c.showFingerLoupe && _loupePixel != null && !_isMultiTouchPinching)
+          Positioned(
+            top: 46,
+            left: _loupeOnRight ? null : 10,
+            right: _loupeOnRight ? 10 : null,
+            child: IgnorePointer(
+              child: Container(
+                key: const Key('mobile-finger-loupe'),
+                width: 96,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: t.bgHud,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: t.accent, width: 1.6),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: t.isDark ? 0.6 : 0.22),
+                      blurRadius: 14,
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: 86,
+                        height: 86,
+                        child: CustomPaint(
+                          painter: FingerLoupePainter(
+                            buffer: c.compositedFrameBuffer,
+                            centerX: _loupePixel!.x,
+                            centerY: _loupePixel!.y,
+                            isDark: t.isDark,
+                            accentColor: t.accent,
+                            renderRevision: c.renderRevision,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: c.compositedFrameBuffer
+                                    .isWithinBounds(_loupePixel!.x, _loupePixel!.y)
+                                ? c.compositedFrameBuffer
+                                    .getPixel(_loupePixel!.x, _loupePixel!.y)
+                                    .toColor()
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(2),
+                            border: Border.all(color: t.border),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '(${_loupePixel!.x},${_loupePixel!.y})',
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
 
         // Banner ao vivo durante Auto-Desenho Animado da Referência
         if (c.isAutoDrawingReference)

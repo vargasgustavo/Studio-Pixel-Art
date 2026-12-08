@@ -157,6 +157,33 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                           onTap: c.toggleOnionSkin,
                         ),
                         _topIconBtn(
+                          key: const Key('btn-mobile-pixel-perfect'),
+                          icon: Icons.auto_fix_normal,
+                          tooltip: c.pixelPerfect
+                              ? 'Pixel Perfect: ON (Remove "L" duplos)'
+                              : 'Pixel Perfect: OFF',
+                          active: c.pixelPerfect,
+                          onTap: c.togglePixelPerfect,
+                        ),
+                        _topIconBtn(
+                          key: const Key('btn-mobile-tilemap'),
+                          icon: Icons.apps_rounded,
+                          tooltip: c.tilemapMode
+                              ? 'Tilemap 3×3: ON (Textura Contínua)'
+                              : 'Tilemap 3×3: OFF',
+                          active: c.tilemapMode,
+                          onTap: c.toggleTilemapMode,
+                        ),
+                        _topIconBtn(
+                          key: const Key('btn-mobile-finger-loupe'),
+                          icon: Icons.search_rounded,
+                          tooltip: c.showFingerLoupe
+                              ? 'Lupa de Dedo: ON'
+                              : 'Lupa de Dedo: OFF',
+                          active: c.showFingerLoupe,
+                          onTap: c.toggleFingerLoupe,
+                        ),
+                        _topIconBtn(
                           key: const Key('btn-toggle-timeline'),
                           icon: Icons.movie_filter_outlined,
                           tooltip: _timelineCollapsed

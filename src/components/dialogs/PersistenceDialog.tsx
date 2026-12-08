@@ -15,6 +15,7 @@ import {
   type EngineExportPreset,
   type SpritesheetLayoutMode,
 } from '../../core/io/spritesheetExporter';
+import { hexToRgba } from '../../core/palettes/defaultPalettes';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
 
 export const PersistenceDialog: React.FC = () => {
@@ -43,8 +44,13 @@ export const PersistenceDialog: React.FC = () => {
   );
   const [openPath, setOpenPath] = useState('');
   const [pngScale, setPngScale] = useState(1);
+  const [gifScale, setGifScale] = useState(4);
+  const [useSolidBg, setUseSolidBg] = useState(false);
+  const [solidBgHex, setSolidBgHex] = useState('#14101C');
   const [pngPath, setPngPath] = useState(`${projectName}.png`);
   const [importMode, setImportMode] = useState<'layer' | 'document'>('layer');
+  const width = useEditorStore((s) => s.width);
+  const height = useEditorStore((s) => s.height);
 
   // Configurações de Spritesheet e Engines (Fase 9: RF-085..RF-092)
   const [layoutMode, setLayoutMode] = useState<SpritesheetLayoutMode>('grid');
@@ -172,13 +178,15 @@ export const PersistenceDialog: React.FC = () => {
     }
   };
 
+  const resolveExportBg = () => (useSolidBg ? hexToRgba(solidBgHex) : null);
+
   const handleExportPng = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await exportActiveFramePng(pngScale, pngPath);
+    const res = await exportActiveFramePng(pngScale, pngPath, resolveExportBg());
     if (res.ok) {
       setFeedback({
         type: 'ok',
-        text: `PNG exportado em "${res.filePath}" (${res.pngBytes?.byteLength ?? 0} bytes, ${pngScale}x).`,
+        text: `PNG exportado em "${res.filePath}" (${width * pngScale}×${height * pngScale}px, ${pngScale}x).`,
       });
     } else {
       setFeedback({ type: 'err', text: res.error ?? 'Erro ao exportar PNG.' });
@@ -205,11 +213,11 @@ export const PersistenceDialog: React.FC = () => {
   };
 
   const handleExportGif = async () => {
-    const res = await exportAnimatedGif(`${projectName}.gif`);
+    const res = await exportAnimatedGif(`${projectName}_${gifScale}x.gif`, gifScale, resolveExportBg());
     if (res.ok) {
       setFeedback({
         type: 'ok',
-        text: `GIF animado exportado: "${res.filePath}" (${res.gifBytes?.byteLength ?? 0} bytes).`,
+        text: `GIF animado exportado: "${res.filePath}" (${width * gifScale}×${height * gifScale}px, ${gifScale}x, ${res.gifBytes?.byteLength ?? 0} bytes).`,
       });
     } else {
       setFeedback({ type: 'err', text: res.error ?? 'Erro ao exportar GIF.' });
@@ -217,7 +225,7 @@ export const PersistenceDialog: React.FC = () => {
   };
 
   const handleExportPngSequence = async () => {
-    const res = await exportPngSequenceFiles(pngScale);
+    const res = await exportPngSequenceFiles(pngScale, resolveExportBg());
     if (res.ok && res.items) {
       setFeedback({
         type: 'ok',
@@ -260,6 +268,56 @@ export const PersistenceDialog: React.FC = () => {
               <Save size={14} />
               <span>Salvar Projeto (.pxforge Atômico)</span>
             </div>
+            {/* Escala GIF & Fundo Sólido para Redes Sociais / WhatsApp / Discord */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 8px',
+                borderRadius: '5px',
+                backgroundColor: 'var(--pf-bg-panel)',
+                border: '1px solid var(--pf-border)',
+                fontSize: '10.5px',
+              }}
+            >
+              <label htmlFor="pf-gif-scale" style={{ fontWeight: 600 }}>
+                Escala GIF:
+              </label>
+              <select
+                id="pf-gif-scale"
+                className="pf-select"
+                value={gifScale}
+                onChange={(e) => setGifScale(Number(e.target.value))}
+                data-testid="gif-export-scale-select"
+              >
+                <option value={1}>1x ({width}×{height})</option>
+                <option value={2}>2x ({width * 2}×{height * 2})</option>
+                <option value={4}>4x ({width * 4}×{height * 4})</option>
+                <option value={8}>8x ({width * 8}×{height * 8})</option>
+                <option value={16}>16x ({width * 16}×{height * 16})</option>
+              </select>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={useSolidBg}
+                  onChange={(e) => setUseSolidBg(e.target.checked)}
+                  data-testid="export-solid-bg-checkbox"
+                />
+                <span>Fundo Sólido (PNG/GIF)</span>
+              </label>
+              {useSolidBg && (
+                <input
+                  type="color"
+                  value={solidBgHex}
+                  onChange={(e) => setSolidBgHex(e.target.value)}
+                  aria-label="Cor de fundo sólida para exportação"
+                  style={{ width: 26, height: 22, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                />
+              )}
+            </div>
+
             <div style={{ display: 'flex', gap: '6px' }}>
               <input
                 type="text"
@@ -281,6 +339,56 @@ export const PersistenceDialog: React.FC = () => {
               <FolderOpen size={14} />
               <span>Abrir Projeto (.pxforge)</span>
             </div>
+            {/* Escala GIF & Fundo Sólido para Redes Sociais / WhatsApp / Discord */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 8px',
+                borderRadius: '5px',
+                backgroundColor: 'var(--pf-bg-panel)',
+                border: '1px solid var(--pf-border)',
+                fontSize: '10.5px',
+              }}
+            >
+              <label htmlFor="pf-gif-scale" style={{ fontWeight: 600 }}>
+                Escala GIF:
+              </label>
+              <select
+                id="pf-gif-scale"
+                className="pf-select"
+                value={gifScale}
+                onChange={(e) => setGifScale(Number(e.target.value))}
+                data-testid="gif-export-scale-select"
+              >
+                <option value={1}>1x ({width}×{height})</option>
+                <option value={2}>2x ({width * 2}×{height * 2})</option>
+                <option value={4}>4x ({width * 4}×{height * 4})</option>
+                <option value={8}>8x ({width * 8}×{height * 8})</option>
+                <option value={16}>16x ({width * 16}×{height * 16})</option>
+              </select>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={useSolidBg}
+                  onChange={(e) => setUseSolidBg(e.target.checked)}
+                  data-testid="export-solid-bg-checkbox"
+                />
+                <span>Fundo Sólido (PNG/GIF)</span>
+              </label>
+              {useSolidBg && (
+                <input
+                  type="color"
+                  value={solidBgHex}
+                  onChange={(e) => setSolidBgHex(e.target.value)}
+                  aria-label="Cor de fundo sólida para exportação"
+                  style={{ width: 26, height: 22, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                />
+              )}
+            </div>
+
             <div style={{ display: 'flex', gap: '6px' }}>
               <input
                 type="text"
@@ -436,6 +544,56 @@ export const PersistenceDialog: React.FC = () => {
               </span>
             </div>
 
+            {/* Escala GIF & Fundo Sólido para Redes Sociais / WhatsApp / Discord */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 8px',
+                borderRadius: '5px',
+                backgroundColor: 'var(--pf-bg-panel)',
+                border: '1px solid var(--pf-border)',
+                fontSize: '10.5px',
+              }}
+            >
+              <label htmlFor="pf-gif-scale" style={{ fontWeight: 600 }}>
+                Escala GIF:
+              </label>
+              <select
+                id="pf-gif-scale"
+                className="pf-select"
+                value={gifScale}
+                onChange={(e) => setGifScale(Number(e.target.value))}
+                data-testid="gif-export-scale-select"
+              >
+                <option value={1}>1x ({width}×{height})</option>
+                <option value={2}>2x ({width * 2}×{height * 2})</option>
+                <option value={4}>4x ({width * 4}×{height * 4})</option>
+                <option value={8}>8x ({width * 8}×{height * 8})</option>
+                <option value={16}>16x ({width * 16}×{height * 16})</option>
+              </select>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={useSolidBg}
+                  onChange={(e) => setUseSolidBg(e.target.checked)}
+                  data-testid="export-solid-bg-checkbox"
+                />
+                <span>Fundo Sólido (PNG/GIF)</span>
+              </label>
+              {useSolidBg && (
+                <input
+                  type="color"
+                  value={solidBgHex}
+                  onChange={(e) => setSolidBgHex(e.target.value)}
+                  aria-label="Cor de fundo sólida para exportação"
+                  style={{ width: 26, height: 22, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                />
+              )}
+            </div>
+
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
                 type="button"
@@ -496,11 +654,13 @@ export const PersistenceDialog: React.FC = () => {
                   className="pf-select"
                   value={pngScale}
                   onChange={(e) => setPngScale(Number(e.target.value))}
+                  data-testid="png-export-scale-select"
                 >
-                  <option value={1}>1x (Original)</option>
-                  <option value={2}>2x (Nearest)</option>
-                  <option value={4}>4x (Nearest)</option>
-                  <option value={8}>8x (Nearest)</option>
+                  <option value={1}>1x ({width}×{height})</option>
+                  <option value={2}>2x ({width * 2}×{height * 2})</option>
+                  <option value={4}>4x ({width * 4}×{height * 4})</option>
+                  <option value={8}>8x ({width * 8}×{height * 8})</option>
+                  <option value={16}>16x ({width * 16}×{height * 16})</option>
                 </select>
                 <button type="submit" className="pf-mini-btn" style={{ marginLeft: 'auto' }}>
                   <Download size={13} />

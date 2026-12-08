@@ -101,6 +101,7 @@ export const PalettePanel: React.FC = () => {
 
   const [customHex, setCustomHex] = useState('#F59E0B');
   const [exportedText, setExportedText] = useState<string | null>(null);
+  const [replaceScope, setReplaceScope] = useState<'cel' | 'frame' | 'document'>('document');
   const [isWheelOpen, setIsWheelOpen] = useState(true);
   const [wheelTarget, setWheelTarget] = useState<'primary' | 'secondary'>('primary');
   const [isDraggingWheel, setIsDraggingWheel] = useState(false);
@@ -639,19 +640,99 @@ export const PalettePanel: React.FC = () => {
         </button>
       </form>
 
-      {/* Operações Avançadas de Cor e Paleta (Fase 6: RF-057, RF-059, RF-060, RF-061) */}
-      <div className="pf-palette-actions-grid">
+      {/* Substituição Global de Cor (Cel / Frame / Animação Inteira) */}
+      <div
+        data-testid="palette-color-replace-card"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '5px',
+          padding: '7px 8px',
+          borderRadius: '7px',
+          backgroundColor: 'var(--pf-bg-panel-header)',
+          border: '1px solid var(--pf-border-strong)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '4px',
+            fontSize: '10px',
+            fontWeight: 700,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <Replace size={11} style={{ color: 'var(--pf-accent)' }} />
+            <span>Substituir Cor Global</span>
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: 'Consolas, monospace', fontSize: '9.5px' }}>
+            <span
+              style={{
+                width: 11,
+                height: 11,
+                borderRadius: 2,
+                backgroundColor: rgbaToCss(primaryColor),
+                border: '1px solid var(--pf-border-strong)',
+                display: 'inline-block',
+              }}
+              title={`De: ${rgbaToHex(primaryColor)}`}
+            />
+            <span>→</span>
+            <span
+              style={{
+                width: 11,
+                height: 11,
+                borderRadius: 2,
+                backgroundColor: rgbaToCss(secondaryColor),
+                border: '1px solid var(--pf-border-strong)',
+                display: 'inline-block',
+              }}
+              title={`Para: ${rgbaToHex(secondaryColor)}`}
+            />
+          </span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '3px' }}>
+          {(
+            [
+              { id: 'cel', label: 'Camada' },
+              { id: 'frame', label: 'Frame' },
+              { id: 'document', label: 'Animação' },
+            ] as const
+          ).map((sc) => (
+            <button
+              key={sc.id}
+              type="button"
+              className={`pf-mini-btn ${replaceScope === sc.id ? 'pf-mini-btn--active' : ''}`}
+              onClick={() => setReplaceScope(sc.id)}
+              data-testid={`replace-scope-${sc.id}`}
+              style={{ fontSize: '9.5px', padding: '2px 4px', justifyContent: 'center' }}
+            >
+              {sc.label}
+            </button>
+          ))}
+        </div>
+
         <button
           type="button"
-          className="pf-mini-btn"
-          onClick={() => replaceColorGlobal(primaryColor, secondaryColor, 'document')}
-          title="Substituir Cor Primária pela Secundária em todo o documento (RF-059)"
+          className="pf-btn pf-btn--primary"
+          onClick={() => replaceColorGlobal(primaryColor, secondaryColor, replaceScope)}
+          title="Substituir todas as ocorrências da Cor Primária pela Cor Secundária no escopo escolhido"
           aria-label="Substituir Cor Global"
+          data-testid="palette-replace-color-btn"
+          style={{ padding: '4px 8px', fontSize: '10px', width: '100%' }}
         >
-          <Replace size={12} />
-          <span>Trocar Cor</span>
+          <Replace size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+          <span>
+            Trocar {rgbaToHex(primaryColor)} → {rgbaToHex(secondaryColor)}
+          </span>
         </button>
+      </div>
 
+      {/* Operações Avançadas de Cor e Paleta (Fase 6: RF-057, RF-059, RF-060, RF-061) */}
+      <div className="pf-palette-actions-grid">
         <button
           type="button"
           className="pf-mini-btn"

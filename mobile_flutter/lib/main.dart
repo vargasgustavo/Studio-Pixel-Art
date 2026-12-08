@@ -8,6 +8,7 @@ import 'core/assistants_engine.dart';
 import 'core/brand_emblem_data.dart';
 import 'core/pixel_buffer.dart';
 import 'core/png_spritesheet_exporter.dart';
+import 'core/pro_tools.dart';
 import 'core/reference_auto_draw.dart';
 import 'core/sprite_document.dart';
 import 'state/editor_controller.dart';
@@ -147,6 +148,9 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
   bool _isSplashOpen = true;
   bool _inspectorCollapsed = false;
   bool _timelineCollapsed = false;
+  math.Point<int>? _loupePixel;
+  bool _loupeOnRight = true;
+  MobileReplaceScope _replaceScope = MobileReplaceScope.document;
 
   final GlobalKey _stageAreaKey = GlobalKey();
   final GlobalKey _canvasPaintKey = GlobalKey();
@@ -295,6 +299,14 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
           final key = event.logicalKey;
 
           if (altPressed && !ctrlPressed) {
+            if (key == LogicalKeyboardKey.keyP) {
+              c.togglePixelPerfect();
+              return KeyEventResult.handled;
+            }
+            if (key == LogicalKeyboardKey.keyM) {
+              c.toggleTilemapMode();
+              return KeyEventResult.handled;
+            }
             if (key == LogicalKeyboardKey.keyA && c.hasReferenceImage) {
               if (shiftPressed) {
                 c.startAnimatedReferenceAutoDraw();

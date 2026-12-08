@@ -4,6 +4,8 @@ import { App } from '../app/App';
 import globalCss from '../styles/global.css?raw';
 import { zoomToScale, pixelToScreenRect } from '../core/geometry/coordinates';
 import { getPixel, createPixelBuffer, setPixel } from '../core/raster/pixelBuffer';
+import { decodePng } from '../core/io/pngCodec';
+import { filterPixelPerfectPath } from '../core/raster/proTools';
 import { extractReferencePaletteBreakdown } from '../core/raster/referenceAutoDraw';
 import {
   getExportedAsepriteFromLocalVault,
@@ -451,5 +453,86 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     const layersBeforeAltA = useEditorStore.getState().layers.length;
     fireEvent.keyDown(window, { key: 'a', altKey: true });
     expect(useEditorStore.getState().layers.length).toBe(layersBeforeAltA + 1);
+  });
+
+  it('Pacote v2.4.0 Desktop: Pixel Perfect, Color Replace (3 escopos), Tilemap 3×3 e Exportação Escalada 1x-16x + Fundo Sólido', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_Pro_v240',
+      width: 8,
+      height: 8,
+    });
+
+    // 1. Pixel Perfect remove canto em "L" (1,0) no caminho (0,0) -> (1,0) -> (1,1)
+    const filtered = filterPixelPerfectPath([
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+    ]);
+    expect(filtered).toEqual([
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+    ]);
+
+    render(<App />);
+    const red = { r: 220, g: 40, b: 60, a: 255 };
+    const cyan = { r: 10, g: 210, b: 230, a: 255 };
+
+    // Atalho Alt+P ativa Pixel Perfect e Alt+M ativa Tilemap 3×3
+    expect(useEditorStore.getState().pixelPerfect).toBe(false);
+    fireEvent.keyDown(window, { key: 'p', altKey: true });
+    expect(useEditorStore.getState().pixelPerfect).toBe(true);
+
+    expect(useEditorStore.getState().tilemapMode).toBe(false);
+    fireEvent.keyDown(window, { key: 'm', altKey: true });
+    expect(useEditorStore.getState().tilemapMode).toBe(true);
+    expect(screen.getByTestId('pixel-tilemap-canvas')).toBeInTheDocument();
+
+    // Desenho livre com Pixel Perfect ativo elimina o pixel "L" (1,0)
+    act(() => {
+      useEditorStore.getState().setActiveTool('pencil');
+      useEditorStore.getState().setBrushSize(1);
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().beginToolInteraction(0, 0, 'primary');
+      useEditorStore.getState().updateToolInteraction(1, 0);
+      useEditorStore.getState().updateToolInteraction(1, 1);
+      useEditorStore.getState().commitToolInteraction(1, 1);
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 0, 0)).toEqual(red);
+    expect(getPixel(getCompositedPixelBuffer(), 1, 0).a).toBe(0); // L-corner removido!
+    expect(getPixel(getCompositedPixelBuffer(), 1, 1)).toEqual(red);
+
+    // 2. Color Replace no escopo 'frame' substitui em múltiplas camadas do frame ativo sem afetar frame 2
+    act(() => {
+      useEditorStore.getState().addFrame();
+      useEditorStore.getState().paintPixelAt(2, 2, 'primary'); // frame 2 tem pixel vermelho
+      const firstFrameId = useEditorStore.getState().frames[0]!.id;
+      useEditorStore.getState().selectFrame(firstFrameId);
+      useEditorStore.getState().replaceColorGlobal(red, cyan, 'frame');
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 0, 0)).toEqual(cyan);
+    // Frame 2 continua vermelho até usarmos scope='document'
+    act(() => {
+      const secondFrameId = useEditorStore.getState().frames[1]!.id;
+      useEditorStore.getState().selectFrame(secondFrameId);
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 2, 2)).toEqual(red);
+    act(() => {
+      useEditorStore.getState().replaceColorGlobal(red, cyan, 'document');
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 2, 2)).toEqual(cyan);
+
+    // 3. Exportação PNG e GIF escalada 4x com fundo sólido
+    const bgSolid = { r: 20, g: 16, b: 28, a: 255 };
+    const pngRes = await useEditorStore.getState().exportActiveFramePng(4, 'teste_4x.png', bgSolid);
+    expect(pngRes.ok).toBe(true);
+    const decodedPng = decodePng(pngRes.pngBytes!);
+    expect(decodedPng.width).toBe(32);
+    expect(decodedPng.height).toBe(32);
+    expect(getPixel(decodedPng, 0, 0)).toEqual(bgSolid); // área transparente recebeu fundo sólido
+
+    const gifRes = await useEditorStore.getState().exportAnimatedGif('teste_4x.gif', 4, bgSolid);
+    expect(gifRes.ok).toBe(true);
+    expect(gifRes.gifBytes![6]! | (gifRes.gifBytes![7]! << 8)).toBe(32);
+    expect(gifRes.gifBytes![8]! | (gifRes.gifBytes![9]! << 8)).toBe(32);
   });
 });

@@ -10,6 +10,7 @@ import '../core/gif_codec.dart';
 import '../core/pdi_engine.dart';
 import '../core/pixel_buffer.dart';
 import '../core/png_spritesheet_exporter.dart';
+import '../core/pro_tools.dart';
 import '../core/reference_auto_draw.dart';
 import '../core/sprite_document.dart';
 
@@ -88,9 +89,13 @@ class EditorController extends ChangeNotifier {
   bool isDarkTheme = true;
   MobileToolId activeTool = MobileToolId.pencil;
   int brushSize = 1;
+  bool pixelPerfect = false;
   bool shapeFilled = false;
   SymmetryMode symmetryMode = SymmetryMode.none;
   bool panGestureMode = false;
+  bool tilemapMode = false;
+  bool showFingerLoupe = true;
+  final List<math.Point<int>> _strokeRawPoints = [];
 
   RGBA primaryColor = const RGBA(245, 158, 11);
   RGBA secondaryColor = const RGBA(18, 19, 26);
@@ -627,6 +632,123 @@ class EditorController extends ChangeNotifier {
     _notifyViewportOnly();
   }
 
+  void togglePixelPerfect() {
+    pixelPerfect = !pixelPerfect;
+    statusMessage = pixelPerfect
+        ? 'Lápis Pixel Perfect ativado — remove pixels duplos em "L" (1px).'
+        : 'Lápis Pixel Perfect desativado.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void toggleTilemapMode() {
+    tilemapMode = !tilemapMode;
+    statusMessage = tilemapMode
+        ? 'Modo Tilemap 3×3 ativado — visualize texturas contínuas ao vivo!'
+        : 'Modo Tilemap 3×3 desativado.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void toggleFingerLoupe() {
+    showFingerLoupe = !showFingerLoupe;
+    statusMessage = showFingerLoupe
+        ? 'Lupa de Dedo ativada — precisão ampliada enquanto desenha!'
+        : 'Lupa de Dedo ocultada.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  int replaceColorGlobal({
+    RGBA? fromColor,
+    RGBA? toColor,
+    MobileReplaceScope scope = MobileReplaceScope.document,
+  }) {
+    final srcColor = fromColor ?? primaryColor;
+    final dstColor = toColor ?? secondaryColor;
+    if (srcColor == dstColor) return 0;
+
+    if (scope == MobileReplaceScope.cel) {
+      if (activeLayer.locked) {
+        statusMessage = 'Desbloqueie a camada ativa antes de substituir cores.';
+        feedbackRevision++;
+        notifyListeners();
+        return 0;
+      }
+      final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+      final changed = ProToolsEngine.replaceColorInBuffer(
+        activeCelBuffer,
+        srcColor,
+        dstColor,
+      );
+      if (changed > 0) {
+        _pushCelHistory(
+          'Substituir Cor na Camada',
+          activeLayerId,
+          activeFrameId,
+          beforeBytes,
+          Uint8List.fromList(activeCelBuffer.data),
+        );
+        statusMessage =
+            'Cor ${srcColor.toHex()} → ${dstColor.toHex()} substituída ($changed px na camada)!';
+        feedbackRevision++;
+        notifyListeners();
+      } else {
+        statusMessage = 'Nenhum pixel ${srcColor.toHex()} encontrado nesta camada.';
+        feedbackRevision++;
+        notifyListeners();
+      }
+      return changed;
+    }
+
+    final lockedLayerIds = document.layers
+        .where((l) => l.locked)
+        .map((l) => l.id)
+        .toSet();
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    var totalPixels = 0;
+    var celsChanged = 0;
+
+    for (final entry in document.cels.entries) {
+      final parts = entry.key.split('::');
+      final layerId = parts.isNotEmpty ? parts[0] : '';
+      final frameId = parts.length > 1 ? parts[1] : '';
+      if (lockedLayerIds.contains(layerId)) continue;
+      if (scope == MobileReplaceScope.frame && frameId != activeFrameId) {
+        continue;
+      }
+      final changed = ProToolsEngine.replaceColorInBuffer(
+        entry.value.buffer,
+        srcColor,
+        dstColor,
+      );
+      if (changed > 0) {
+        totalPixels += changed;
+        celsChanged++;
+      }
+    }
+
+    if (celsChanged > 0) {
+      final label = scope == MobileReplaceScope.frame
+          ? 'Substituir Cor no Frame'
+          : 'Substituir Cor na Animação';
+      _pushHistory(
+        label,
+        before,
+        document.captureSnapshot(activeLayerId, activeFrameId),
+      );
+      statusMessage =
+          'Cor ${srcColor.toHex()} → ${dstColor.toHex()} substituída ($totalPixels px em $celsChanged cel(s))!';
+      feedbackRevision++;
+      notifyListeners();
+    } else {
+      statusMessage = 'Nenhum pixel ${srcColor.toHex()} encontrado para substituir.';
+      feedbackRevision++;
+      notifyListeners();
+    }
+    return totalPixels;
+  }
+
   void toggleOnionSkin() {
     showOnionSkin = !showOnionSkin;
     statusMessage = showOnionSkin
@@ -854,6 +976,9 @@ class EditorController extends ChangeNotifier {
     _pendingStrokeFrameId = activeFrameId;
     _strokeStartPt = math.Point(x, y);
     _lastStrokePt = math.Point(x, y);
+    _strokeRawPoints
+      ..clear()
+      ..add(math.Point<int>(x, y));
 
     if (activeTool == MobileToolId.pencil ||
         activeTool == MobileToolId.eraser) {
@@ -903,7 +1028,24 @@ class EditorController extends ChangeNotifier {
 
     if (activeTool == MobileToolId.pencil ||
         activeTool == MobileToolId.eraser) {
-      _paintSymmetricalLine(activeCelBuffer, last.x, last.y, cx, cy, targetColor);
+      if (activeTool == MobileToolId.pencil &&
+          pixelPerfect &&
+          brushSize == 1 &&
+          _pendingStrokeCelBefore != null) {
+        final seg = ProToolsEngine.sampleLinePoints(last.x, last.y, cx, cy);
+        for (final pt in seg) {
+          if (_strokeRawPoints.isEmpty || _strokeRawPoints.last != pt) {
+            _strokeRawPoints.add(pt);
+          }
+        }
+        activeCelBuffer.data.setAll(0, _pendingStrokeCelBefore!);
+        final filtered = ProToolsEngine.filterPixelPerfectPath(_strokeRawPoints);
+        for (final fp in filtered) {
+          _paintSymmetricalPoint(activeCelBuffer, fp.x, fp.y, targetColor);
+        }
+      } else {
+        _paintSymmetricalLine(activeCelBuffer, last.x, last.y, cx, cy, targetColor);
+      }
       _lastStrokePt = math.Point(cx, cy);
       notifyListeners();
     } else if (activeTool == MobileToolId.line ||
@@ -1296,25 +1438,6 @@ class EditorController extends ChangeNotifier {
       afterBytes,
     );
     notifyListeners();
-  }
-
-  void replaceColorGlobal() {
-    final lockedIds = {
-      for (final l in document.layers)
-        if (l.locked) l.id,
-    };
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
-    int changed = 0;
-    for (final cel in document.cels.values) {
-      if (lockedIds.contains(cel.layerId)) continue;
-      changed += cel.buffer.replaceColor(primaryColor, secondaryColor);
-    }
-    if (changed > 0) {
-      _pushHistory('Substituir Cor Global', before,
-          document.captureSnapshot(activeLayerId, activeFrameId));
-      statusMessage = '$changed pixels tiveram a cor substituída.';
-      notifyListeners();
-    }
   }
 
   // --- Camadas ---
@@ -2649,16 +2772,50 @@ class EditorController extends ChangeNotifier {
   }
 
   // --- Exportadores de Jogos & Interoperabilidade (Paridade Mobile <-> Desktop) ---
-  Uint8List exportAnimatedGifBytes({bool loop = true}) {
-    final gifFrames = document.frames
-        .map((f) => GifFrameInput(
-              buffer: document.compositeFrame(f.id),
-              durationMs: f.durationMs,
-            ))
-        .toList();
-    final bytes = GifCodec.encodeAnimatedGif(gifFrames, loop: loop);
+  Uint8List exportActiveFramePngBytes({
+    int scale = 1,
+    RGBA? backgroundColor,
+  }) {
+    final safeScale = scale.clamp(1, 16);
+    final prepared = ProToolsEngine.prepareBufferForScaledExport(
+      compositedFrameBuffer,
+      scale: safeScale,
+      backgroundColor: backgroundColor,
+    );
+    final bytes = PngSpritesheetExporter.encodePngRgba(prepared, scale: 1);
     statusMessage =
-        'GIF89a animado gerado (${gifFrames.length} frames, ${bytes.length} bytes).';
+        'PNG exportado (${prepared.width}×${prepared.height}px, ${safeScale}x${backgroundColor != null ? ', fundo sólido' : ''}).';
+    feedbackRevision++;
+    notifyListeners();
+    return bytes;
+  }
+
+  Uint8List exportAnimatedGifBytes({
+    bool loop = true,
+    int scale = 1,
+    RGBA? backgroundColor,
+  }) {
+    final safeScale = scale.clamp(1, 16);
+    final gifFrames = document.frames.map((f) {
+      final comp = document.compositeFrame(f.id);
+      final prepared = (safeScale > 1 || backgroundColor != null)
+          ? ProToolsEngine.prepareBufferForScaledExport(
+              comp,
+              scale: safeScale,
+              backgroundColor: backgroundColor,
+            )
+          : comp;
+      return GifFrameInput(
+        buffer: prepared,
+        durationMs: f.durationMs,
+      );
+    }).toList();
+    final bytes = GifCodec.encodeAnimatedGif(gifFrames, loop: loop);
+    final outW = width * safeScale;
+    final outH = height * safeScale;
+    statusMessage =
+        'GIF89a animado gerado ($outW×${outH}px, ${safeScale}x, ${gifFrames.length} frames, ${bytes.length} bytes).';
+    feedbackRevision++;
     notifyListeners();
     return bytes;
   }

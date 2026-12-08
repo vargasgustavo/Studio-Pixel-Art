@@ -17,6 +17,7 @@ import {
   replaceColorInBuffer,
 } from '../../core/palettes/paletteFormats';
 import { floodFillIterative } from '../../core/raster/algorithms';
+import { filterPixelPerfectPath, sampleLinePoints } from '../../core/raster/proTools';
 import {
   computeAspectLockedCropRect,
   convertImageBufferToPixelArt,
@@ -71,6 +72,8 @@ export type DrawingToolsActions = Pick<
   | 'closeGuidedTour'
   | 'setActiveTool'
   | 'setBrushSize'
+  | 'setPixelPerfect'
+  | 'togglePixelPerfect'
   | 'setShapeFilled'
   | 'setSymmetryMode'
   | 'setPrimaryColor'
@@ -101,6 +104,7 @@ export type DrawingToolsActions = Pick<
   | 'setPan'
   | 'panBy'
   | 'toggleGrid'
+  | 'toggleTilemapMode'
   | 'toggleOnionSkin'
   | 'setOnionSkinConfig'
   | 'setCursorPosition'
@@ -322,6 +326,19 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     });
   },
 
+  setPixelPerfect: (enabled) =>
+    set({
+      pixelPerfect: enabled,
+      statusMessage: enabled
+        ? 'Lápis Pixel Perfect ativado — remove pixels duplos em "L" automaticamente (1px).'
+        : 'Lápis Pixel Perfect desativado (traço livre padrão).',
+    }),
+
+  togglePixelPerfect: () => {
+    const next = !get().pixelPerfect;
+    get().setPixelPerfect(next);
+  },
+
   setShapeFilled: (filled) =>
     set({
       shapeFilled: filled,
@@ -432,7 +449,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     const state = get();
     if (rgbaEquals(fromColor, toColor)) return 0;
 
-    if (scope === 'document') {
+    if (scope === 'frame' || scope === 'document') {
       const lockedLayerIds = new Set(
         editorRuntime.currentDocument.layers.filter((l) => l.locked).map((l) => l.id)
       );
@@ -443,8 +460,9 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       );
       let celsChanged = 0;
       for (const [key, cel] of Object.entries(editorRuntime.currentDocument.cels)) {
-        const [layerId] = key.split('::');
+        const [layerId, frameId] = key.split('::');
         if (lockedLayerIds.has(layerId ?? '')) continue;
+        if (scope === 'frame' && frameId !== state.activeFrameId) continue;
         const dirty = replaceColorInBuffer(cel.buffer, fromColor, toColor);
         if (dirty) celsChanged++;
       }
@@ -458,7 +476,10 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
         editorRuntime.commandHistory.push(
           createDocumentSnapshotCommand({
             type: 'GlobalReplaceColorCommand',
-            label: 'Substituir Cor no Documento',
+            label:
+              scope === 'frame'
+                ? 'Substituir Cor no Frame Atual'
+                : 'Substituir Cor na Animação Inteira',
             before,
             after,
           })
@@ -468,8 +489,15 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
           isDirty: true,
           historyStats: editorRuntime.commandHistory.getStats(),
           canvasRevision: prev.canvasRevision + 1,
-          statusMessage: `Cor substituída em ${celsChanged} cel(s) do documento.`,
+          statusMessage:
+            scope === 'frame'
+              ? `Cor ${rgbaToHex(fromColor)} → ${rgbaToHex(toColor)} substituída em ${celsChanged} camada(s) do frame atual.`
+              : `Cor ${rgbaToHex(fromColor)} → ${rgbaToHex(toColor)} substituída em ${celsChanged} cel(s) da animação.`,
         }));
+      } else {
+        set({
+          statusMessage: `Nenhum pixel da cor ${rgbaToHex(fromColor)} encontrado para substituir.`,
+        });
       }
       return celsChanged;
     }
@@ -1107,6 +1135,14 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       statusMessage: !state.showGrid ? 'Grade de pixels ativada.' : 'Grade de pixels ocultada.',
     })),
 
+  toggleTilemapMode: () =>
+    set((state) => ({
+      tilemapMode: !state.tilemapMode,
+      statusMessage: !state.tilemapMode
+        ? 'Modo Tilemap 3×3 ativado — visualize texturas contínuas (seamless) ao vivo!'
+        : 'Modo Tilemap 3×3 desativado.',
+    })),
+
   toggleOnionSkin: () => {
     const state = get();
     const nextEnabled = !state.showOnionSkin;
@@ -1209,6 +1245,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
 
     if (state.activeTool === 'pencil' || state.activeTool === 'eraser') {
       editorRuntime.strokeBeforeBuffer = clonePixelBuffer(activeCel.buffer);
+      editorRuntime.strokeRawPoints = [{ x: px, y: py }];
       const dirty = paintSymmetricalPoint(
         activeCel.buffer,
         px,
@@ -1299,18 +1336,55 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
 
     if (state.activeTool === 'pencil' || state.activeTool === 'eraser') {
       const fromPt = state.lastStrokePoint ?? state.interactionStart;
-      const dirty = paintSymmetricalSegment(
-        activeCel.buffer,
-        fromPt.x,
-        fromPt.y,
-        px,
-        py,
-        state.brushSize,
-        targetColor,
-        state.symmetryMode
-      );
+      let dirty: DirtyRect | null = null;
 
-      editorRuntime.strokeAccumulatedDirty = mergeDirtyRects(editorRuntime.strokeAccumulatedDirty, dirty);
+      if (
+        state.activeTool === 'pencil' &&
+        state.pixelPerfect &&
+        state.brushSize === 1 &&
+        editorRuntime.strokeBeforeBuffer
+      ) {
+        const segPts = sampleLinePoints(fromPt.x, fromPt.y, px, py);
+        for (const sp of segPts) {
+          const prevRaw = editorRuntime.strokeRawPoints[editorRuntime.strokeRawPoints.length - 1];
+          if (!prevRaw || prevRaw.x !== sp.x || prevRaw.y !== sp.y) {
+            editorRuntime.strokeRawPoints.push(sp);
+          }
+        }
+        activeCel.buffer.data.set(editorRuntime.strokeBeforeBuffer.data);
+        const filtered = filterPixelPerfectPath(editorRuntime.strokeRawPoints);
+        for (const fp of filtered) {
+          const ptDirty = paintSymmetricalPoint(
+            activeCel.buffer,
+            fp.x,
+            fp.y,
+            1,
+            targetColor,
+            state.symmetryMode
+          );
+          dirty = mergeDirtyRects(dirty, ptDirty);
+        }
+        editorRuntime.strokeAccumulatedDirty = mergeDirtyRects(
+          editorRuntime.strokeAccumulatedDirty,
+          dirty
+        );
+      } else {
+        dirty = paintSymmetricalSegment(
+          activeCel.buffer,
+          fromPt.x,
+          fromPt.y,
+          px,
+          py,
+          state.brushSize,
+          targetColor,
+          state.symmetryMode
+        );
+        editorRuntime.strokeAccumulatedDirty = mergeDirtyRects(
+          editorRuntime.strokeAccumulatedDirty,
+          dirty
+        );
+      }
+
       if (dirty) {
         recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig, { skipOnionSkin: true });
       }

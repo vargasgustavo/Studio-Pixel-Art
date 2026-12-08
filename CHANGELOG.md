@@ -2,6 +2,21 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.4.0] - 2026-12-08
+### Lápis Pixel Perfect, Substituir Cor Global (3 Escopos), Exportação 1x–16x, Tilemap 3×3 & Lupa de Dedo (Desktop & Android)
+- **Lápis *Pixel Perfect* (`Alt+P` no Desktop / botão na TopBar Mobile):**
+  - Remove automaticamente "pixels duplos em L" (L-corners) em tempo real durante traços livres de `1px`, mantendo curvas e diagonais limpas no estilo clássico profissional, 100% compatível com Simetria e Undo único.
+- **Substituir Cor Global (*Color Replace*) em 3 Escopos (Desktop & Mobile):**
+  - Nova barra dedicada na aba Paleta com preview `#Primária → #Secundária` e escolha de escopo: **Camada atual (`cel`)**, **Frame atual (todas as camadas)** ou **Animação inteira (`document`)**, com 1 único passo de Undo.
+- **Exportação Escalada *Nearest-Neighbor* (`1x / 2x / 4x / 8x / 16x`) + Fundo Transparente ou Sólido (PNG & GIF89a):**
+  - Agora tanto PNG quanto GIF animado podem ser exportados em até `16x` com pixels 100% nítidos e opção de cor de fundo sólida — prontos para WhatsApp, Discord e redes sociais (Desktop e Mobile Android).
+- **Modo Tilemap / Textura Infinita (`3×3` ao vivo — `Alt+M`):**
+  - Renderiza as 8 cópias vizinhas ao redor do quadro principal em tempo real (GPU no Mobile e Canvas dedicado no Desktop) com borda guia central para criar pisos, paredes e cenários *seamless*.
+- **Lupa de Dedo (*Finger Loupe* `9×9`) no Mobile Android:**
+  - Visor ampliado automático no canto oposto ao dedo durante o toque/arraste (Lápis, Borracha e Conta-gotas), com mira central exata, coordenadas `(x, y)` e amostra da cor sob o dedo — alternável na TopBar.
+- **Regressão Automatizada:**
+  - Suíte expandida para **154 testes automatizados** (`95` Vitest + `6` Rust + `53` Flutter).
+
 ## [2.3.0] - 2026-12-08
 ### Auto-Desenho da Referência Direto no Quadro, Separação em 3 Camadas & Paleta `#HEX` (Desktop & Mobile Android)
 - **Desenhar Referência Direto no Quadro (1 Clique & Auto ao Importar):**

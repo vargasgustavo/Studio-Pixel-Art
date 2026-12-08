@@ -90,6 +90,7 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
 
   activeTool: 'pencil',
   brushSize: 1,
+  pixelPerfect: false,
   shapeFilled: false,
   symmetryMode: 'none',
   selectionRect: null,
@@ -106,6 +107,7 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
   zoom: 1200,
   pan: { x: 0, y: 0 },
   showGrid: true,
+  tilemapMode: false,
   showOnionSkin: false,
   onionSkinConfig: { ...DEFAULT_ONION_SKIN_CONFIG },
   cursorPosition: null,

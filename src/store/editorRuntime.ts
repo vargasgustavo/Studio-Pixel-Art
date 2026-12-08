@@ -21,7 +21,7 @@ import {
   type PixelBuffer,
 } from '../core/raster/pixelBuffer';
 import { computeSymmetryPoints, type SymmetryMode } from '../core/raster/transforms';
-import type { FrameSummary, LayerSummary, RGBA, ToolId } from '../core/types';
+import type { FrameSummary, LayerSummary, Point2D, RGBA, ToolId } from '../core/types';
 import type { EditorState, RecentProjectEntry } from './slices/types';
 
 export const RECENT_PROJECTS_STORAGE_KEY = 'pixelforge.recentProjects.v1';
@@ -112,6 +112,7 @@ export const editorRuntime = {
   commandHistory: new CommandHistory({ maxEntries: 100, maxBytes: 64 * 1024 * 1024 }),
   strokeBeforeBuffer: null as PixelBuffer | null,
   strokeAccumulatedDirty: null as DirtyRect | null,
+  strokeRawPoints: [] as Point2D[],
   savedCommandId: null as string | null,
   editSequence: 0,
   savedSequence: 0,

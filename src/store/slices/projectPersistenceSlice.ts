@@ -27,12 +27,14 @@ import { encodeAnimatedGif } from '../../core/io/gifCodec';
 import {
   generatePngSequence,
   generateSpritesheet,
+  type PngSequenceItem,
 } from '../../core/io/spritesheetExporter';
 import {
   deserializePxForgeProject,
   serializePxForgeProject,
 } from '../../core/io/pxforgeFormat';
 import { createPixelBuffer, getPixel, setPixel } from '../../core/raster/pixelBuffer';
+import { prepareBufferForScaledExport } from '../../core/raster/proTools';
 import { DEFAULT_IMAGE_TO_PIXEL_OPTIONS } from '../../core/raster/imageReference';
 import type { LayerSummary } from '../../core/types';
 import {
@@ -479,16 +481,22 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
     }
   },
 
-  exportActiveFramePng: async (scale = 1, filePath) => {
+  exportActiveFramePng: async (scale = 1, filePath, backgroundColor = null) => {
     const state = get();
     try {
       recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
-      const pngBytes = encodePng(editorRuntime.compositedFrameBuffer, scale);
+      const safeScale = Math.max(1, Math.min(16, Math.round(scale)));
+      const prepared = prepareBufferForScaledExport(
+        editorRuntime.compositedFrameBuffer,
+        safeScale,
+        backgroundColor
+      );
+      const pngBytes = encodePng(prepared, 1);
       const targetPath =
-        filePath?.trim() || `${state.projectName}_frame_${state.activeFrameId}.png`;
+        filePath?.trim() || `${state.projectName}_frame_${state.activeFrameId}_${safeScale}x.png`;
       const receipt = await exportPngNative(targetPath, pngBytes);
       set({
-        statusMessage: `PNG exportado com sucesso: "${receipt.filePath}" (${receipt.bytesWritten} bytes, escala ${scale}x).`,
+        statusMessage: `PNG exportado: "${receipt.filePath}" (${prepared.width}×${prepared.height}px, ${safeScale}x${backgroundColor ? ', fundo sólido' : ''}).`,
       });
       return { ok: true, pngBytes, filePath: receipt.filePath };
     } catch (err) {
@@ -821,24 +829,34 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
   },
 
 
-  exportAnimatedGif: async (filePath) => {
+  exportAnimatedGif: async (filePath, scale = 1, backgroundColor = null) => {
     const state = get();
     try {
+      const safeScale = Math.max(1, Math.min(16, Math.round(scale)));
       const gifFrames = editorRuntime.currentDocument.frames.map((frame) => {
-        const buf = createPixelBuffer(editorRuntime.currentDocument.width, editorRuntime.currentDocument.height);
+        const buf = createPixelBuffer(
+          editorRuntime.currentDocument.width,
+          editorRuntime.currentDocument.height
+        );
         compositeFrameLayers(editorRuntime.currentDocument, frame.id, buf);
+        const prepared =
+          safeScale > 1 || backgroundColor
+            ? prepareBufferForScaledExport(buf, safeScale, backgroundColor)
+            : buf;
         return {
-          buffer: buf,
+          buffer: prepared,
           durationMs: frame.durationMs,
         };
       });
 
       const gifBytes = encodeAnimatedGif(gifFrames, state.loopPlayback);
-      const targetPath = filePath?.trim() || `${state.projectName}.gif`;
+      const targetPath = filePath?.trim() || `${state.projectName}_${safeScale}x.gif`;
       const receipt = await exportGifNative(targetPath, gifBytes);
+      const outW = editorRuntime.currentDocument.width * safeScale;
+      const outH = editorRuntime.currentDocument.height * safeScale;
 
       set({
-        statusMessage: `GIF animado exportado com sucesso: "${receipt.filePath}" (${gifFrames.length} frames, ${receipt.bytesWritten} bytes).`,
+        statusMessage: `GIF animado exportado: "${receipt.filePath}" (${outW}×${outH}px, ${safeScale}x, ${gifFrames.length} frames, ${receipt.bytesWritten} bytes).`,
       });
       return { ok: true, gifBytes, filePath: receipt.filePath };
     } catch (err) {
@@ -876,14 +894,36 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
     }
   },
 
-  exportPngSequenceFiles: async (scale = 1) => {
+  exportPngSequenceFiles: async (scale = 1, backgroundColor = null) => {
     try {
-      const items = generatePngSequence(editorRuntime.currentDocument, scale);
+      const safeScale = Math.max(1, Math.min(16, Math.round(scale)));
+      let items: PngSequenceItem[];
+      if (backgroundColor) {
+        items = editorRuntime.currentDocument.frames.map((frame, index) => {
+          const buf = createPixelBuffer(
+            editorRuntime.currentDocument.width,
+            editorRuntime.currentDocument.height
+          );
+          compositeFrameLayers(editorRuntime.currentDocument, frame.id, buf);
+          const prepared = prepareBufferForScaledExport(buf, safeScale, backgroundColor);
+          const pngBytes = encodePng(prepared, 1);
+          const padded = String(index + 1).padStart(3, '0');
+          return {
+            fileName: `${editorRuntime.currentDocument.name}_frame_${padded}_${safeScale}x.png`,
+            frameId: frame.id,
+            frameIndex: index,
+            durationMs: frame.durationMs,
+            pngBytes,
+          };
+        });
+      } else {
+        items = generatePngSequence(editorRuntime.currentDocument, safeScale);
+      }
       for (const item of items) {
         await exportPngNative(item.fileName, item.pngBytes);
       }
       set({
-        statusMessage: `Sequência de ${items.length} arquivo(s) PNG exportada com sucesso.`,
+        statusMessage: `Sequência de ${items.length} arquivo(s) PNG (${safeScale}x) exportada com sucesso.`,
       });
       return { ok: true, items };
     } catch (err) {

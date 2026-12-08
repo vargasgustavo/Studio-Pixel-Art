@@ -238,6 +238,16 @@ export function useGlobalShortcuts(): void {
           toggleTheme();
           return;
         }
+        if (lower === 'p') {
+          event.preventDefault();
+          useEditorStore.getState().togglePixelPerfect();
+          return;
+        }
+        if (lower === 'm') {
+          event.preventDefault();
+          useEditorStore.getState().toggleTilemapMode();
+          return;
+        }
         if (lower === 'a') {
           event.preventDefault();
           const st = useEditorStore.getState();

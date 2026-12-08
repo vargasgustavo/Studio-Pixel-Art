@@ -75,6 +75,7 @@ export const CanvasViewport: React.FC = () => {
   const sideRefCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const onionCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const tilemapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [isDrawing, setIsDrawing] = useState(false);
@@ -88,6 +89,9 @@ export const CanvasViewport: React.FC = () => {
   const zoom = useEditorStore((s) => s.zoom);
   const pan = useEditorStore((s) => s.pan);
   const showGrid = useEditorStore((s) => s.showGrid);
+  const tilemapMode = useEditorStore((s) => s.tilemapMode);
+  const toggleTilemapMode = useEditorStore((s) => s.toggleTilemapMode);
+  const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
   const showOnionSkin = useEditorStore((s) => s.showOnionSkin);
   const onionSkinConfig = useEditorStore((s) => s.onionSkinConfig);
   const canvasRevision = useEditorStore((s) => s.canvasRevision);
@@ -263,10 +267,23 @@ export const CanvasViewport: React.FC = () => {
     renderBufferToCanvas(onionCanvasRef.current, getOnionSkinCelBuffer(), width, height);
   }, [width, height, canvasRevision, showOnionSkin, onionSkinConfig]);
 
-  // Renderiza o buffer principal do Frame Ativo
+  // Renderiza o buffer principal do Frame Ativo + preview Tilemap 3x3 ao vivo
   useEffect(() => {
     renderBufferToCanvas(canvasRef.current, getActiveCelBuffer(), width, height);
-  }, [width, height, canvasRevision]);
+    if (tilemapMode && tilemapCanvasRef.current && canvasRef.current) {
+      const tCtx = tilemapCanvasRef.current.getContext('2d');
+      if (tCtx && typeof tCtx.drawImage === 'function') {
+        tCtx.imageSmoothingEnabled = false;
+        tCtx.clearRect(0, 0, width * 3, height * 3);
+        for (let oy = 0; oy < 3; oy++) {
+          for (let ox = 0; ox < 3; ox++) {
+            if (ox === 1 && oy === 1) continue;
+            tCtx.drawImage(canvasRef.current, ox * width, oy * height);
+          }
+        }
+      }
+    }
+  }, [width, height, canvasRevision, tilemapMode]);
 
   // Renderiza o overlay temporário não destrutivo (Linha, Retângulo, Elipse)
   useEffect(() => {
@@ -798,6 +815,22 @@ export const CanvasViewport: React.FC = () => {
               <span className="pf-viewport__tag">Simetria: {symmetryMode.toUpperCase()}</span>
             </>
           )}
+          {pixelPerfect && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span className="pf-viewport__tag" data-testid="pixel-perfect-badge">
+                Pixel Perfect
+              </span>
+            </>
+          )}
+          {tilemapMode && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span className="pf-viewport__tag" data-testid="tilemap-active-badge">
+                Tilemap 3×3
+              </span>
+            </>
+          )}
           {selectionRect && (
             <>
               <span className="pf-viewport__sep">•</span>
@@ -810,6 +843,23 @@ export const CanvasViewport: React.FC = () => {
         </div>
 
         <div className="pf-viewport__zoom-controls" role="group" aria-label="Controles de zoom">
+          <button
+            type="button"
+            className={`pf-hud-btn ${tilemapMode ? 'pf-mini-btn--active' : ''}`}
+            onClick={toggleTilemapMode}
+            title="Alternar Modo Tilemap 3×3 ao vivo [Alt+M] para texturas contínuas (seamless)"
+            aria-label="Alternar Modo Tilemap 3×3"
+            data-testid="toggle-tilemap-btn"
+            style={{
+              padding: '0 7px',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              color: tilemapMode ? 'var(--pf-accent)' : undefined,
+              borderColor: tilemapMode ? 'var(--pf-accent)' : undefined,
+            }}
+          >
+            Tile 3×3
+          </button>
           <button
             type="button"
             className="pf-hud-btn"
@@ -984,8 +1034,33 @@ export const CanvasViewport: React.FC = () => {
             style={{
               width: `${displayWidth}px`,
               height: `${displayHeight}px`,
+              outline: tilemapMode ? '1.5px dashed var(--pf-accent)' : undefined,
+              overflow: tilemapMode ? 'visible' : undefined,
             }}
           >
+            {/* Preview Tilemap 3×3 Contínuo (Seamless) ao Vivo */}
+            {tilemapMode && (
+              <canvas
+                ref={tilemapCanvasRef}
+                width={width * 3}
+                height={height * 3}
+                data-testid="pixel-tilemap-canvas"
+                className="pf-pixel-overlay-canvas"
+                style={{
+                  position: 'absolute',
+                  left: `${-displayWidth}px`,
+                  top: `${-displayHeight}px`,
+                  width: `${displayWidth * 3}px`,
+                  height: `${displayHeight * 3}px`,
+                  opacity: 0.72,
+                  pointerEvents: 'none',
+                  zIndex: 0,
+                  border: '1px solid var(--pf-border-strong)',
+                  backgroundColor: 'var(--pf-bg-panel)',
+                }}
+                aria-hidden="true"
+              />
+            )}
             <div
               className="pf-canvas-checkerboard"
               style={{
@@ -1082,6 +1157,22 @@ export const CanvasViewport: React.FC = () => {
             />
           )}
 
+          {pixelPerfect && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span className="pf-viewport__tag" data-testid="pixel-perfect-badge">
+                Pixel Perfect
+              </span>
+            </>
+          )}
+          {tilemapMode && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span className="pf-viewport__tag" data-testid="tilemap-active-badge">
+                Tilemap 3×3
+              </span>
+            </>
+          )}
           {selectionRect && (
             <div
               data-testid="pixel-selection-overlay"
