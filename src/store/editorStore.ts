@@ -5,6 +5,10 @@ import { DEFAULT_ONION_SKIN_CONFIG } from '../core/animation/animationEngine';
 import { getOrCreateCel } from '../core/document/spriteDocument';
 import { DEFAULT_PALETTES } from '../core/palettes/defaultPalettes';
 import { DEFAULT_IMAGE_TO_PIXEL_OPTIONS } from '../core/raster/imageReference';
+import {
+  DEFAULT_REFERENCE_DRAW_SETTINGS,
+  IDLE_REFERENCE_AUTO_DRAW_PROGRESS,
+} from '../core/raster/referenceAutoDraw';
 import type { PixelBuffer } from '../core/raster/pixelBuffer';
 import { checkAvailableRecovery } from '../core/recovery/autosaveRecovery';
 import { computeLocalProjectValidation } from '../services/tauriBridge';
@@ -148,6 +152,8 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
     opacity: 45,
     options: { ...DEFAULT_IMAGE_TO_PIXEL_OPTIONS },
   },
+  referenceDrawSettings: { ...DEFAULT_REFERENCE_DRAW_SETTINGS },
+  referenceAutoDrawProgress: { ...IDLE_REFERENCE_AUTO_DRAW_PROGRESS },
 
   appMetadata: {
     productName: getAppConfig().appName,

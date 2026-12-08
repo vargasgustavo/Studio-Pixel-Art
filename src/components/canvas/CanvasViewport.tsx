@@ -103,10 +103,14 @@ export const CanvasViewport: React.FC = () => {
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
   const lastDirtyRect = useEditorStore((s) => s.lastDirtyRect);
   const referenceImage = useEditorStore((s) => s.referenceImage);
+  const referenceAutoDrawProgress = useEditorStore((s) => s.referenceAutoDrawProgress);
   const setReferenceDisplayMode = useEditorStore((s) => s.setReferenceDisplayMode);
   const setReferenceSourceMode = useEditorStore((s) => s.setReferenceSourceMode);
   const setReferenceCropDialogOpen = useEditorStore((s) => s.setReferenceCropDialogOpen);
-  const applyReferenceAsEditableLayer = useEditorStore((s) => s.applyReferenceAsEditableLayer);
+  const drawReferenceToCanvas = useEditorStore((s) => s.drawReferenceToCanvas);
+  const startAnimatedReferenceAutoDraw = useEditorStore((s) => s.startAnimatedReferenceAutoDraw);
+  const finishAnimatedReferenceAutoDraw = useEditorStore((s) => s.finishAnimatedReferenceAutoDraw);
+  const cancelAnimatedReferenceAutoDraw = useEditorStore((s) => s.cancelAnimatedReferenceAutoDraw);
   const clearReferenceImage = useEditorStore((s) => s.clearReferenceImage);
   const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
   const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
@@ -672,6 +676,61 @@ export const CanvasViewport: React.FC = () => {
               </span>
             </>
           )}
+          {referenceAutoDrawProgress.active && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span
+                data-testid="viewport-autodraw-hud"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '2px 8px',
+                  borderRadius: '999px',
+                  backgroundColor: 'var(--pf-accent-soft)',
+                  border: '1px solid var(--pf-accent)',
+                  color: 'var(--pf-text-primary)',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                }}
+              >
+                <span
+                  style={{
+                    width: '9px',
+                    height: '9px',
+                    borderRadius: '2px',
+                    backgroundColor: referenceAutoDrawProgress.currentHex,
+                    border: '1px solid var(--pf-border-strong)',
+                  }}
+                />
+                <span>
+                  Auto-Desenho: {referenceAutoDrawProgress.currentStageLabel} (
+                  {Math.round(
+                    (referenceAutoDrawProgress.drawnPixels /
+                      Math.max(1, referenceAutoDrawProgress.totalPixels)) *
+                      100
+                  )}
+                  %)
+                </span>
+                <button
+                  type="button"
+                  className="pf-mini-btn pf-mini-btn--active"
+                  onClick={() => finishAnimatedReferenceAutoDraw()}
+                  style={{ padding: '1px 6px', fontSize: '9.5px' }}
+                >
+                  Concluir
+                </button>
+                <button
+                  type="button"
+                  className="pf-mini-btn"
+                  onClick={() => cancelAnimatedReferenceAutoDraw()}
+                  style={{ padding: '1px 6px', fontSize: '9.5px' }}
+                >
+                  Cancelar
+                </button>
+              </span>
+            </>
+          )}
           {activeLayer && activeLayer.locked && (
             <>
               <span className="pf-viewport__sep">•</span>
@@ -857,10 +916,18 @@ export const CanvasViewport: React.FC = () => {
                   <button
                     type="button"
                     className="pf-mini-btn pf-mini-btn--active"
-                    onClick={applyReferenceAsEditableLayer}
-                    title="Converter e aplicar no quadro como nova camada editável"
+                    onClick={() => drawReferenceToCanvas()}
+                    title="Desenhar a imagem pixelizada direto no quadro (Alt+A)"
                   >
-                    + Camada
+                    Desenhar
+                  </button>
+                  <button
+                    type="button"
+                    className="pf-mini-btn"
+                    onClick={() => startAnimatedReferenceAutoDraw()}
+                    title="Animar o auto-desenho pixel a pixel no quadro (Alt+Shift+A)"
+                  >
+                    Auto
                   </button>
                   <button
                     type="button"

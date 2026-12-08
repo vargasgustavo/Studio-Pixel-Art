@@ -1,14 +1,20 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Crop,
   HelpCircle,
   ImagePlus,
   Layers,
+  Paintbrush,
   Palette,
+  Play,
   Sliders,
   Sparkles,
+  Square,
+  Wand2,
   X,
 } from 'lucide-react';
 import { decodePng } from '../../core/io/pngCodec';
@@ -18,6 +24,10 @@ import {
   type ImageDitherMode,
   type ImageDownsampleMethod,
 } from '../../core/raster/imageReference';
+import {
+  extractReferencePaletteBreakdown,
+  type ReferenceDrawTarget,
+} from '../../core/raster/referenceAutoDraw';
 import { createPixelBuffer } from '../../core/raster/pixelBuffer';
 import { useEditorStore } from '../../store/editorStore';
 
@@ -25,19 +35,43 @@ export const ImageReferenceCard: React.FC = () => {
   const width = useEditorStore((s) => s.width);
   const height = useEditorStore((s) => s.height);
   const referenceImage = useEditorStore((s) => s.referenceImage);
+  const referenceDrawSettings = useEditorStore((s) => s.referenceDrawSettings);
+  const referenceAutoDrawProgress = useEditorStore((s) => s.referenceAutoDrawProgress);
   const loadReferenceImageBuffer = useEditorStore((s) => s.loadReferenceImageBuffer);
   const updateReferenceImageOptions = useEditorStore((s) => s.updateReferenceImageOptions);
+  const updateReferenceDrawSettings = useEditorStore((s) => s.updateReferenceDrawSettings);
   const applyReferenceConversionPreset = useEditorStore((s) => s.applyReferenceConversionPreset);
   const extractReferencePaletteToStudio = useEditorStore((s) => s.extractReferencePaletteToStudio);
   const setReferenceDisplayMode = useEditorStore((s) => s.setReferenceDisplayMode);
   const setReferenceSourceMode = useEditorStore((s) => s.setReferenceSourceMode);
   const setReferenceOpacity = useEditorStore((s) => s.setReferenceOpacity);
   const setReferenceCropDialogOpen = useEditorStore((s) => s.setReferenceCropDialogOpen);
-  const applyReferenceAsEditableLayer = useEditorStore((s) => s.applyReferenceAsEditableLayer);
+  const drawReferenceToCanvas = useEditorStore((s) => s.drawReferenceToCanvas);
+  const startAnimatedReferenceAutoDraw = useEditorStore((s) => s.startAnimatedReferenceAutoDraw);
+  const finishAnimatedReferenceAutoDraw = useEditorStore((s) => s.finishAnimatedReferenceAutoDraw);
+  const cancelAnimatedReferenceAutoDraw = useEditorStore((s) => s.cancelAnimatedReferenceAutoDraw);
+  const setPrimaryColor = useEditorStore((s) => s.setPrimaryColor);
+  const setSecondaryColor = useEditorStore((s) => s.setSecondaryColor);
   const clearReferenceImage = useEditorStore((s) => s.clearReferenceImage);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const [showAdvancedPdi, setShowAdvancedPdi] = useState(false);
+  const [copiedHex, setCopiedHex] = useState<string | null>(null);
+
+  const referencePaletteBreakdown = useMemo(() => {
+    if (!referenceImage.pixelatedBuffer) return [];
+    return extractReferencePaletteBreakdown(referenceImage.pixelatedBuffer, 64);
+  }, [referenceImage.pixelatedBuffer]);
+
+  const copyHexText = (text: string, marker: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedHex(marker);
+    window.setTimeout(() => {
+      setCopiedHex((cur) => (cur === marker ? null : cur));
+    }, 1400);
+  };
 
   const handleUploadRealImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -161,7 +195,7 @@ export const ImageReferenceCard: React.FC = () => {
             width: '100%',
             borderColor: 'var(--pf-accent)',
             color: 'var(--pf-text-primary)',
-            backgroundColor: 'rgba(245, 158, 11, 0.08)',
+            backgroundColor: 'var(--pf-accent-soft)',
           }}
         >
           <ImagePlus size={13} style={{ color: 'var(--pf-accent)' }} />
@@ -173,6 +207,29 @@ export const ImageReferenceCard: React.FC = () => {
             onChange={handleUploadRealImageFile}
             style={{ display: 'none' }}
           />
+        </label>
+
+        {/* Opção rápida: Desenhar automaticamente no quadro ao importar */}
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            fontSize: '10px',
+            color: 'var(--pf-text-secondary)',
+            cursor: 'pointer',
+          }}
+          title="Quando ativo, qualquer imagem importada já é desenhada automaticamente no quadro em pixel art"
+        >
+          <input
+            type="checkbox"
+            checked={referenceDrawSettings.autoDrawOnImport}
+            onChange={(e) =>
+              updateReferenceDrawSettings({ autoDrawOnImport: e.target.checked })
+            }
+            data-testid="toggle-autodraw-on-import"
+          />
+          <span>Desenhar automaticamente no quadro ao importar</span>
         </label>
 
         {!referenceImage.hasReference && (
@@ -524,7 +581,7 @@ export const ImageReferenceCard: React.FC = () => {
                   gap: '6px',
                   padding: '6px 8px',
                   borderRadius: '6px',
-                  backgroundColor: 'rgba(0, 0, 0, 0.22)',
+                  backgroundColor: 'var(--pf-bg-panel-header)',
                   border: '1px solid var(--pf-border)',
                 }}
               >
@@ -581,31 +638,467 @@ export const ImageReferenceCard: React.FC = () => {
               </div>
             )}
 
-            {/* Ações Finais: Extrair Paleta para o Estúdio + Transformar em Camada Editável */}
-            <div style={{ display: 'flex', gap: '5px' }}>
-              <button
-                type="button"
-                className="pf-btn pf-btn--ghost"
-                style={{ flex: 1, padding: '5px 8px', fontSize: '10.5px' }}
-                onClick={() => extractReferencePaletteToStudio()}
-                title="Extrair as cores desta imagem convertida e criar uma nova paleta ativa no estúdio"
-                aria-label="Extrair paleta de cores da imagem"
-                data-testid="extract-reference-palette-btn"
+            {/* Seção: Paleta de Cores da Referência com Códigos #HEX */}
+            {referencePaletteBreakdown.length > 0 && (
+              <div
+                data-testid="reference-hex-palette"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                  padding: '7px 8px',
+                  borderRadius: '7px',
+                  backgroundColor: 'var(--pf-bg-panel-header)',
+                  border: '1px solid var(--pf-border-strong)',
+                }}
               >
-                <Palette size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                <span>Extrair Paleta</span>
-              </button>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '4px',
+                  }}
+                >
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      color: 'var(--pf-text-primary)',
+                    }}
+                  >
+                    <Palette size={11} style={{ color: 'var(--pf-accent)' }} />
+                    <span>
+                      Paleta da Referência ({referencePaletteBreakdown.length} cores)
+                    </span>
+                  </span>
+                  <div style={{ display: 'inline-flex', gap: '3px' }}>
+                    <button
+                      type="button"
+                      className="pf-mini-btn"
+                      onClick={() =>
+                        copyHexText(
+                          referencePaletteBreakdown.map((s) => s.hex).join(', '),
+                          '__ALL__'
+                        )
+                      }
+                      title="Copiar todos os códigos #HEX desta imagem"
+                      data-testid="copy-all-ref-hex-btn"
+                      style={{ fontSize: '9.5px', padding: '1px 5px' }}
+                    >
+                      {copiedHex === '__ALL__' ? <Check size={10} /> : <Copy size={10} />}
+                      <span>{copiedHex === '__ALL__' ? 'Copiado' : 'Copiar #HEX'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pf-mini-btn pf-mini-btn--active"
+                      onClick={() => extractReferencePaletteToStudio()}
+                      title="Salvar estas cores como uma paleta ativa no estúdio"
+                      aria-label="Extrair paleta de cores da imagem"
+                      data-testid="extract-reference-palette-btn"
+                      style={{ fontSize: '9.5px', padding: '1px 5px' }}
+                    >
+                      <span>+ Salvar</span>
+                    </button>
+                  </div>
+                </div>
 
-              <button
-                type="button"
-                className="pf-btn pf-btn--primary"
-                style={{ flex: 1.4, padding: '5px 10px', fontSize: '10.5px' }}
-                onClick={applyReferenceAsEditableLayer}
-                aria-label="Transformar imagem em camada editável"
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: '4px',
+                    maxHeight: '132px',
+                    overflowY: 'auto',
+                    paddingRight: '2px',
+                  }}
+                >
+                  {referencePaletteBreakdown.map((sw) => (
+                    <div
+                      key={sw.hex}
+                      data-testid={`ref-hex-chip-${sw.hex}`}
+                      onClick={() => setPrimaryColor(sw.rgba)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setSecondaryColor(sw.rgba);
+                      }}
+                      title={`Clique: Cor Primária (${sw.hex}) • Botão Direito: Cor Secundária • ${sw.pixelCount}px (${sw.percentage}%)`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '4px',
+                        padding: '3px 5px',
+                        borderRadius: '5px',
+                        backgroundColor: 'var(--pf-bg-panel)',
+                        border: '1px solid var(--pf-border)',
+                        cursor: 'pointer',
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          minWidth: 0,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: '13px',
+                            height: '13px',
+                            borderRadius: '3px',
+                            backgroundColor: sw.hex,
+                            border: '1px solid var(--pf-border-strong)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontFamily: "'JetBrains Mono', 'Consolas', monospace",
+                            fontSize: '9.5px',
+                            fontWeight: 700,
+                            color: 'var(--pf-text-primary)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {sw.hex}
+                        </span>
+                      </span>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: '8.5px',
+                            color: 'var(--pf-text-muted)',
+                            fontFamily: "'JetBrains Mono', 'Consolas', monospace",
+                          }}
+                        >
+                          {sw.percentage}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            copyHexText(sw.hex, sw.hex);
+                          }}
+                          title={`Copiar código ${sw.hex}`}
+                          aria-label={`Copiar código ${sw.hex}`}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color:
+                              copiedHex === sw.hex
+                                ? 'var(--pf-success)'
+                                : 'var(--pf-text-muted)',
+                            padding: '1px',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                          }}
+                        >
+                          {copiedHex === sw.hex ? <Check size={10} /> : <Copy size={10} />}
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <span style={{ fontSize: '9px', color: 'var(--pf-text-muted)' }}>
+                  Clique na cor = Primária • Botão direito = Secundária • Ícone = Copiar #HEX
+                </span>
+              </div>
+            )}
+
+            {/* Seção: Desenhar Referência Direto no Quadro (Instantâneo, Animado ou 3 Camadas) */}
+            <div
+              data-testid="reference-autodraw-controls"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                padding: '8px',
+                borderRadius: '8px',
+                backgroundColor: 'var(--pf-bg-panel-header)',
+                border: '1px solid var(--pf-accent)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '4px',
+                }}
               >
-                <Layers size={13} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                <span>+ Camada Editável</span>
-              </button>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    color: 'var(--pf-accent)',
+                  }}
+                >
+                  <Paintbrush size={11} />
+                  <span>Desenhar Referência no Quadro</span>
+                </span>
+                <span
+                  style={{
+                    fontSize: '9px',
+                    color: 'var(--pf-text-muted)',
+                    fontFamily: "'JetBrains Mono', 'Consolas', monospace",
+                  }}
+                >
+                  Alt+A
+                </span>
+              </div>
+
+              {/* Escolha do destino */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+                {(
+                  [
+                    {
+                      id: 'new_layer',
+                      label: '+ Nova Camada',
+                      hint: 'Cria uma nova camada com a pixel art',
+                    },
+                    {
+                      id: 'active_layer_merge',
+                      label: 'Mesclar na Ativa',
+                      hint: 'Pinta por cima da camada atual preservando áreas transparentes',
+                    },
+                    {
+                      id: 'active_layer_replace',
+                      label: 'Substituir Ativa',
+                      hint: 'Limpa a camada atual e desenha a referência nela',
+                    },
+                    {
+                      id: 'separated_layers',
+                      label: 'Separar 3 Camadas',
+                      hint: 'Auto-separa em Contorno + Cores Base + Sombras & Luzes',
+                    },
+                  ] as { id: ReferenceDrawTarget; label: string; hint: string }[]
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`pf-mini-btn ${
+                      referenceDrawSettings.target === item.id ? 'pf-mini-btn--active' : ''
+                    }`}
+                    onClick={() => updateReferenceDrawSettings({ target: item.id })}
+                    title={item.hint}
+                    data-testid={`ref-draw-target-${item.id}`}
+                    style={{
+                      fontSize: '9.5px',
+                      padding: '4px 5px',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {item.id === 'separated_layers' && <Layers size={10} />}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Opções rápidas */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '9.5px' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={referenceDrawSettings.hideUnderlayAfterDraw}
+                    onChange={(e) =>
+                      updateReferenceDrawSettings({ hideUnderlayAfterDraw: e.target.checked })
+                    }
+                  />
+                  <span>Ocultar fundo guia</span>
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={referenceDrawSettings.applyToAllFrames}
+                    onChange={(e) =>
+                      updateReferenceDrawSettings({ applyToAllFrames: e.target.checked })
+                    }
+                  />
+                  <span>Todos os frames</span>
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={referenceDrawSettings.extractPaletteOnDraw}
+                    onChange={(e) =>
+                      updateReferenceDrawSettings({ extractPaletteOnDraw: e.target.checked })
+                    }
+                  />
+                  <span>+ Paleta</span>
+                </label>
+              </div>
+
+              {/* Ordem do Auto-Desenho Animado */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <span style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)' }}>
+                  Ordem animada:
+                </span>
+                <div style={{ display: 'inline-flex', gap: '3px' }}>
+                  <button
+                    type="button"
+                    className={`pf-mini-btn ${
+                      referenceDrawSettings.animatedOrder === 'artistic' ? 'pf-mini-btn--active' : ''
+                    }`}
+                    onClick={() => updateReferenceDrawSettings({ animatedOrder: 'artistic' })}
+                    style={{ fontSize: '9px', padding: '2px 6px' }}
+                  >
+                    Artística (Traço→Base→Luz)
+                  </button>
+                  <button
+                    type="button"
+                    className={`pf-mini-btn ${
+                      referenceDrawSettings.animatedOrder === 'by_color' ? 'pf-mini-btn--active' : ''
+                    }`}
+                    onClick={() => updateReferenceDrawSettings({ animatedOrder: 'by_color' })}
+                    style={{ fontSize: '9px', padding: '2px 6px' }}
+                  >
+                    Por Cor
+                  </button>
+                </div>
+              </div>
+
+              {/* Barra de Progresso ao Vivo durante Auto-Desenho Animado */}
+              {referenceAutoDrawProgress.active ? (
+                <div
+                  data-testid="reference-autodraw-progress"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '5px',
+                    padding: '6px 7px',
+                    borderRadius: '6px',
+                    backgroundColor: 'var(--pf-bg-panel)',
+                    border: '1px solid var(--pf-accent)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      fontSize: '10px',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700 }}>
+                      <span
+                        style={{
+                          width: '10px',
+                          height: '10px',
+                          borderRadius: '2px',
+                          backgroundColor: referenceAutoDrawProgress.currentHex,
+                          border: '1px solid var(--pf-border-strong)',
+                        }}
+                      />
+                      <span>{referenceAutoDrawProgress.currentStageLabel}</span>
+                    </span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '9.5px' }}>
+                      {referenceAutoDrawProgress.currentHex} •{' '}
+                      {Math.round(
+                        (referenceAutoDrawProgress.drawnPixels /
+                          Math.max(1, referenceAutoDrawProgress.totalPixels)) *
+                          100
+                      )}
+                      %
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      height: '6px',
+                      borderRadius: '99px',
+                      backgroundColor: 'var(--pf-bg-app)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${Math.min(
+                          100,
+                          (referenceAutoDrawProgress.drawnPixels /
+                            Math.max(1, referenceAutoDrawProgress.totalPixels)) *
+                            100
+                        )}%`,
+                        backgroundColor: 'var(--pf-accent)',
+                        transition: 'width 40ms linear',
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    <button
+                      type="button"
+                      className="pf-btn pf-btn--primary"
+                      style={{ flex: 1, padding: '4px 8px', fontSize: '10px' }}
+                      onClick={() => finishAnimatedReferenceAutoDraw()}
+                      data-testid="finish-autodraw-btn"
+                    >
+                      <Check size={11} style={{ marginRight: 3 }} />
+                      <span>Concluir Agora</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pf-btn pf-btn--ghost"
+                      style={{ padding: '4px 8px', fontSize: '10px' }}
+                      onClick={() => cancelAnimatedReferenceAutoDraw()}
+                      data-testid="cancel-autodraw-btn"
+                    >
+                      <Square size={10} style={{ marginRight: 3 }} />
+                      <span>Cancelar</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: '5px' }}>
+                  <button
+                    type="button"
+                    className="pf-btn pf-btn--primary"
+                    style={{ flex: 1.25, padding: '6px 8px', fontSize: '10.5px' }}
+                    onClick={() => drawReferenceToCanvas()}
+                    aria-label="Desenhar imagem de referência direto no quadro"
+                    data-testid="draw-reference-to-canvas-btn"
+                    title="Desenha a imagem de referência pixelizada direto no quadro (Alt+A)"
+                  >
+                    <Wand2 size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                    <span>Desenhar no Quadro</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="pf-btn pf-btn--ghost"
+                    style={{
+                      flex: 1,
+                      padding: '6px 8px',
+                      fontSize: '10.5px',
+                      borderColor: 'var(--pf-accent)',
+                      color: 'var(--pf-accent)',
+                    }}
+                    onClick={() => startAnimatedReferenceAutoDraw()}
+                    aria-label="Auto-desenhar imagem pixel a pixel no quadro"
+                    data-testid="start-animated-autodraw-btn"
+                    title="Anima o desenho automático pixel por pixel (Alt+Shift+A)"
+                  >
+                    <Play size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                    <span>Auto-Desenhar</span>
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}

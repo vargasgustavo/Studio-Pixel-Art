@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixelforge_mobile/core/android_file_bridge.dart';
+import 'package:pixelforge_mobile/core/pdi_engine.dart';
 import 'package:pixelforge_mobile/core/pixel_buffer.dart';
 import 'package:pixelforge_mobile/core/png_spritesheet_exporter.dart';
+import 'package:pixelforge_mobile/core/reference_auto_draw.dart';
 import 'package:pixelforge_mobile/main.dart';
 import 'package:pixelforge_mobile/state/editor_controller.dart';
 import 'package:pixelforge_mobile/theme/studio_theme.dart';
@@ -420,6 +422,113 @@ void main() {
       expect(theme.dialogTheme.backgroundColor, equals(StudioThemePalette.light.bgPanel));
       expect(theme.chipTheme.backgroundColor, equals(StudioThemePalette.light.bgElevated));
       expect(theme.chipTheme.labelStyle?.color, equals(StudioThemePalette.light.textPrimary));
+    });
+
+    testWidgets('Pacote Completo Mobile: Paleta #HEX, 3 Camadas fiéis, Merge, Auto-Desenho Animado e Auto ao Importar', (tester) async {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Teste_AutoDraw_Mobile', newWidth: 8, newHeight: 8);
+
+      final refBuf = PixelBuffer(8, 8);
+      const dark = RGBA(20, 20, 30);
+      const mid = RGBA(200, 60, 80);
+      const light = RGBA(250, 240, 180);
+      for (var y = 1; y <= 6; y++) {
+        for (var x = 1; x <= 6; x++) {
+          final isBorder = x == 1 || x == 6 || y == 1 || y == 6;
+          final isHi = x == 3 && y == 2;
+          refBuf.setPixel(x, y, isBorder ? dark : (isHi ? light : mid));
+        }
+      }
+
+      ctrl.updateReferencePdiOptions(
+        ctrl.referencePdiOptions.copyWith(
+          maxColors: 16,
+          ditherMode: MobileDitherMode.none,
+          contrastBoost: 0,
+          saturationBoost: 0,
+          edgeSharpness: 0,
+          cleanupOrphans: false,
+          autoOutline: false,
+          downsampleMethod: MobileDownsampleMethod.nearest,
+        ),
+      );
+      ctrl.loadReferenceImageBuffer(
+        refBuf,
+        'Escudo_Mobile',
+        displayMode: ReferenceDisplayMode.both,
+      );
+
+      final breakdown = ctrl.referencePaletteBreakdown;
+      expect(breakdown.length, greaterThanOrEqualTo(2));
+      expect(breakdown.first.hex, matches(RegExp(r'^#[0-9A-F]{6}$')));
+
+      await _pumpPastSplash(tester, ctrl);
+
+      // Faixa de Paleta #HEX da Referência visível e clicável
+      expect(find.byKey(const Key('mobile-reference-hex-palette')), findsOneWidget);
+      final firstChip = find.byKey(Key('mobile-ref-hex-${breakdown.first.hex}'));
+      await tester.ensureVisible(firstChip);
+      await tester.tap(firstChip);
+      await tester.pump();
+      expect(ctrl.primaryColor, equals(breakdown.first.rgba));
+
+      // 1. Separar em 3 Camadas + ocultar underlay automaticamente + fidelidade 100%
+      final pixBuf = ctrl.referencePixelatedBuffer!;
+      ctrl.drawReferenceToCanvas(
+        targetOverride: MobileReferenceDrawTarget.separatedLayers,
+        hideUnderlayOverride: true,
+      );
+      expect(ctrl.document.layers.length, equals(4));
+      expect(ctrl.referenceDisplayMode, equals(ReferenceDisplayMode.sideBySide));
+      final comp = ctrl.compositedFrameBuffer;
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          expect(comp.getPixel(x, y), equals(pixBuf.getPixel(x, y)));
+        }
+      }
+
+      // 1 único Undo desfaz as 3 camadas
+      ctrl.undo();
+      expect(ctrl.document.layers.length, equals(1));
+
+      // 2. Mesclar na camada ativa preserva pixels existentes em áreas transparentes
+      ctrl.setPrimaryColor(const RGBA(0, 255, 0));
+      ctrl.beginStroke(0, 0);
+      ctrl.endStroke();
+      ctrl.drawReferenceToCanvas(
+        targetOverride: MobileReferenceDrawTarget.activeLayerMerge,
+        hideUnderlayOverride: false,
+      );
+      expect(ctrl.compositedFrameBuffer.getPixel(0, 0), equals(const RGBA(0, 255, 0)));
+      expect(ctrl.compositedFrameBuffer.getPixel(3, 3), equals(pixBuf.getPixel(3, 3)));
+
+      // 3. Auto-Desenho Animado + Concluir Agora + Undo único + Cancelar
+      final beforeAnimLayers = ctrl.document.layers.length;
+      ctrl.startAnimatedReferenceAutoDraw(
+        targetOverride: MobileReferenceDrawTarget.newLayer,
+        hideUnderlayOverride: false,
+      );
+      await tester.pump();
+      ctrl.finishAnimatedReferenceAutoDraw();
+      await tester.pump();
+      expect(ctrl.isAutoDrawingReference, isFalse);
+      expect(ctrl.document.layers.length, equals(beforeAnimLayers + 1));
+      ctrl.undo();
+      expect(ctrl.document.layers.length, equals(beforeAnimLayers));
+
+      ctrl.startAnimatedReferenceAutoDraw(
+        targetOverride: MobileReferenceDrawTarget.newLayer,
+      );
+      ctrl.cancelAnimatedReferenceAutoDraw();
+      expect(ctrl.document.layers.length, equals(beforeAnimLayers));
+
+      // 4. Auto-desenhar ao importar
+      ctrl.setReferenceDrawSettings(
+        autoDrawOnImport: true,
+        target: MobileReferenceDrawTarget.newLayer,
+      );
+      ctrl.loadReferenceImageBuffer(refBuf, 'AutoImport_Mobile');
+      expect(ctrl.document.layers.length, equals(beforeAnimLayers + 1));
     });
   });
 }

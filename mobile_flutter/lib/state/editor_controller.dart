@@ -10,6 +10,7 @@ import '../core/gif_codec.dart';
 import '../core/pdi_engine.dart';
 import '../core/pixel_buffer.dart';
 import '../core/png_spritesheet_exporter.dart';
+import '../core/reference_auto_draw.dart';
 import '../core/sprite_document.dart';
 
 enum WorkspaceMode { draw, animate, assist }
@@ -132,6 +133,46 @@ class EditorController extends ChangeNotifier {
   bool _cachedOnionEnabled = false;
 
   PixelBuffer? _cachedCroppedOriginalRef;
+  List<ReferencePaletteSwatch> _cachedRefPaletteBreakdown = const [];
+  int _cachedRefPaletteRev = -1;
+
+  // Configurações & Estado do Auto-Desenho da Referência (Pacote Completo v2.3.0)
+  MobileReferenceDrawTarget referenceDrawTarget =
+      MobileReferenceDrawTarget.newLayer;
+  bool referenceApplyToAllFrames = false;
+  bool referenceHideUnderlayAfterDraw = true;
+  bool referenceAutoDrawOnImport = false;
+  bool referenceExtractPaletteOnDraw = false;
+  MobileReferenceAutoDrawOrder referenceAutoDrawOrder =
+      MobileReferenceAutoDrawOrder.artistic;
+
+  bool isAutoDrawingReference = false;
+  int autoDrawDrawnPixels = 0;
+  int autoDrawTotalPixels = 0;
+  String autoDrawCurrentHex = '#000000';
+  String autoDrawStageLabel = '';
+  Timer? _autoDrawTimer;
+  SpriteDocumentSnapshot? _autoDrawBefore;
+  List<AutoDrawPixelStep> _autoDrawSteps = const [];
+  int _autoDrawCursor = 0;
+  List<String> _autoDrawTargetFrameIds = const [];
+  String? _autoDrawSingleLayerId;
+  ({String outline, String shading, String base})? _autoDrawSeparatedIds;
+  String _autoDrawFinalActiveLayerId = '';
+  String _autoDrawCommandLabel = '';
+  bool _autoDrawHideUnderlay = true;
+  bool _autoDrawExtractPalette = false;
+
+  List<ReferencePaletteSwatch> get referencePaletteBreakdown {
+    final pix = referencePixelatedBuffer;
+    if (!hasReferenceImage || pix == null) return const [];
+    if (_cachedRefPaletteRev != referenceRevision) {
+      _cachedRefPaletteBreakdown =
+          ReferenceAutoDrawEngine.extractPaletteBreakdown(pix, maxEntries: 64);
+      _cachedRefPaletteRev = referenceRevision;
+    }
+    return _cachedRefPaletteBreakdown;
+  }
 
   // Estado do Conversor Imagem Real -> Pixel Art & Guia de Referência (Do Lado / Por Baixo)
   bool hasReferenceImage = false;
@@ -1939,6 +1980,9 @@ class EditorController extends ChangeNotifier {
         'Imagem "$name" (${sourceBuf.width}×${sourceBuf.height}) convertida para Pixel Art ($width×$height).';
     feedbackRevision++;
     notifyListeners();
+    if (referenceAutoDrawOnImport) {
+      drawReferenceToCanvas();
+    }
   }
 
   void loadSampleRealImage(
@@ -2094,27 +2138,418 @@ class EditorController extends ChangeNotifier {
     _notifyViewportOnly();
   }
 
-  void applyReferenceAsEditableLayer() {
-    final pix = referencePixelatedBuffer;
-    if (pix == null) return;
-    final before = document.captureSnapshot(activeLayerId, activeFrameId);
-    final newId = 'layer-ref-${DateTime.now().millisecondsSinceEpoch}';
-    final newLayer = LayerModel(
-      id: newId,
-      name: 'PixelArt ($referenceImageName)',
-    );
-    document.layers.insert(0, newLayer);
-    for (final f in document.frames) {
-      document.getOrCreateCel(newId, f.id);
+  void setReferenceDrawSettings({
+    MobileReferenceDrawTarget? target,
+    bool? applyToAllFrames,
+    bool? hideUnderlayAfterDraw,
+    bool? autoDrawOnImport,
+    bool? extractPaletteOnDraw,
+    MobileReferenceAutoDrawOrder? animatedOrder,
+  }) {
+    if (target != null) referenceDrawTarget = target;
+    if (applyToAllFrames != null) referenceApplyToAllFrames = applyToAllFrames;
+    if (hideUnderlayAfterDraw != null) {
+      referenceHideUnderlayAfterDraw = hideUnderlayAfterDraw;
     }
-    document.getOrCreateCel(newId, activeFrameId).buffer = pix.clone();
-    activeLayerId = newId;
-    _pushHistory('Transformar Imagem em Camada', before,
-        document.captureSnapshot(activeLayerId, activeFrameId));
-    statusMessage =
-        'Imagem convertida em camada editável "${newLayer.name}"!';
+    if (autoDrawOnImport != null) referenceAutoDrawOnImport = autoDrawOnImport;
+    if (extractPaletteOnDraw != null) {
+      referenceExtractPaletteOnDraw = extractPaletteOnDraw;
+    }
+    if (animatedOrder != null) referenceAutoDrawOrder = animatedOrder;
     notifyListeners();
   }
+
+  void drawReferenceToCanvas({
+    MobileReferenceDrawTarget? targetOverride,
+    bool? applyToAllFramesOverride,
+    bool? hideUnderlayOverride,
+    bool? extractPaletteOverride,
+  }) {
+    if (isAutoDrawingReference) {
+      finishAnimatedReferenceAutoDraw();
+    }
+    final pix = referencePixelatedBuffer;
+    if (pix == null) return;
+
+    final target = targetOverride ?? referenceDrawTarget;
+    final allFrames = applyToAllFramesOverride ?? referenceApplyToAllFrames;
+    final hideUnderlay = hideUnderlayOverride ?? referenceHideUnderlayAfterDraw;
+    final extractPal = extractPaletteOverride ?? referenceExtractPaletteOnDraw;
+
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final refName =
+        referenceImageName.isNotEmpty ? referenceImageName : 'Imagem';
+    final targetFrameIds = allFrames
+        ? document.frames.map((f) => f.id).toList()
+        : <String>[activeFrameId];
+
+    String finalLayerId = activeLayerId;
+    String historyLabel = 'Desenhar Referência "$refName"';
+    String msg = '';
+
+    if (target == MobileReferenceDrawTarget.separatedLayers) {
+      final smart = ReferenceAutoDrawEngine.decomposeIntoSmartLayers(pix);
+      final outlineId = _nextId('layer-ref-outline');
+      final shadingId = _nextId('layer-ref-shading');
+      final baseId = _nextId('layer-ref-base');
+
+      document.layers.insertAll(0, [
+        LayerModel(id: outlineId, name: 'Contorno ($refName)'),
+        LayerModel(id: shadingId, name: 'Sombras & Luzes ($refName)'),
+        LayerModel(id: baseId, name: 'Cores Base ($refName)'),
+      ]);
+      for (final f in document.frames) {
+        document.getOrCreateCel(outlineId, f.id);
+        document.getOrCreateCel(shadingId, f.id);
+        document.getOrCreateCel(baseId, f.id);
+      }
+      for (final fid in targetFrameIds) {
+        ReferenceAutoDrawEngine.blitOntoTarget(
+          smart.outline,
+          document.getOrCreateCel(outlineId, fid).buffer,
+          merge: false,
+        );
+        ReferenceAutoDrawEngine.blitOntoTarget(
+          smart.shading,
+          document.getOrCreateCel(shadingId, fid).buffer,
+          merge: false,
+        );
+        ReferenceAutoDrawEngine.blitOntoTarget(
+          smart.base,
+          document.getOrCreateCel(baseId, fid).buffer,
+          merge: false,
+        );
+      }
+      finalLayerId = smart.outlineCount > 0 ? outlineId : baseId;
+      historyLabel = 'Desenhar Referência em 3 Camadas';
+      msg =
+          'Referência desenhada em 3 camadas: Contorno (${smart.outlineCount}px), Base (${smart.baseCount}px) e Sombras/Luzes (${smart.shadingCount}px)!';
+    } else if (target == MobileReferenceDrawTarget.activeLayerMerge ||
+        target == MobileReferenceDrawTarget.activeLayerReplace) {
+      final cur = activeLayer;
+      if (cur.locked) {
+        final newId = _nextId('layer-ref');
+        final newLayer = LayerModel(id: newId, name: 'PixelArt ($refName)');
+        document.layers.insert(0, newLayer);
+        for (final f in document.frames) {
+          document.getOrCreateCel(newId, f.id);
+        }
+        for (final fid in targetFrameIds) {
+          ReferenceAutoDrawEngine.blitOntoTarget(
+            pix,
+            document.getOrCreateCel(newId, fid).buffer,
+            merge: false,
+          );
+        }
+        finalLayerId = newId;
+        msg =
+            'Camada ativa bloqueada — desenhado em nova camada "${newLayer.name}"!';
+      } else {
+        if (!cur.visible) cur.visible = true;
+        final isMerge = target == MobileReferenceDrawTarget.activeLayerMerge;
+        for (final fid in targetFrameIds) {
+          ReferenceAutoDrawEngine.blitOntoTarget(
+            pix,
+            document.getOrCreateCel(cur.id, fid).buffer,
+            merge: isMerge,
+          );
+        }
+        finalLayerId = cur.id;
+        historyLabel = isMerge
+            ? 'Mesclar Referência em "${cur.name}"'
+            : 'Substituir "${cur.name}" pela Referência';
+        msg = isMerge
+            ? 'Referência mesclada na camada "${cur.name}"!'
+            : 'Referência desenhada substituindo "${cur.name}"!';
+      }
+    } else {
+      final newId = _nextId('layer-ref');
+      final newLayer = LayerModel(id: newId, name: 'PixelArt ($refName)');
+      document.layers.insert(0, newLayer);
+      for (final f in document.frames) {
+        document.getOrCreateCel(newId, f.id);
+      }
+      for (final fid in targetFrameIds) {
+        ReferenceAutoDrawEngine.blitOntoTarget(
+          pix,
+          document.getOrCreateCel(newId, fid).buffer,
+          merge: false,
+        );
+      }
+      finalLayerId = newId;
+      historyLabel = 'Transformar Imagem em Camada';
+      msg = 'Referência desenhada na nova camada "${newLayer.name}"!';
+    }
+
+    activeLayerId = finalLayerId;
+    _pushHistory(
+      historyLabel,
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+
+    if (hideUnderlay) {
+      if (referenceDisplayMode == ReferenceDisplayMode.underlay) {
+        referenceDisplayMode = ReferenceDisplayMode.off;
+      } else if (referenceDisplayMode == ReferenceDisplayMode.both) {
+        referenceDisplayMode = ReferenceDisplayMode.sideBySide;
+      }
+    }
+
+    statusMessage = msg;
+    feedbackRevision++;
+    notifyListeners();
+
+    if (extractPal) {
+      extractReferencePaletteToStudio();
+    }
+  }
+
+  void startAnimatedReferenceAutoDraw({
+    MobileReferenceDrawTarget? targetOverride,
+    bool? applyToAllFramesOverride,
+    bool? hideUnderlayOverride,
+    bool? extractPaletteOverride,
+    MobileReferenceAutoDrawOrder? orderOverride,
+  }) {
+    if (isAutoDrawingReference) {
+      cancelAnimatedReferenceAutoDraw();
+    }
+    final pix = referencePixelatedBuffer;
+    if (pix == null) return;
+
+    final target = targetOverride ?? referenceDrawTarget;
+    final allFrames = applyToAllFramesOverride ?? referenceApplyToAllFrames;
+    final hideUnderlay = hideUnderlayOverride ?? referenceHideUnderlayAfterDraw;
+    final extractPal = extractPaletteOverride ?? referenceExtractPaletteOnDraw;
+    final order = orderOverride ?? referenceAutoDrawOrder;
+
+    final steps = ReferenceAutoDrawEngine.buildAutoDrawSequence(
+      pix,
+      order: order,
+    );
+    if (steps.isEmpty) return;
+
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final refName =
+        referenceImageName.isNotEmpty ? referenceImageName : 'Imagem';
+    final targetFrameIds = allFrames
+        ? document.frames.map((f) => f.id).toList()
+        : <String>[activeFrameId];
+
+    String? singleId;
+    ({String outline, String shading, String base})? sepIds;
+    String finalLayerId = activeLayerId;
+    String label = 'Auto-Desenhar Referência "$refName"';
+
+    if (target == MobileReferenceDrawTarget.separatedLayers) {
+      final oId = _nextId('layer-ref-outline');
+      final sId = _nextId('layer-ref-shading');
+      final bId = _nextId('layer-ref-base');
+      document.layers.insertAll(0, [
+        LayerModel(id: oId, name: 'Contorno ($refName)'),
+        LayerModel(id: sId, name: 'Sombras & Luzes ($refName)'),
+        LayerModel(id: bId, name: 'Cores Base ($refName)'),
+      ]);
+      for (final f in document.frames) {
+        document.getOrCreateCel(oId, f.id);
+        document.getOrCreateCel(sId, f.id);
+        document.getOrCreateCel(bId, f.id);
+      }
+      sepIds = (outline: oId, shading: sId, base: bId);
+      finalLayerId = oId;
+      label = 'Auto-Desenhar em 3 Camadas';
+    } else if (target == MobileReferenceDrawTarget.activeLayerMerge ||
+        target == MobileReferenceDrawTarget.activeLayerReplace) {
+      final cur = activeLayer;
+      if (cur.locked) {
+        final newId = _nextId('layer-ref');
+        document.layers.insert(0, LayerModel(id: newId, name: 'PixelArt ($refName)'));
+        for (final f in document.frames) {
+          document.getOrCreateCel(newId, f.id);
+        }
+        singleId = newId;
+        finalLayerId = newId;
+      } else {
+        if (!cur.visible) cur.visible = true;
+        if (target == MobileReferenceDrawTarget.activeLayerReplace) {
+          for (final fid in targetFrameIds) {
+            document.getOrCreateCel(cur.id, fid).buffer.clear();
+          }
+        }
+        singleId = cur.id;
+        finalLayerId = cur.id;
+      }
+    } else {
+      final newId = _nextId('layer-ref');
+      document.layers.insert(0, LayerModel(id: newId, name: 'PixelArt ($refName)'));
+      for (final f in document.frames) {
+        document.getOrCreateCel(newId, f.id);
+      }
+      singleId = newId;
+      finalLayerId = newId;
+    }
+
+    _autoDrawBefore = before;
+    _autoDrawSteps = steps;
+    _autoDrawCursor = 0;
+    _autoDrawTargetFrameIds = targetFrameIds;
+    _autoDrawSingleLayerId = singleId;
+    _autoDrawSeparatedIds = sepIds;
+    _autoDrawFinalActiveLayerId = finalLayerId;
+    _autoDrawCommandLabel = label;
+    _autoDrawHideUnderlay = hideUnderlay;
+    _autoDrawExtractPalette = extractPal;
+
+    activeLayerId = finalLayerId;
+    isAutoDrawingReference = true;
+    autoDrawDrawnPixels = 0;
+    autoDrawTotalPixels = steps.length;
+    autoDrawCurrentHex = steps.first.hex;
+    autoDrawStageLabel = _stageLabel(steps.first.bucket);
+
+    final batchSize = math.max(1, (steps.length / 70).ceil());
+    _paintAutoDrawBatch(batchSize);
+
+    if (isAutoDrawingReference) {
+      _autoDrawTimer = Timer.periodic(
+        const Duration(milliseconds: 16),
+        (_) => _paintAutoDrawBatch(batchSize),
+      );
+    }
+  }
+
+  String _stageLabel(String bucket) {
+    if (bucket == 'outline') return 'Contorno / Lineart';
+    if (bucket == 'shading') return 'Sombras & Luzes';
+    return 'Cores Base';
+  }
+
+  void _paintAutoDrawBatch(int count) {
+    if (!isAutoDrawingReference) return;
+    final end = math.min(_autoDrawSteps.length, _autoDrawCursor + count);
+    AutoDrawPixelStep? lastStep;
+    for (var i = _autoDrawCursor; i < end; i++) {
+      final step = _autoDrawSteps[i];
+      lastStep = step;
+      final layerId = _autoDrawSeparatedIds != null
+          ? (step.bucket == 'outline'
+              ? _autoDrawSeparatedIds!.outline
+              : step.bucket == 'shading'
+                  ? _autoDrawSeparatedIds!.shading
+                  : _autoDrawSeparatedIds!.base)
+          : _autoDrawSingleLayerId!;
+      for (final fid in _autoDrawTargetFrameIds) {
+        final buf = document.getOrCreateCel(layerId, fid).buffer;
+        if (buf.isWithinBounds(step.x, step.y)) {
+          buf.setPixel(step.x, step.y, step.rgba);
+        }
+      }
+    }
+    _autoDrawCursor = end;
+    autoDrawDrawnPixels = end;
+    if (lastStep != null) {
+      autoDrawCurrentHex = lastStep.hex;
+      autoDrawStageLabel = _stageLabel(lastStep.bucket);
+    }
+
+    if (_autoDrawCursor >= _autoDrawSteps.length) {
+      finishAnimatedReferenceAutoDraw();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void finishAnimatedReferenceAutoDraw() {
+    if (!isAutoDrawingReference) return;
+    _autoDrawTimer?.cancel();
+    _autoDrawTimer = null;
+
+    for (var i = _autoDrawCursor; i < _autoDrawSteps.length; i++) {
+      final step = _autoDrawSteps[i];
+      final layerId = _autoDrawSeparatedIds != null
+          ? (step.bucket == 'outline'
+              ? _autoDrawSeparatedIds!.outline
+              : step.bucket == 'shading'
+                  ? _autoDrawSeparatedIds!.shading
+                  : _autoDrawSeparatedIds!.base)
+          : _autoDrawSingleLayerId!;
+      for (final fid in _autoDrawTargetFrameIds) {
+        final buf = document.getOrCreateCel(layerId, fid).buffer;
+        if (buf.isWithinBounds(step.x, step.y)) {
+          buf.setPixel(step.x, step.y, step.rgba);
+        }
+      }
+    }
+
+    final total = _autoDrawSteps.length;
+    final before = _autoDrawBefore;
+    final hideUnderlay = _autoDrawHideUnderlay;
+    final extractPal = _autoDrawExtractPalette;
+    final label = _autoDrawCommandLabel;
+    activeLayerId = _autoDrawFinalActiveLayerId;
+
+    isAutoDrawingReference = false;
+    autoDrawDrawnPixels = 0;
+    autoDrawTotalPixels = 0;
+    _autoDrawBefore = null;
+    _autoDrawSteps = const [];
+    _autoDrawCursor = 0;
+
+    if (before != null) {
+      _pushHistory(
+        label,
+        before,
+        document.captureSnapshot(activeLayerId, activeFrameId),
+      );
+    }
+
+    if (hideUnderlay) {
+      if (referenceDisplayMode == ReferenceDisplayMode.underlay) {
+        referenceDisplayMode = ReferenceDisplayMode.off;
+      } else if (referenceDisplayMode == ReferenceDisplayMode.both) {
+        referenceDisplayMode = ReferenceDisplayMode.sideBySide;
+      }
+    }
+
+    statusMessage =
+        'Auto-desenho concluído ($total pixels pintados — 1 toque com 2 dedos desfaz tudo)!';
+    feedbackRevision++;
+    notifyListeners();
+
+    if (extractPal) {
+      extractReferencePaletteToStudio();
+    }
+  }
+
+  void cancelAnimatedReferenceAutoDraw() {
+    if (!isAutoDrawingReference) return;
+    _autoDrawTimer?.cancel();
+    _autoDrawTimer = null;
+    final before = _autoDrawBefore;
+    isAutoDrawingReference = false;
+    autoDrawDrawnPixels = 0;
+    autoDrawTotalPixels = 0;
+    _autoDrawBefore = null;
+    _autoDrawSteps = const [];
+    _autoDrawCursor = 0;
+
+    if (before != null) {
+      document.restoreSnapshot(before);
+      activeLayerId = before.activeLayerId;
+      activeFrameId = before.activeFrameId;
+    }
+    statusMessage = 'Auto-desenho cancelado — quadro restaurado.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void applyReferenceAsEditableLayer() => drawReferenceToCanvas(
+        targetOverride: MobileReferenceDrawTarget.newLayer,
+        applyToAllFramesOverride: false,
+        hideUnderlayOverride: false,
+        extractPaletteOverride: false,
+      );
 
   void clearReferenceImage() {
     hasReferenceImage = false;
@@ -2331,6 +2766,7 @@ class EditorController extends ChangeNotifier {
   @override
   void dispose() {
     _playbackTimer?.cancel();
+    _autoDrawTimer?.cancel();
     super.dispose();
   }
 }

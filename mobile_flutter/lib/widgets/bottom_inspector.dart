@@ -152,12 +152,148 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                             ReferenceDisplayMode.underlay),
                       ),
                       _actionChip(
-                        label: '+ Camada',
-                        icon: Icons.layers,
+                        key: const Key('btn-mobile-draw-ref'),
+                        label: 'Desenhar no Quadro',
+                        icon: Icons.auto_fix_high,
                         active: true,
-                        onTap: c.applyReferenceAsEditableLayer,
+                        onTap: () => c.drawReferenceToCanvas(),
+                      ),
+                      _actionChip(
+                        key: const Key('btn-mobile-autodraw-ref'),
+                        label: 'Auto-Desenhar',
+                        icon: Icons.play_arrow_rounded,
+                        onTap: () => c.startAnimatedReferenceAutoDraw(),
+                      ),
+                      _actionChip(
+                        key: const Key('btn-mobile-draw-3layers'),
+                        label: '3 Camadas',
+                        icon: Icons.layers,
+                        onTap: () => c.drawReferenceToCanvas(
+                          targetOverride:
+                              MobileReferenceDrawTarget.separatedLayers,
+                        ),
                       ),
                     ],
+                  ],
+                ),
+              ),
+            ),
+          // Faixa Rápida da Paleta da Referência com Códigos #HEX clicáveis
+          if (c.hasReferenceImage && c.referencePaletteBreakdown.isNotEmpty)
+            Container(
+              key: const Key('mobile-reference-hex-palette'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: t.bgPanel,
+                border: Border(bottom: BorderSide(color: t.border)),
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Icon(Icons.palette_outlined, size: 12, color: t.accent),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Paleta Ref (${c.referencePaletteBreakdown.length}):',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: t.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    InkWell(
+                      key: const Key('btn-mobile-copy-all-ref-hex'),
+                      onTap: () {
+                        final allHex = c.referencePaletteBreakdown
+                            .map((s) => s.hex)
+                            .join(', ');
+                        Clipboard.setData(ClipboardData(text: allHex));
+                        c.statusMessage =
+                            'Copiados ${c.referencePaletteBreakdown.length} códigos #HEX da referência!';
+                        c.feedbackRevision++;
+                        _refreshUi(() {});
+                      },
+                      borderRadius: BorderRadius.circular(5),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 3),
+                        margin: const EdgeInsets.only(right: 5),
+                        decoration: BoxDecoration(
+                          color: t.accentSoft,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: t.accentBorder),
+                        ),
+                        child: Text(
+                          'Copiar #HEX',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: t.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (final sw in c.referencePaletteBreakdown)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: InkWell(
+                          key: Key('mobile-ref-hex-${sw.hex}'),
+                          onTap: () {
+                            c.setPrimaryColor(sw.rgba);
+                            Clipboard.setData(ClipboardData(text: sw.hex));
+                            c.statusMessage =
+                                'Cor Primária ${sw.hex} (${sw.percentage}%) — #HEX copiado!';
+                            c.feedbackRevision++;
+                            _refreshUi(() {});
+                          },
+                          onLongPress: () {
+                            c.setSecondaryColor(sw.rgba);
+                            Clipboard.setData(ClipboardData(text: sw.hex));
+                            c.statusMessage =
+                                'Cor Secundária ${sw.hex} (${sw.percentage}%) — #HEX copiado!';
+                            c.feedbackRevision++;
+                            _refreshUi(() {});
+                          },
+                          borderRadius: BorderRadius.circular(5),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: t.bgElevated,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: t.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(
+                                    color: sw.rgba.toColor(),
+                                    borderRadius: BorderRadius.circular(2.5),
+                                    border: Border.all(
+                                      color: t.textPrimary.withValues(alpha: 0.45),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${sw.hex} ${sw.percentage}%',
+                                  style: TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: t.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -678,10 +814,17 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                     ),
                   ),
                   _actionChip(
-                    label: '+ Camada Editável',
-                    icon: Icons.layers,
+                    key: const Key('btn-mobile-assist-draw-ref'),
+                    label: 'Desenhar no Quadro',
+                    icon: Icons.auto_fix_high,
                     active: true,
-                    onTap: c.applyReferenceAsEditableLayer,
+                    onTap: () => c.drawReferenceToCanvas(),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-assist-autodraw'),
+                    label: 'Auto-Desenhar (Animado)',
+                    icon: Icons.play_arrow_rounded,
+                    onTap: () => c.startAnimatedReferenceAutoDraw(),
                   ),
                   _actionChip(
                     label: 'Remover Ref',
@@ -689,9 +832,108 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                     onTap: c.clearReferenceImage,
                   ),
                 ],
+                _actionChip(
+                  key: const Key('btn-mobile-toggle-auto-import'),
+                  label: c.referenceAutoDrawOnImport
+                      ? 'Auto ao Importar: ON'
+                      : 'Auto ao Importar: OFF',
+                  icon: Icons.bolt,
+                  active: c.referenceAutoDrawOnImport,
+                  onTap: () => c.setReferenceDrawSettings(
+                    autoDrawOnImport: !c.referenceAutoDrawOnImport,
+                  ),
+                ),
               ],
             ),
           ),
+          if (c.hasReferenceImage) ...[
+            const SizedBox(height: 5),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Text(
+                    'Destino:',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: t.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  _actionChip(
+                    label: 'Nova Camada',
+                    icon: Icons.add_box_outlined,
+                    active: c.referenceDrawTarget ==
+                        MobileReferenceDrawTarget.newLayer,
+                    onTap: () => c.setReferenceDrawSettings(
+                      target: MobileReferenceDrawTarget.newLayer,
+                    ),
+                  ),
+                  _actionChip(
+                    label: 'Mesclar Ativa',
+                    icon: Icons.merge_type,
+                    active: c.referenceDrawTarget ==
+                        MobileReferenceDrawTarget.activeLayerMerge,
+                    onTap: () => c.setReferenceDrawSettings(
+                      target: MobileReferenceDrawTarget.activeLayerMerge,
+                    ),
+                  ),
+                  _actionChip(
+                    label: 'Substituir Ativa',
+                    icon: Icons.find_replace,
+                    active: c.referenceDrawTarget ==
+                        MobileReferenceDrawTarget.activeLayerReplace,
+                    onTap: () => c.setReferenceDrawSettings(
+                      target: MobileReferenceDrawTarget.activeLayerReplace,
+                    ),
+                  ),
+                  _actionChip(
+                    label: 'Separar 3 Camadas',
+                    icon: Icons.layers,
+                    active: c.referenceDrawTarget ==
+                        MobileReferenceDrawTarget.separatedLayers,
+                    onTap: () => c.setReferenceDrawSettings(
+                      target: MobileReferenceDrawTarget.separatedLayers,
+                    ),
+                  ),
+                  _actionChip(
+                    label: c.referenceHideUnderlayAfterDraw
+                        ? 'Ocultar Guia: ON'
+                        : 'Ocultar Guia: OFF',
+                    icon: Icons.visibility_off_outlined,
+                    active: c.referenceHideUnderlayAfterDraw,
+                    onTap: () => c.setReferenceDrawSettings(
+                      hideUnderlayAfterDraw: !c.referenceHideUnderlayAfterDraw,
+                    ),
+                  ),
+                  _actionChip(
+                    label: c.referenceApplyToAllFrames
+                        ? 'Todos Frames: ON'
+                        : 'Frame Atual',
+                    icon: Icons.burst_mode_outlined,
+                    active: c.referenceApplyToAllFrames,
+                    onTap: () => c.setReferenceDrawSettings(
+                      applyToAllFrames: !c.referenceApplyToAllFrames,
+                    ),
+                  ),
+                  _actionChip(
+                    label: c.referenceAutoDrawOrder ==
+                            MobileReferenceAutoDrawOrder.artistic
+                        ? 'Ordem: Artística'
+                        : 'Ordem: Por Cor',
+                    icon: Icons.sort,
+                    onTap: () => c.setReferenceDrawSettings(
+                      animatedOrder: c.referenceAutoDrawOrder ==
+                              MobileReferenceAutoDrawOrder.artistic
+                          ? MobileReferenceAutoDrawOrder.byColor
+                          : MobileReferenceAutoDrawOrder.artistic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

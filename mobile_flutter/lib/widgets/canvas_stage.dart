@@ -421,8 +421,111 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
           ),
         ),
 
+        // Banner ao vivo durante Auto-Desenho Animado da Referência
+        if (c.isAutoDrawingReference)
+          Positioned(
+            left: 10,
+            right: 10,
+            top: 8,
+            child: Center(
+              child: Container(
+                key: const Key('mobile-autodraw-hud'),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: t.bgHud,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: t.accent, width: 1.3),
+                  boxShadow: [
+                    BoxShadow(
+                      color:
+                          Colors.black.withValues(alpha: t.isDark ? 0.5 : 0.16),
+                      blurRadius: 12,
+                    ),
+                  ],
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                            color: RGBA.fromHex(c.autoDrawCurrentHex)
+                                    ?.toColor() ??
+                                t.accent,
+                            borderRadius: BorderRadius.circular(2.5),
+                            border: Border.all(color: t.border),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${c.autoDrawStageLabel} • ${c.autoDrawCurrentHex} (${((c.autoDrawDrawnPixels / math.max(1, c.autoDrawTotalPixels)) * 100).round()}%)',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    InkWell(
+                      key: const Key('btn-mobile-finish-autodraw'),
+                      onTap: c.finishAnimatedReferenceAutoDraw,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: t.accent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Concluir',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: t.onAccent,
+                          ),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      key: const Key('btn-mobile-cancel-autodraw'),
+                      onTap: c.cancelAnimatedReferenceAutoDraw,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: t.bgElevated,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: t.border),
+                        ),
+                        child: Text(
+                          'Cancelar',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
         // Banner Rápido de Desbloqueio (respeita margem direita do Zoom Pill em telas estreitas)
-        if (activeLayer.locked || !activeLayer.visible)
+        if (!c.isAutoDrawingReference && (activeLayer.locked || !activeLayer.visible))
           Positioned(
             left: 10,
             right: 170,

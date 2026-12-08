@@ -8,6 +8,7 @@ import 'core/assistants_engine.dart';
 import 'core/brand_emblem_data.dart';
 import 'core/pixel_buffer.dart';
 import 'core/png_spritesheet_exporter.dart';
+import 'core/reference_auto_draw.dart';
 import 'core/sprite_document.dart';
 import 'state/editor_controller.dart';
 import 'theme/studio_theme.dart';
@@ -289,8 +290,20 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
           }
           final ctrlPressed = HardwareKeyboard.instance.isControlPressed ||
               HardwareKeyboard.instance.isMetaPressed;
+          final altPressed = HardwareKeyboard.instance.isAltPressed;
           final shiftPressed = HardwareKeyboard.instance.isShiftPressed;
           final key = event.logicalKey;
+
+          if (altPressed && !ctrlPressed) {
+            if (key == LogicalKeyboardKey.keyA && c.hasReferenceImage) {
+              if (shiftPressed) {
+                c.startAnimatedReferenceAutoDraw();
+              } else {
+                c.drawReferenceToCanvas();
+              }
+              return KeyEventResult.handled;
+            }
+          }
 
           if (ctrlPressed) {
             if (key == LogicalKeyboardKey.keyZ) {

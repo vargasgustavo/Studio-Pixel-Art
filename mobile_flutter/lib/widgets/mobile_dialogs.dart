@@ -1052,27 +1052,26 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                               ),
                             if (showImage)
                               buildTopicCard(
-                                icon: Icons.crop_rotate,
-                                badge: 'Galeria Real + Gota',
+                                icon: Icons.auto_fix_high,
+                                badge: 'Auto-Desenho + Paleta #HEX',
                                 title:
-                                    '2. Imagem Real → Pixel Art & Conta-Gotas na Referência',
+                                    '2. Imagem → Pixel Art, Desenhar Direto no Quadro & Paleta #HEX',
                                 summary:
-                                    'Importe fotos reais da galeria do celular, ajuste o enquadramento sem distorção e copie cores direto da referência:',
+                                    'Importe fotos reais, veja todos os códigos #HEX da paleta convertida e desenhe a pixel art direto no quadro sem esforço:',
                                 steps: [
-                                  'Toque em "Abrir Galeria" para importar PNG, JPG ou WebP do aparelho (ou "Exemplo" para testar).',
-                                  'Conta-Gotas na Referência "Do Lado": toque diretamente sobre qualquer pixel da foto lateral para capturar a Cor Primária (ou segure/arraste para Cor Secundária).',
-                                  'Conta-Gotas na Referência "Por Baixo": use o Conta-gotas (ou segure 1 dedo) sobre pixels transparentes do canvas para copiar a cor exata da referência por baixo.',
-                                  'Toque em "Enquadrar" para ajustar X, Y, Zoom de Recorte (1.0x–4.0x) e Opacidade da guia, e aplique os 5 perfis PDI (Sprite Limpo, Sem Fundo + Borda, Atkinson, Bayer 4×4, Lineart).',
+                                  'Paleta da Referência (#HEX): assim que importar uma foto, a faixa de cores mostra cada #RRGGBB e porcentagem. Toque para Cor Primária, segure para Cor Secundária (já copia o #HEX!) ou toque em "Copiar #HEX".',
+                                  'Desenhar no Quadro & 3 Camadas: toque em "Desenhar no Quadro" (Nova Camada, Mesclar na Ativa ou Substituir) ou "3 Camadas" para auto-separar em Contorno + Cores Base + Sombras & Luzes!',
+                                  'Auto-Desenhar (Animado) & Auto ao Importar: veja o estúdio pintar pixel por pixel (Traço → Base → Luzes ou Por Cor) com botão "Concluir" e Undo em 1 toque de 2 dedos, ou ative "Auto ao Importar: ON".',
+                                  'Conta-Gotas na Referência: toque na foto "Do Lado" ou use Long-Press sobre a guia "Por Baixo" para copiar cores (mesmo com camada bloqueada).',
                                 ],
                                 tip:
-                                    'O Conta-gotas funciona normalmente mesmo se a camada ativa estiver bloqueada ou oculta!',
-                                tryLabel: 'Testar Referência + Gota →',
+                                    'Com "Ocultar Guia: ON", a imagem por baixo é ocultada após desenhar no quadro para a Borracha funcionar perfeitamente!',
+                                tryLabel: 'Carregar Exemplo + Ver Paleta #HEX →',
                                 onTryNow: () {
                                   if (!c.hasReferenceImage) {
                                     c.loadSampleRealImage('portrait',
                                         displayMode: ReferenceDisplayMode.both);
                                   }
-                                  c.setActiveTool(MobileToolId.eyedropper);
                                   Navigator.of(ctx).pop();
                                 },
                               ),

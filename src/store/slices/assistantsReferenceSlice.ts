@@ -25,7 +25,9 @@ import {
   clampTagsToFrameCount,
   getOrCreateCel,
   pruneOrphanCels,
+  restoreDocumentSnapshot,
   type AnimationTagModel,
+  type SpriteDocumentSnapshot,
 } from '../../core/document/spriteDocument';
 import {
   computeAspectLockedCropRect,
@@ -36,6 +38,14 @@ import {
   IMAGE_CONVERSION_PRESETS,
   type ImageToPixelArtOptions,
 } from '../../core/raster/imageReference';
+import {
+  blitReferenceBufferOntoTarget,
+  buildAutoDrawStrokeSequence,
+  decomposeBufferIntoSmartLayers,
+  IDLE_REFERENCE_AUTO_DRAW_PROGRESS,
+  type AutoDrawPixelStep,
+  type ReferenceDrawSettings,
+} from '../../core/raster/referenceAutoDraw';
 import {
   clearPixelBuffer,
   clonePixelBuffer,
@@ -85,9 +95,43 @@ export type AssistantsReferenceActions = Pick<
   | 'setReferenceDisplayMode'
   | 'setReferenceSourceMode'
   | 'setReferenceOpacity'
+  | 'updateReferenceDrawSettings'
+  | 'drawReferenceToCanvas'
+  | 'startAnimatedReferenceAutoDraw'
+  | 'finishAnimatedReferenceAutoDraw'
+  | 'cancelAnimatedReferenceAutoDraw'
   | 'applyReferenceAsEditableLayer'
   | 'clearReferenceImage'
 >;
+
+interface ActiveAutoDrawSession {
+  timerId: ReturnType<typeof setInterval> | null;
+  before: SpriteDocumentSnapshot;
+  steps: AutoDrawPixelStep[];
+  cursor: number;
+  targetFrameIds: string[];
+  singleLayerId: string | null;
+  separatedLayerIds: { outline: string; shading: string; base: string } | null;
+  finalActiveLayerId: string;
+  commandLabel: string;
+  settings: ReferenceDrawSettings;
+  usedFallbackLayer: boolean;
+}
+
+let activeAutoDrawSession: ActiveAutoDrawSession | null = null;
+
+function stopAutoDrawTimer(): void {
+  if (activeAutoDrawSession?.timerId !== null && activeAutoDrawSession?.timerId !== undefined) {
+    clearInterval(activeAutoDrawSession.timerId);
+    activeAutoDrawSession.timerId = null;
+  }
+}
+
+function getStageLabelForBucket(bucket: AutoDrawPixelStep['bucket']): string {
+  if (bucket === 'outline') return 'Contorno / Lineart';
+  if (bucket === 'shading') return 'Sombras & Luzes';
+  return 'Cores Base';
+}
 
 export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsReferenceActions> = (
   set,
@@ -842,6 +886,10 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
         ? `Imagem "${name}" (${buffer.width}×${buffer.height}) recortada proporcionalmente (${cropRect.width}×${cropRect.height}) e convertida para ${editorRuntime.currentDocument.width}×${editorRuntime.currentDocument.height} células sem deformação.`
         : `Imagem "${name}" (${buffer.width}×${buffer.height}) convertida para Pixel Art (${editorRuntime.currentDocument.width}×${editorRuntime.currentDocument.height}).`,
     });
+
+    if (state.referenceDrawSettings.autoDrawOnImport) {
+      get().drawReferenceToCanvas();
+    }
   },
 
   loadSampleReferenceImage: (preset, displayMode) => {
@@ -1009,10 +1057,28 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
       },
     })),
 
-  applyReferenceAsEditableLayer: () => {
+  updateReferenceDrawSettings: (partial) =>
+    set((state) => ({
+      referenceDrawSettings: {
+        ...state.referenceDrawSettings,
+        ...partial,
+      },
+    })),
+
+  drawReferenceToCanvas: (overrideSettings) => {
+    // Se houver auto-desenho animado em andamento, conclui antes de nova operação
+    if (activeAutoDrawSession) {
+      get().finishAnimatedReferenceAutoDraw();
+    }
+
     const state = get();
     const pixBuf = state.referenceImage.pixelatedBuffer;
     if (!pixBuf) return false;
+
+    const settings: ReferenceDrawSettings = {
+      ...state.referenceDrawSettings,
+      ...overrideSettings,
+    };
 
     const before = captureDocumentSnapshot(
       editorRuntime.currentDocument,
@@ -1020,53 +1086,473 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
       state.activeFrameId
     );
 
-    const newLayerId = nextUniqueId('layer-ref');
-    const newLayerName = `PixelArt (${state.referenceImage.name || 'Imagem'})`;
-    const newLayer: LayerSummary = {
-      id: newLayerId,
-      name: newLayerName,
-      visible: true,
-      locked: false,
-      opacity: 100,
-      blendMode: 'normal',
-    };
+    const refLabel = state.referenceImage.name || 'Imagem';
+    const targetFrameIds = settings.applyToAllFrames
+      ? editorRuntime.currentDocument.frames.map((f) => f.id)
+      : [state.activeFrameId];
 
-    editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
-    for (const frame of editorRuntime.currentDocument.frames) {
-      getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
-    }
+    let finalActiveLayerId = state.activeLayerId;
+    let commandLabel = `Desenhar Referência "${refLabel}" no Quadro`;
+    let statusMsg = '';
+    let usedFallbackLayer = false;
 
-    const targetCel = getOrCreateCel(editorRuntime.currentDocument, newLayerId, state.activeFrameId);
-    const copyW = Math.min(editorRuntime.currentDocument.width, pixBuf.width);
-    const copyH = Math.min(editorRuntime.currentDocument.height, pixBuf.height);
-    for (let y = 0; y < copyH; y++) {
-      for (let x = 0; x < copyW; x++) {
-        setPixel(targetCel.buffer, x, y, getPixel(pixBuf, x, y));
+    if (settings.target === 'separated_layers') {
+      const smart = decomposeBufferIntoSmartLayers(pixBuf);
+      const outlineId = nextUniqueId('layer-ref-outline');
+      const shadingId = nextUniqueId('layer-ref-shading');
+      const baseId = nextUniqueId('layer-ref-base');
+
+      const outlineLayer: LayerSummary = {
+        id: outlineId,
+        name: `Contorno (${refLabel})`,
+        visible: true,
+        locked: false,
+        opacity: 100,
+        blendMode: 'normal',
+      };
+      const shadingLayer: LayerSummary = {
+        id: shadingId,
+        name: `Sombras & Luzes (${refLabel})`,
+        visible: true,
+        locked: false,
+        opacity: 100,
+        blendMode: 'normal',
+      };
+      const baseLayer: LayerSummary = {
+        id: baseId,
+        name: `Cores Base (${refLabel})`,
+        visible: true,
+        locked: false,
+        opacity: 100,
+        blendMode: 'normal',
+      };
+
+      editorRuntime.currentDocument.layers = [
+        outlineLayer,
+        shadingLayer,
+        baseLayer,
+        ...editorRuntime.currentDocument.layers,
+      ];
+      for (const frame of editorRuntime.currentDocument.frames) {
+        getOrCreateCel(editorRuntime.currentDocument, outlineId, frame.id);
+        getOrCreateCel(editorRuntime.currentDocument, shadingId, frame.id);
+        getOrCreateCel(editorRuntime.currentDocument, baseId, frame.id);
       }
+      for (const fid of targetFrameIds) {
+        blitReferenceBufferOntoTarget(
+          smart.outline,
+          getOrCreateCel(editorRuntime.currentDocument, outlineId, fid).buffer,
+          'replace'
+        );
+        blitReferenceBufferOntoTarget(
+          smart.shading,
+          getOrCreateCel(editorRuntime.currentDocument, shadingId, fid).buffer,
+          'replace'
+        );
+        blitReferenceBufferOntoTarget(
+          smart.base,
+          getOrCreateCel(editorRuntime.currentDocument, baseId, fid).buffer,
+          'replace'
+        );
+      }
+
+      finalActiveLayerId = smart.counts.outline > 0 ? outlineId : baseId;
+      commandLabel = `Desenhar Referência em 3 Camadas ("${refLabel}")`;
+      statusMsg = `Referência desenhada em 3 camadas: Contorno (${smart.counts.outline}px), Base (${smart.counts.base}px) e Sombras/Luzes (${smart.counts.shading}px)!`;
+    } else if (
+      settings.target === 'active_layer_merge' ||
+      settings.target === 'active_layer_replace'
+    ) {
+      const currentLayer = editorRuntime.currentDocument.layers.find(
+        (l) => l.id === state.activeLayerId
+      );
+      if (!currentLayer || currentLayer.locked) {
+        usedFallbackLayer = true;
+        const newLayerId = nextUniqueId('layer-ref');
+        const newLayer: LayerSummary = {
+          id: newLayerId,
+          name: `PixelArt (${refLabel})`,
+          visible: true,
+          locked: false,
+          opacity: 100,
+          blendMode: 'normal',
+        };
+        editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
+        for (const frame of editorRuntime.currentDocument.frames) {
+          getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
+        }
+        for (const fid of targetFrameIds) {
+          blitReferenceBufferOntoTarget(
+            pixBuf,
+            getOrCreateCel(editorRuntime.currentDocument, newLayerId, fid).buffer,
+            'replace'
+          );
+        }
+        finalActiveLayerId = newLayerId;
+        commandLabel = `Desenhar Referência "${refLabel}" em Nova Camada`;
+        statusMsg = `Camada ativa bloqueada — desenhado em nova camada "${newLayer.name}"!`;
+      } else {
+        if (!currentLayer.visible) {
+          currentLayer.visible = true;
+        }
+        const blitMode = settings.target === 'active_layer_replace' ? 'replace' : 'merge';
+        for (const fid of targetFrameIds) {
+          blitReferenceBufferOntoTarget(
+            pixBuf,
+            getOrCreateCel(editorRuntime.currentDocument, currentLayer.id, fid).buffer,
+            blitMode
+          );
+        }
+        finalActiveLayerId = currentLayer.id;
+        commandLabel =
+          blitMode === 'replace'
+            ? `Substituir "${currentLayer.name}" pela Referência`
+            : `Mesclar Referência em "${currentLayer.name}"`;
+        statusMsg =
+          blitMode === 'replace'
+            ? `Referência desenhada substituindo "${currentLayer.name}"${settings.applyToAllFrames ? ` (${targetFrameIds.length} frames)` : ''}!`
+            : `Referência desenhada na camada "${currentLayer.name}"${settings.applyToAllFrames ? ` (${targetFrameIds.length} frames)` : ''}!`;
+      }
+    } else {
+      const newLayerId = nextUniqueId('layer-ref');
+      const newLayerName = `PixelArt (${refLabel})`;
+      const newLayer: LayerSummary = {
+        id: newLayerId,
+        name: newLayerName,
+        visible: true,
+        locked: false,
+        opacity: 100,
+        blendMode: 'normal',
+      };
+      editorRuntime.currentDocument.layers = [newLayer, ...editorRuntime.currentDocument.layers];
+      for (const frame of editorRuntime.currentDocument.frames) {
+        getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
+      }
+      for (const fid of targetFrameIds) {
+        blitReferenceBufferOntoTarget(
+          pixBuf,
+          getOrCreateCel(editorRuntime.currentDocument, newLayerId, fid).buffer,
+          'replace'
+        );
+      }
+      finalActiveLayerId = newLayerId;
+      commandLabel = `Transformar Imagem em Camada "${newLayerName}"`;
+      statusMsg = `Referência desenhada na nova camada "${newLayerName}"${settings.applyToAllFrames ? ` (${targetFrameIds.length} frames)` : ''}!`;
     }
 
-    const after = captureDocumentSnapshot(editorRuntime.currentDocument, newLayerId, state.activeFrameId);
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      finalActiveLayerId,
+      state.activeFrameId
+    );
     editorRuntime.commandHistory.push(
       createDocumentSnapshotCommand({
         type: 'ApplyImageToPixelArtLayerCommand',
-        label: `Transformar Imagem em Camada "${newLayerName}"`,
+        label: commandLabel,
         before,
         after,
       })
     );
+    bumpEditSequence();
+
+    let nextDisplayMode = state.referenceImage.displayMode;
+    if (settings.hideUnderlayAfterDraw) {
+      if (nextDisplayMode === 'underlay') nextDisplayMode = 'off';
+      else if (nextDisplayMode === 'both') nextDisplayMode = 'side_by_side';
+    }
 
     recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
     set((prev) => ({
       layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
-      activeLayerId: newLayerId,
+      activeLayerId: finalActiveLayerId,
       isDirty: true,
       historyStats: editorRuntime.commandHistory.getStats(),
       canvasRevision: prev.canvasRevision + 1,
-      statusMessage: `Imagem transformada em camada editável "${newLayerName}"!`,
+      referenceImage: {
+        ...prev.referenceImage,
+        displayMode: nextDisplayMode,
+      },
+      statusMessage: usedFallbackLayer
+        ? statusMsg
+        : settings.hideUnderlayAfterDraw && nextDisplayMode !== state.referenceImage.displayMode
+          ? `${statusMsg} Guia por baixo ocultada automaticamente.`
+          : statusMsg,
     }));
+
+    if (settings.extractPaletteOnDraw) {
+      get().extractReferencePaletteToStudio();
+    }
 
     return true;
   },
+
+  startAnimatedReferenceAutoDraw: (overrideSettings) => {
+    if (activeAutoDrawSession) {
+      get().cancelAnimatedReferenceAutoDraw();
+    }
+
+    const state = get();
+    const pixBuf = state.referenceImage.pixelatedBuffer;
+    if (!pixBuf) return false;
+
+    const settings: ReferenceDrawSettings = {
+      ...state.referenceDrawSettings,
+      ...overrideSettings,
+    };
+
+    const steps = buildAutoDrawStrokeSequence(pixBuf, settings.animatedOrder);
+    if (steps.length === 0) return false;
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+
+    const refLabel = state.referenceImage.name || 'Imagem';
+    const targetFrameIds = settings.applyToAllFrames
+      ? editorRuntime.currentDocument.frames.map((f) => f.id)
+      : [state.activeFrameId];
+
+    let singleLayerId: string | null = null;
+    let separatedLayerIds: { outline: string; shading: string; base: string } | null = null;
+    let finalActiveLayerId = state.activeLayerId;
+    let commandLabel = `Auto-Desenhar Referência "${refLabel}"`;
+    let usedFallbackLayer = false;
+
+    if (settings.target === 'separated_layers') {
+      const outlineId = nextUniqueId('layer-ref-outline');
+      const shadingId = nextUniqueId('layer-ref-shading');
+      const baseId = nextUniqueId('layer-ref-base');
+      editorRuntime.currentDocument.layers = [
+        { id: outlineId, name: `Contorno (${refLabel})`, visible: true, locked: false, opacity: 100, blendMode: 'normal' },
+        { id: shadingId, name: `Sombras & Luzes (${refLabel})`, visible: true, locked: false, opacity: 100, blendMode: 'normal' },
+        { id: baseId, name: `Cores Base (${refLabel})`, visible: true, locked: false, opacity: 100, blendMode: 'normal' },
+        ...editorRuntime.currentDocument.layers,
+      ];
+      for (const frame of editorRuntime.currentDocument.frames) {
+        getOrCreateCel(editorRuntime.currentDocument, outlineId, frame.id);
+        getOrCreateCel(editorRuntime.currentDocument, shadingId, frame.id);
+        getOrCreateCel(editorRuntime.currentDocument, baseId, frame.id);
+      }
+      separatedLayerIds = { outline: outlineId, shading: shadingId, base: baseId };
+      finalActiveLayerId = outlineId;
+      commandLabel = `Auto-Desenhar Referência em 3 Camadas ("${refLabel}")`;
+    } else if (
+      settings.target === 'active_layer_merge' ||
+      settings.target === 'active_layer_replace'
+    ) {
+      const currentLayer = editorRuntime.currentDocument.layers.find(
+        (l) => l.id === state.activeLayerId
+      );
+      if (!currentLayer || currentLayer.locked) {
+        usedFallbackLayer = true;
+        const newLayerId = nextUniqueId('layer-ref');
+        editorRuntime.currentDocument.layers = [
+          { id: newLayerId, name: `PixelArt (${refLabel})`, visible: true, locked: false, opacity: 100, blendMode: 'normal' },
+          ...editorRuntime.currentDocument.layers,
+        ];
+        for (const frame of editorRuntime.currentDocument.frames) {
+          getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
+        }
+        singleLayerId = newLayerId;
+        finalActiveLayerId = newLayerId;
+      } else {
+        if (!currentLayer.visible) currentLayer.visible = true;
+        if (settings.target === 'active_layer_replace') {
+          for (const fid of targetFrameIds) {
+            clearPixelBuffer(getOrCreateCel(editorRuntime.currentDocument, currentLayer.id, fid).buffer);
+          }
+        }
+        singleLayerId = currentLayer.id;
+        finalActiveLayerId = currentLayer.id;
+      }
+    } else {
+      const newLayerId = nextUniqueId('layer-ref');
+      editorRuntime.currentDocument.layers = [
+        { id: newLayerId, name: `PixelArt (${refLabel})`, visible: true, locked: false, opacity: 100, blendMode: 'normal' },
+        ...editorRuntime.currentDocument.layers,
+      ];
+      for (const frame of editorRuntime.currentDocument.frames) {
+        getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
+      }
+      singleLayerId = newLayerId;
+      finalActiveLayerId = newLayerId;
+    }
+
+    const batchSize = Math.max(1, Math.ceil(steps.length / 70));
+
+    activeAutoDrawSession = {
+      timerId: null,
+      before,
+      steps,
+      cursor: 0,
+      targetFrameIds,
+      singleLayerId,
+      separatedLayerIds,
+      finalActiveLayerId,
+      commandLabel,
+      settings,
+      usedFallbackLayer,
+    };
+
+    const paintBatch = (count: number) => {
+      const sess = activeAutoDrawSession;
+      if (!sess) return;
+      const end = Math.min(sess.steps.length, sess.cursor + count);
+      let lastStep = sess.steps[Math.max(0, end - 1)];
+
+      for (let i = sess.cursor; i < end; i++) {
+        const step = sess.steps[i]!;
+        lastStep = step;
+        const targetLayerId = sess.separatedLayerIds
+          ? step.bucket === 'outline'
+            ? sess.separatedLayerIds.outline
+            : step.bucket === 'shading'
+              ? sess.separatedLayerIds.shading
+              : sess.separatedLayerIds.base
+          : sess.singleLayerId!;
+
+        for (const fid of sess.targetFrameIds) {
+          const cel = getOrCreateCel(editorRuntime.currentDocument, targetLayerId, fid);
+          if (step.x < cel.buffer.width && step.y < cel.buffer.height) {
+            setPixel(cel.buffer, step.x, step.y, step.rgba);
+          }
+        }
+      }
+      sess.cursor = end;
+
+      recompositeCurrentFrame(get().activeFrameId, get().onionSkinConfig);
+      if (sess.cursor >= sess.steps.length) {
+        get().finishAnimatedReferenceAutoDraw();
+      } else {
+        set((prev) => ({
+          layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+          activeLayerId: sess.finalActiveLayerId,
+          canvasRevision: prev.canvasRevision + 1,
+          referenceAutoDrawProgress: {
+            active: true,
+            drawnPixels: sess.cursor,
+            totalPixels: sess.steps.length,
+            currentHex: lastStep?.hex ?? '#000000',
+            currentStageLabel: lastStep ? getStageLabelForBucket(lastStep.bucket) : 'Pintando',
+            target: sess.settings.target,
+          },
+        }));
+      }
+    };
+
+    // Primeiro lote imediato para feedback instantâneo
+    paintBatch(batchSize);
+
+    if (activeAutoDrawSession) {
+      activeAutoDrawSession.timerId = setInterval(() => {
+        paintBatch(batchSize);
+      }, 16);
+    }
+
+    return true;
+  },
+
+  finishAnimatedReferenceAutoDraw: () => {
+    const sess = activeAutoDrawSession;
+    if (!sess) return false;
+    stopAutoDrawTimer();
+
+    // Pinta todos os pixels restantes de uma vez
+    for (let i = sess.cursor; i < sess.steps.length; i++) {
+      const step = sess.steps[i]!;
+      const targetLayerId = sess.separatedLayerIds
+        ? step.bucket === 'outline'
+          ? sess.separatedLayerIds.outline
+          : step.bucket === 'shading'
+            ? sess.separatedLayerIds.shading
+            : sess.separatedLayerIds.base
+        : sess.singleLayerId!;
+
+      for (const fid of sess.targetFrameIds) {
+        const cel = getOrCreateCel(editorRuntime.currentDocument, targetLayerId, fid);
+        if (step.x < cel.buffer.width && step.y < cel.buffer.height) {
+          setPixel(cel.buffer, step.x, step.y, step.rgba);
+        }
+      }
+    }
+    sess.cursor = sess.steps.length;
+
+    const currentState = get();
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      sess.finalActiveLayerId,
+      currentState.activeFrameId
+    );
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'AnimatedAutoDrawReferenceCommand',
+        label: sess.commandLabel,
+        before: sess.before,
+        after,
+      })
+    );
+    bumpEditSequence();
+
+    let nextDisplayMode = currentState.referenceImage.displayMode;
+    if (sess.settings.hideUnderlayAfterDraw) {
+      if (nextDisplayMode === 'underlay') nextDisplayMode = 'off';
+      else if (nextDisplayMode === 'both') nextDisplayMode = 'side_by_side';
+    }
+
+    const extractPal = sess.settings.extractPaletteOnDraw;
+    const totalPixels = sess.steps.length;
+    const finalLayerId = sess.finalActiveLayerId;
+    activeAutoDrawSession = null;
+
+    recompositeCurrentFrame(currentState.activeFrameId, currentState.onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      activeLayerId: finalLayerId,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      referenceImage: {
+        ...prev.referenceImage,
+        displayMode: nextDisplayMode,
+      },
+      referenceAutoDrawProgress: { ...IDLE_REFERENCE_AUTO_DRAW_PROGRESS },
+      statusMessage: `Auto-desenho concluído (${totalPixels} pixels pintados — 1 passo no Ctrl+Z)!`,
+    }));
+
+    if (extractPal) {
+      get().extractReferencePaletteToStudio();
+    }
+    return true;
+  },
+
+  cancelAnimatedReferenceAutoDraw: () => {
+    const sess = activeAutoDrawSession;
+    if (!sess) return;
+    stopAutoDrawTimer();
+    const restored = restoreDocumentSnapshot(editorRuntime.currentDocument, sess.before);
+    activeAutoDrawSession = null;
+
+    recompositeCurrentFrame(restored.activeFrameId, get().onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      activeLayerId: restored.activeLayerId,
+      activeFrameId: restored.activeFrameId,
+      canvasRevision: prev.canvasRevision + 1,
+      referenceAutoDrawProgress: { ...IDLE_REFERENCE_AUTO_DRAW_PROGRESS },
+      statusMessage: 'Auto-desenho cancelado — quadro restaurado.',
+    }));
+  },
+
+  applyReferenceAsEditableLayer: () =>
+    get().drawReferenceToCanvas({
+      target: 'new_layer',
+      applyToAllFrames: false,
+      hideUnderlayAfterDraw: false,
+      extractPaletteOnDraw: false,
+    }),
 
   clearReferenceImage: () =>
     set((state) => ({

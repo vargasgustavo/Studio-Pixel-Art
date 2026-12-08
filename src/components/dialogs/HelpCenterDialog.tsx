@@ -156,6 +156,8 @@ const SHORTCUT_GROUPS: {
       { keys: ['Tab'], action: 'Recolher / Expandir Painel Lateral (ou Ctrl+\\)', matchIds: ['Tab', 'Ctrl+\\'] },
       { keys: ['Shift', 'T'], action: 'Recolher / Expandir Linha do Tempo (ou ~)', matchIds: ['Shift+T', '`', '~'] },
       { keys: ['Alt', 'T'], action: 'Alternar Tema Escuro ↔ Claro', matchIds: ['Alt+T'] },
+      { keys: ['Alt', 'A'], action: 'Desenhar Referência Direto no Quadro', matchIds: ['Alt+A'] },
+      { keys: ['Alt', 'Shift', 'A'], action: 'Auto-Desenhar Referência (Animado)', matchIds: ['Alt+Shift+A'] },
     ],
   },
   {
@@ -304,18 +306,19 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
   {
     id: 'topic-reference-modes',
     categoryId: 'image_conversion',
-    title: 'Modos de Referência Visual: Do Lado, Por Baixo (Tracing) e Camada Editável',
+    title: 'Desenhar Referência Direto no Quadro, Auto-Desenho Animado, 3 Camadas e Paleta #HEX',
+    shortcut: 'Alt+A / Alt+Shift+A / Alt+R / Alt+W',
     summary:
-      'Após enquadrar sua imagem, utilize-a como guia visual para desenhar por cima, ao lado do quadro ou aplique os pixels diretamente como uma camada editável.',
+      'Além de usar a imagem como guia visual (Do Lado ou Por Baixo), você pode pintar a pixel art automaticamente no quadro em 1 clique, assistir ao Auto-Desenho animado, separar em 3 camadas inteligentes e copiar qualquer código #HEX da paleta da referência.',
     steps: [
-      'Modo "Do Lado": Exibe um quadro sincronizado ao lado esquerdo do seu canvas com o mesmo zoom, ideal para observar e copiar detalhes.',
-      'Modo "Por Baixo": Coloca a imagem sob a grade de pixels com opacidade ajustável (10% a 100%), funcionando como mesa de luz (Tracing) para desenhar por cima.',
-      'Modo "Ambos": Mantém simultaneamente o painel lateral e a imagem translúcida por baixo.',
-      'Clique em "+ Camada Editável" para gravar a conversão em uma nova camada do projeto (100% reversível com Ctrl+Z).',
+      'Paleta da Referência (#HEX): Logo abaixo dos ajustes de PDI, veja todas as cores convertidas com código #RRGGBB e porcentagem. Clique para usar como Cor Primária, botão direito para Secundária ou clique no ícone de cópia para copiar o #HEX.',
+      'Desenhar no Quadro [Alt+A]: Escolha o destino (+ Nova Camada, Mesclar na Ativa, Substituir Ativa ou Separar 3 Camadas: Contorno + Cores Base + Sombras & Luzes) e aplique no frame atual ou em todos os frames.',
+      'Auto-Desenhar Animado [Alt+Shift+A]: Veja o estúdio pintar automaticamente pixel a pixel (Ordem Artística: Traço → Base → Luzes ou Por Cor), com barra de progresso, "Concluir Agora" e Undo único no Ctrl+Z.',
+      'Auto-Desenhar ao Importar: Ative a caixa "Desenhar automaticamente no quadro ao importar" para que toda foto escolhida já seja convertida e desenhada direto no canvas!',
     ],
     example:
-      'Ative o modo "Por Baixo" com opacidade em 40% para contornar a silhueta com o Lápis [B] na Camada 1 mantendo a referência limpa.',
-    tips: 'A imagem de referência no modo "Por Baixo" nunca interfere na exportação PNG. Use [Alt+R] para mostrar/ocultar e [Alt+W] para alternar Do Lado / Por Baixo / Ambos.',
+      'Importe sua foto, selecione "Separar 3 Camadas", clique em "Auto-Desenhar" e veja Contorno, Base e Sombras serem pintados separadamente — depois ajuste cores clicando nos chips #HEX da referência!',
+    tips: 'Com "Ocultar fundo guia" ativado, o estúdio desliga a imagem por baixo após desenhar no quadro para que a Borracha [E] apague normalmente sem mostrar o fundo fantasma atrás.',
     tryActionId: 'sample_ref',
     tryActionLabel: 'Carregar Referência de Exemplo →',
   },

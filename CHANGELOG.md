@@ -2,6 +2,21 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [2.3.0] - 2026-12-08
+### Auto-Desenho da Referência Direto no Quadro, Separação em 3 Camadas & Paleta `#HEX` (Desktop & Mobile Android)
+- **Desenhar Referência Direto no Quadro (1 Clique & Auto ao Importar):**
+  - Novos controles unificados no Desktop (`Alt+A`) e Mobile Android para desenhar a imagem convertida em pixel art direto no canvas sem trabalho manual.
+  - **4 modos de destino:** `+ Nova Camada`, `Mesclar na Ativa` (preservando transparência; cria nova camada automaticamente se a ativa estiver bloqueada), `Substituir Ativa` e **`Separar 3 Camadas`**.
+  - Opções práticas: **`Desenhar automaticamente ao importar`**, **`Todos os frames`**, **`Ocultar fundo guia após desenhar`** (evita a confusão visual de apagar com a Borracha e a guia continuar por baixo) e **`+ Importar Paleta`**.
+- **Auto-Separação Inteligente em 3 Camadas (`Contorno`, `Cores Base`, `Sombras & Luzes`):**
+  - Particiona deterministicamente 100% dos pixels opacos em 3 camadas editáveis com fidelidade pixel-a-pixel ao recompor e 1 único passo de Undo (`Ctrl+Z` / toque de 2 dedos).
+- **Auto-Desenho Animado (*Auto-Paint* ao vivo — `Alt+Shift+A`):**
+  - Pinta a imagem pixel a pixel a 60fps em **Ordem Artística** (`Contorno → Cores Base → Sombras & Luzes`) ou **Por Cor**, exibindo barra de progresso + swatch `#HEX` atual + botões **`Concluir Agora`** e **`Cancelar`** (restaura o quadro intacto).
+- **Paleta da Referência com Códigos `#HEX` Ao Vivo (Desktop & Mobile):**
+  - Exibe todas as cores da imagem convertida ordenadas por cobertura (`%`) com código **`#RRGGBB`** em fonte monoespaçada: clique/toque aplica como Cor Primária, botão direito/long-press aplica como Cor Secundária, cópia individual por `#HEX` e botão **`Copiar #HEX`** (todas as cores).
+- **Regressão Automatizada:**
+  - Suíte expandida para **152 testes automatizados** (`94` Vitest + `6` Rust + `52` Flutter).
+
 ## [2.2.1] - 2026-12-07
 ### Correção Completa do Tema Claro (Desktop & Mobile Android)
 - **Desktop — Bug Crítico de Especificidade CSS Corrigido:**

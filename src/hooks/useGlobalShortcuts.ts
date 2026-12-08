@@ -238,6 +238,18 @@ export function useGlobalShortcuts(): void {
           toggleTheme();
           return;
         }
+        if (lower === 'a') {
+          event.preventDefault();
+          const st = useEditorStore.getState();
+          if (st.referenceImage.hasReference) {
+            if (event.shiftKey) {
+              st.startAnimatedReferenceAutoDraw();
+            } else {
+              st.drawReferenceToCanvas();
+            }
+          }
+          return;
+        }
         if (lower === 'r') {
           event.preventDefault();
           const st = useEditorStore.getState();

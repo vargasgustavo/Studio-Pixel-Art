@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import globalCss from '../styles/global.css?raw';
 import { zoomToScale, pixelToScreenRect } from '../core/geometry/coordinates';
-import { getPixel } from '../core/raster/pixelBuffer';
+import { getPixel, createPixelBuffer, setPixel } from '../core/raster/pixelBuffer';
+import { extractReferencePaletteBreakdown } from '../core/raster/referenceAutoDraw';
 import {
   getExportedAsepriteFromLocalVault,
   getExportedGifFromLocalVault,
@@ -323,5 +324,132 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
 
     expect(workspace.getAttribute('data-theme')).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('Pacote Completo Referência: Paleta #HEX clicável, 3 Camadas fiéis, Merge, Auto-Desenho Animado e Auto ao Importar', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_AutoDraw_Ref',
+      width: 8,
+      height: 8,
+    });
+    useEditorStore.getState().setWorkspaceMode('assist');
+    useEditorStore.getState().setRightDockTab('assistant');
+
+    // Cria imagem 8x8 com 3 faixas de luminância: contorno escuro, base vermelha, luz amarela
+    const refBuf = createPixelBuffer(8, 8);
+    const dark = { r: 20, g: 20, b: 30, a: 255 }; // #14141E
+    const mid = { r: 200, g: 60, b: 80, a: 255 }; // #C83C50
+    const light = { r: 250, g: 240, b: 180, a: 255 }; // #FAF0B4
+    for (let y = 1; y <= 6; y++) {
+      for (let x = 1; x <= 6; x++) {
+        const isBorder = x === 1 || x === 6 || y === 1 || y === 6;
+        const isHighlight = x === 3 && y === 2;
+        setPixel(refBuf, x, y, isBorder ? dark : isHighlight ? light : mid);
+      }
+    }
+
+    render(<App />);
+
+    act(() => {
+      useEditorStore.getState().updateReferenceImageOptions({
+        maxColors: 16,
+        ditherMode: 'none',
+        contrastBoost: 0,
+        saturationBoost: 0,
+        edgeSharpness: 0,
+        cleanupOrphans: false,
+        autoOutline: false,
+        downsampleMethod: 'nearest',
+      });
+      useEditorStore.getState().loadReferenceImageBuffer(refBuf, 'Escudo_Ref', 'both', false);
+    });
+
+    const pixBuf = useEditorStore.getState().referenceImage.pixelatedBuffer!;
+    const breakdown = extractReferencePaletteBreakdown(pixBuf);
+    expect(breakdown.length).toBeGreaterThanOrEqual(2);
+    expect(breakdown[0]!.hex).toMatch(/^#[0-9A-F]{6}$/);
+
+    // UI exibe a Paleta da Referência com #HEX e clique no chip altera a cor primária
+    const hexPanel = screen.getByTestId('reference-hex-palette');
+    expect(hexPanel).toBeInTheDocument();
+    const firstChip = screen.getByTestId(`ref-hex-chip-${breakdown[0]!.hex}`);
+    fireEvent.click(firstChip);
+    expect(useEditorStore.getState().primaryColor).toEqual(breakdown[0]!.rgba);
+
+    // 1. Separar em 3 Camadas + ocultar underlay automaticamente
+    act(() => {
+      useEditorStore.getState().drawReferenceToCanvas({
+        target: 'separated_layers',
+        hideUnderlayAfterDraw: true,
+      });
+    });
+    expect(useEditorStore.getState().layers.length).toBe(4); // 1 original + 3 separadas
+    expect(useEditorStore.getState().referenceImage.displayMode).toBe('side_by_side');
+
+    // Composição das 3 camadas bate 100% pixel a pixel com o buffer pixelizado
+    const compAfter3 = getCompositedPixelBuffer();
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        expect(getPixel(compAfter3, x, y)).toEqual(getPixel(pixBuf, x, y));
+      }
+    }
+
+    // 1 único Ctrl+Z desfaz as 3 camadas de uma vez
+    act(() => {
+      useEditorStore.getState().undo();
+    });
+    expect(useEditorStore.getState().layers.length).toBe(1);
+
+    // 2. Mesclar na camada ativa preserva pixels existentes em áreas transparentes da referência
+    act(() => {
+      useEditorStore.getState().setActiveTool('pencil');
+      useEditorStore.getState().setPrimaryColor({ r: 0, g: 255, b: 0, a: 255 });
+      useEditorStore.getState().paintPixelAt(0, 0, 'primary');
+      useEditorStore.getState().drawReferenceToCanvas({
+        target: 'active_layer_merge',
+        hideUnderlayAfterDraw: false,
+      });
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 0, 0)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+    expect(getPixel(getCompositedPixelBuffer(), 3, 3)).toEqual(getPixel(pixBuf, 3, 3));
+
+    // 3. Auto-Desenho Animado + Concluir Agora + Undo único + Cancelar
+    const layersBeforeAnim = useEditorStore.getState().layers.length;
+    act(() => {
+      useEditorStore.getState().startAnimatedReferenceAutoDraw({
+        target: 'new_layer',
+        hideUnderlayAfterDraw: false,
+      });
+    });
+    act(() => {
+      useEditorStore.getState().finishAnimatedReferenceAutoDraw();
+    });
+    expect(useEditorStore.getState().referenceAutoDrawProgress.active).toBe(false);
+    expect(useEditorStore.getState().layers.length).toBe(layersBeforeAnim + 1);
+    act(() => {
+      useEditorStore.getState().undo();
+    });
+    expect(useEditorStore.getState().layers.length).toBe(layersBeforeAnim);
+
+    // Cancelar restaura intacto
+    act(() => {
+      useEditorStore.getState().startAnimatedReferenceAutoDraw({ target: 'new_layer' });
+      useEditorStore.getState().cancelAnimatedReferenceAutoDraw();
+    });
+    expect(useEditorStore.getState().layers.length).toBe(layersBeforeAnim);
+
+    // 4. Auto-desenhar ao importar + atalho Alt+A
+    act(() => {
+      useEditorStore.getState().updateReferenceDrawSettings({
+        autoDrawOnImport: true,
+        target: 'new_layer',
+      });
+      useEditorStore.getState().loadReferenceImageBuffer(refBuf, 'AutoImport_Ref', 'both', false);
+    });
+    expect(useEditorStore.getState().layers.length).toBe(layersBeforeAnim + 1);
+
+    const layersBeforeAltA = useEditorStore.getState().layers.length;
+    fireEvent.keyDown(window, { key: 'a', altKey: true });
+    expect(useEditorStore.getState().layers.length).toBe(layersBeforeAltA + 1);
   });
 });

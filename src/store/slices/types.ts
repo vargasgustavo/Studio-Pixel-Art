@@ -26,6 +26,10 @@ import type {
   ReferenceImageSourceMode,
   ReferenceImageState,
 } from '../../core/raster/imageReference';
+import type {
+  ReferenceAutoDrawProgress,
+  ReferenceDrawSettings,
+} from '../../core/raster/referenceAutoDraw';
 import type { DirtyRect, PixelBuffer } from '../../core/raster/pixelBuffer';
 import type { SymmetryMode } from '../../core/raster/transforms';
 import type {
@@ -159,6 +163,8 @@ export interface EditorState {
 
   // Conversor Imagem Real -> Pixel Art & Guia de Referência (Do Lado / Por Baixo)
   referenceImage: ReferenceImageState;
+  referenceDrawSettings: ReferenceDrawSettings;
+  referenceAutoDrawProgress: ReferenceAutoDrawProgress;
 
   // Metadados Nativos e Validação
   appMetadata: AppMetadata | null;
@@ -426,6 +432,11 @@ export interface EditorState {
   setReferenceDisplayMode: (mode: ReferenceDisplayMode) => void;
   setReferenceSourceMode: (mode: ReferenceImageSourceMode) => void;
   setReferenceOpacity: (opacity: number) => void;
+  updateReferenceDrawSettings: (partial: Partial<ReferenceDrawSettings>) => void;
+  drawReferenceToCanvas: (overrideSettings?: Partial<ReferenceDrawSettings>) => boolean;
+  startAnimatedReferenceAutoDraw: (overrideSettings?: Partial<ReferenceDrawSettings>) => boolean;
+  finishAnimatedReferenceAutoDraw: () => boolean;
+  cancelAnimatedReferenceAutoDraw: () => void;
   applyReferenceAsEditableLayer: () => boolean;
   clearReferenceImage: () => void;
 }
