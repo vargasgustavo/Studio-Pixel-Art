@@ -141,13 +141,14 @@ class PixelForgeMobileHome extends StatefulWidget {
 
 class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
     with WidgetsBindingObserver {
-  int _bottomInspectorTab = 0; // 0: Camadas, 1: Paleta, 2: Assistentes
+  int _bottomInspectorTab = 1; // 0: Camadas, 1: Cores (padrão), 2: Foto & IA
   SilhouetteCategory _selectedCategory = SilhouetteCategory.humanoid;
   LightDirection _selectedLight = LightDirection.topLeft;
   String _selectedAnimTemplate = 'walk';
   bool _isSplashOpen = true;
   bool _inspectorCollapsed = false;
   bool _timelineCollapsed = false;
+  bool _mobileHintDismissed = false;
   math.Point<int>? _loupePixel;
   bool _loupeOnRight = true;
   MobileReplaceScope _replaceScope = MobileReplaceScope.document;

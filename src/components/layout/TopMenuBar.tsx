@@ -1,12 +1,17 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
+  ChevronDown,
   Compass,
+  Download,
+  Eye,
   FilePlus2,
   Film,
-  FolderOpen,
   Grid,
   HelpCircle,
+  ImagePlus,
   Layers,
+  LayoutGrid,
   Moon,
   Paintbrush,
   PanelBottom,
@@ -29,9 +34,9 @@ const WORKSPACE_MODES: {
   shortcut: string;
   icon: React.ReactNode;
 }[] = [
-  { id: 'draw', label: 'Draw', shortcut: '1', icon: <Paintbrush size={14} /> },
-  { id: 'animate', label: 'Animate', shortcut: '2', icon: <Film size={14} /> },
-  { id: 'assist', label: 'Assist', shortcut: '3', icon: <Sparkles size={14} /> },
+  { id: 'draw', label: 'Desenhar', shortcut: '1', icon: <Paintbrush size={13} /> },
+  { id: 'animate', label: 'Animar', shortcut: '2', icon: <Film size={13} /> },
+  { id: 'assist', label: 'Foto → Pixel', shortcut: '3', icon: <ImagePlus size={13} /> },
 ];
 
 export type VisualIdentityId = 'default' | 'prismatic' | 'cyber' | 'spirit';
@@ -40,27 +45,6 @@ export interface TopMenuBarProps {
   onReplayBoot?: () => void;
   visualIdentity?: VisualIdentityId;
 }
-
-const IDENTITY_BADGE_META: Record<
-  Exclude<VisualIdentityId, 'default'>,
-  { img: string; title: string; tag: string }
-> = {
-  prismatic: {
-    img: '/favicon.png',
-    title: 'PixelForge Studio',
-    tag: 'OPÇÃO 1 • FORJA PRISMÁTICA',
-  },
-  cyber: {
-    img: '/favicon.png',
-    title: 'PixelForge Studio',
-    tag: 'OPÇÃO 2 • CYBER-ARTISAN',
-  },
-  spirit: {
-    img: '/favicon.png',
-    title: 'PixelForge Studio',
-    tag: 'OPÇÃO 3 • ESPÍRITO DO PIXEL',
-  },
-};
 
 export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   onReplayBoot,
@@ -76,6 +60,8 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const theme = useEditorStore((s) => s.theme);
   const showGrid = useEditorStore((s) => s.showGrid);
   const showOnionSkin = useEditorStore((s) => s.showOnionSkin);
+  const tilemapMode = useEditorStore((s) => s.tilemapMode);
+  const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
   const timelineVisible = useEditorStore((s) => s.timelineVisible);
   const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
 
@@ -83,6 +69,8 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const toggleTheme = useEditorStore((s) => s.toggleTheme);
   const toggleGrid = useEditorStore((s) => s.toggleGrid);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
+  const toggleTilemapMode = useEditorStore((s) => s.toggleTilemapMode);
+  const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
   const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
   const toggleRightDock = useEditorStore((s) => s.toggleRightDock);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
@@ -95,24 +83,39 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
 
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const viewMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!viewMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
+        setViewMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [viewMenuOpen]);
+
   return (
     <header className="pf-topbar" role="banner" aria-label="Barra superior do editor">
+      {/* Zona Esquerda: Marca + Ações Essenciais + Documento */}
       <div className="pf-topbar__brand-group">
         <div
           className="pf-brand-badge"
-          title={`${appConfig.appName} v${appConfig.version} — Clique para rever a animação da logo em pixels`}
+          title={`${appConfig.appName} v${appConfig.version} — Clique para rever a abertura`}
           onClick={onReplayBoot}
           style={{ cursor: onReplayBoot ? 'pointer' : 'default' }}
           data-testid="brand-replay-boot-btn"
         >
           {visualIdentity !== 'default' ? (
             <img
-              src={IDENTITY_BADGE_META[visualIdentity].img}
-              alt={IDENTITY_BADGE_META[visualIdentity].title}
+              src="/favicon.png"
+              alt="PixelForge Studio"
               style={{
                 width: '22px',
                 height: '22px',
-                borderRadius: '5px',
+                borderRadius: '6px',
                 border: '1px solid var(--pf-accent)',
                 objectFit: 'cover',
               }}
@@ -120,7 +123,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           ) : (
             <span className="pf-brand-badge__gem" aria-hidden="true" />
           )}
-          <span className="pf-brand-badge__title">{appConfig.appName}</span>
+          <span className="pf-brand-badge__title">PixelForge</span>
         </div>
 
         <nav className="pf-menubar" aria-label="Ações principais do projeto">
@@ -128,20 +131,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             type="button"
             className="pf-menu-btn"
             onClick={() => setNewProjectDialogOpen(true)}
-            title="Criar novo projeto de Pixel Art (Ctrl+N)"
+            title="Novo projeto em branco (Ctrl+N)"
           >
             <FilePlus2 size={14} />
             <span>Novo</span>
-          </button>
-
-          <button
-            type="button"
-            className="pf-menu-btn"
-            onClick={() => setPersistenceModalOpen(true)}
-            title="Abrir / Salvar Como / Importar e Exportar PNG, GIF e Sprite Sheet (Ctrl+O)"
-          >
-            <FolderOpen size={14} />
-            <span>Arquivos</span>
           </button>
 
           <button
@@ -151,10 +144,12 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
               void saveProject();
             }}
             aria-label="Salvar projeto (Ctrl+S)"
-            title="Salvar projeto no formato nativo .pxforge (Ctrl+S)"
+            title="Salvar projeto .pxforge (Ctrl+S)"
           >
             <Save size={14} />
           </button>
+
+          <div className="pf-topbar__sep" aria-hidden="true" />
 
           <button
             type="button"
@@ -164,13 +159,13 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             aria-label="Desfazer"
             title={
               historyStats.canUndo
-                ? `Desfazer: ${historyStats.lastUndoLabel ?? ''} (Ctrl+Z) — ${historyStats.undoCount} passo(s)`
+                ? `Desfazer: ${historyStats.lastUndoLabel ?? ''} (Ctrl+Z)`
                 : 'Nada para desfazer (Ctrl+Z)'
             }
           >
             <Undo2 size={14} />
             {historyStats.undoCount > 0 && (
-              <span style={{ fontSize: '9.5px', fontWeight: 700 }}>{historyStats.undoCount}</span>
+              <span className="pf-topbar__count">{historyStats.undoCount}</span>
             )}
           </button>
 
@@ -182,24 +177,14 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             aria-label="Refazer"
             title={
               historyStats.canRedo
-                ? `Refazer: ${historyStats.lastRedoLabel ?? ''} (Ctrl+Y) — ${historyStats.redoCount} passo(s)`
+                ? `Refazer: ${historyStats.lastRedoLabel ?? ''} (Ctrl+Y)`
                 : 'Nada para refazer (Ctrl+Y)'
             }
           >
             <Redo2 size={14} />
             {historyStats.redoCount > 0 && (
-              <span style={{ fontSize: '9.5px', fontWeight: 700 }}>{historyStats.redoCount}</span>
+              <span className="pf-topbar__count">{historyStats.redoCount}</span>
             )}
-          </button>
-
-          <button
-            type="button"
-            className="pf-menu-btn"
-            onClick={clearActiveCanvas}
-            aria-label="Limpar camada ativa"
-            title="Limpar pixels da camada ativa (reversível com Ctrl+Z)"
-          >
-            <Trash2 size={14} />
           </button>
         </nav>
 
@@ -215,10 +200,11 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
         </div>
       </div>
 
+      {/* Zona Central: Modos de Trabalho Limpos */}
       <div
         className="pf-mode-switcher"
         role="tablist"
-        aria-label="Modos de trabalho (Draw, Animate, Assist)"
+        aria-label="Modos de trabalho (Desenhar, Animar, Foto para Pixel)"
       >
         {WORKSPACE_MODES.map((mode) => {
           const active = workspaceMode === mode.id;
@@ -234,56 +220,141 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             >
               {mode.icon}
               <span>{mode.label}</span>
-              <kbd className="pf-kbd">{mode.shortcut}</kbd>
             </button>
           );
         })}
       </div>
 
+      {/* Zona Direita: Visualizar Popover + Painel + Tema + Ajuda + Exportar */}
       <div className="pf-topbar__actions">
-        <button
-          type="button"
-          className={`pf-icon-action ${showGrid ? 'pf-icon-action--active' : ''}`}
-          onClick={toggleGrid}
-          aria-pressed={showGrid}
-          aria-label="Alternar grade de pixels (#)"
-          title="Alternar grade de pixels (#)"
-        >
-          <Grid size={15} />
-        </button>
+        <div ref={viewMenuRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className={`pf-icon-action ${viewMenuOpen ? 'pf-icon-action--active' : ''}`}
+            onClick={() => setViewMenuOpen((v) => !v)}
+            aria-expanded={viewMenuOpen}
+            aria-label="Opções de visualização e quadro"
+            data-testid="topbar-view-menu-btn"
+            title="Grade, Onion Skin, Tilemap 3×3, Pixel Perfect, Timeline e Quadro"
+          >
+            <Eye size={14} />
+            <span>Visualizar</span>
+            <ChevronDown size={12} />
+          </button>
 
-        <button
-          type="button"
-          className={`pf-icon-action ${showOnionSkin ? 'pf-icon-action--active' : ''}`}
-          onClick={toggleOnionSkin}
-          aria-pressed={showOnionSkin}
-          aria-label="Alternar Onion Skinning (K)"
-          title="Alternar Onion Skinning dos frames vizinhos (K)"
-        >
-          <Layers size={15} />
-        </button>
+          {viewMenuOpen && (
+            <div className="pf-popover-menu" role="menu" data-testid="topbar-view-menu">
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showGrid}
+                className="pf-popover-item"
+                onClick={toggleGrid}
+              >
+                <Grid size={13} />
+                <span>Grade de Pixels</span>
+                <kbd className="pf-kbd">Shift+G</kbd>
+                {showGrid && <Check size={12} className="pf-popover-check" />}
+              </button>
 
-        <button
-          type="button"
-          className="pf-icon-action"
-          onClick={resetViewport}
-          aria-label="Ajustar e centralizar Viewport (0)"
-          title="Ajustar zoom automaticamente e centralizar Canvas (Atalho: 0)"
-        >
-          <RotateCcw size={15} />
-        </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={pixelPerfect}
+                className="pf-popover-item"
+                onClick={togglePixelPerfect}
+              >
+                <Sparkles size={13} />
+                <span>Lápis Pixel Perfect</span>
+                <kbd className="pf-kbd">Alt+P</kbd>
+                {pixelPerfect && <Check size={12} className="pf-popover-check" />}
+              </button>
 
-        <button
-          type="button"
-          className={`pf-icon-action ${timelineVisible ? 'pf-icon-action--active' : ''}`}
-          onClick={toggleTimeline}
-          aria-pressed={timelineVisible}
-          aria-label="Mostrar ou recolher Linha do Tempo"
-          title="Mostrar ou recolher Linha do Tempo inferior"
-          data-testid="toggle-timeline-btn"
-        >
-          <PanelBottom size={15} />
-        </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={tilemapMode}
+                className="pf-popover-item"
+                onClick={toggleTilemapMode}
+              >
+                <LayoutGrid size={13} />
+                <span>Modo Tilemap 3×3</span>
+                <kbd className="pf-kbd">Alt+M</kbd>
+                {tilemapMode && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showOnionSkin}
+                className="pf-popover-item"
+                onClick={toggleOnionSkin}
+              >
+                <Layers size={13} />
+                <span>Onion Skinning</span>
+                <kbd className="pf-kbd">K</kbd>
+                {showOnionSkin && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={timelineVisible}
+                className="pf-popover-item"
+                onClick={toggleTimeline}
+                data-testid="toggle-timeline-btn"
+              >
+                <PanelBottom size={13} />
+                <span>Linha do Tempo</span>
+                <kbd className="pf-kbd">Shift+T</kbd>
+                {timelineVisible && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <div className="pf-popover-sep" />
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pf-popover-item"
+                onClick={() => {
+                  resetViewport();
+                  setViewMenuOpen(false);
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>Centralizar Zoom</span>
+                <kbd className="pf-kbd">0</kbd>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pf-popover-item"
+                onClick={() => {
+                  clearActiveCanvas();
+                  setViewMenuOpen(false);
+                }}
+              >
+                <Trash2 size={13} />
+                <span>Limpar Camada Ativa</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pf-popover-item"
+                onClick={() => {
+                  startGuidedTour(0);
+                  setViewMenuOpen(false);
+                }}
+                data-testid="start-guided-tour-btn"
+              >
+                <Compass size={13} />
+                <span>Tour Guiado (1 min)</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         <button
           type="button"
@@ -291,10 +362,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           onClick={toggleRightDock}
           aria-pressed={!rightDockCollapsed}
           aria-label="Mostrar ou recolher Painel Lateral"
-          title="Mostrar ou recolher Painel Lateral direito (Maximizar Canvas)"
+          title="Recolher ou expandir painel lateral (Tab)"
           data-testid="toggle-right-dock-btn"
         >
-          <PanelRight size={15} />
+          <PanelRight size={14} />
         </button>
 
         <button
@@ -302,32 +373,38 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           className="pf-icon-action"
           onClick={toggleTheme}
           aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-          title={`Tema atual: ${theme === 'dark' ? 'Escuro' : 'Claro'} — Clique para alternar`}
+          title={`Mudar para Tema ${theme === 'dark' ? 'Claro' : 'Escuro'} (Alt+T)`}
         >
-          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>
 
         <button
           type="button"
           className="pf-icon-action"
-          onClick={() => startGuidedTour(0)}
-          aria-label="Iniciar Tour Guiado Interativo"
-          title="Tour Guiado Passo a Passo pela interface"
-          data-testid="start-guided-tour-btn"
+          onClick={() => openHelpDialog('overview')}
+          aria-label="Abrir Central de Ajuda e Tutoriais (F1)"
+          title="Central de Ajuda e Tutoriais (F1)"
+          data-testid="open-help-center-btn"
         >
-          <Compass size={15} />
+          <HelpCircle size={14} />
         </button>
 
         <button
           type="button"
-          className="pf-icon-action pf-icon-action--active"
-          onClick={() => openHelpDialog('overview')}
-          aria-label="Abrir Central de Ajuda e Tutoriais (F1)"
-          title="Central de Ajuda, Tutoriais e Manual do Sistema (Atalho: F1)"
-          data-testid="open-help-center-btn"
+          className="pf-btn pf-btn--primary"
+          onClick={() => setPersistenceModalOpen(true)}
+          title="Abrir, Salvar Como e Exportar PNG, GIF, Spritesheet ou Aseprite (Ctrl+O)"
+          data-testid="topbar-export-btn"
+          style={{
+            padding: '5px 11px',
+            fontSize: '11.5px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+          }}
         >
-          <HelpCircle size={15} />
-          <span>Ajuda</span>
+          <Download size={13} />
+          <span>Exportar</span>
         </button>
       </div>
     </header>

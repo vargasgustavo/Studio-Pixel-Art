@@ -121,17 +121,11 @@ export const ImageReferenceCard: React.FC = () => {
     <div
       className="pf-panel"
       aria-label="Conversor de Imagem Real para Pixel Art em Destaque"
-      style={{
-        background:
-          'linear-gradient(180deg, var(--pf-accent-soft) 0%, var(--pf-bg-panel) 100%)',
-        borderBottom: '1px solid var(--pf-border-strong)',
-      }}
     >
       <div
         className="pf-assistant-card"
         style={{
-          borderColor: 'var(--pf-accent)',
-          boxShadow: '0 0 14px var(--pf-accent-glow)',
+          borderColor: referenceImage.hasReference ? 'var(--pf-accent)' : 'var(--pf-border-strong)',
         }}
         data-testid="image-to-pixel-assistant-card"
       >
@@ -144,7 +138,7 @@ export const ImageReferenceCard: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '5px',
-              color: 'var(--pf-accent)',
+              color: 'var(--pf-text-primary)',
               fontWeight: 700,
               minWidth: 0,
               overflow: 'hidden',
@@ -152,19 +146,21 @@ export const ImageReferenceCard: React.FC = () => {
               whiteSpace: 'nowrap',
             }}
           >
-            <ImagePlus size={14} style={{ flexShrink: 0 }} />
+            <ImagePlus size={14} style={{ flexShrink: 0, color: 'var(--pf-accent)' }} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Imagem Real → Pixel Art
+              Foto Real → Pixel Art
             </span>
           </span>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-            <span
-              className="pf-badge pf-badge--warn"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-            >
-              <Sparkles size={10} />
-              <span>Destaque</span>
-            </span>
+            {referenceImage.hasReference && (
+              <span
+                className="pf-badge pf-badge--warn"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+              >
+                <Sparkles size={10} />
+                <span>Ativa</span>
+              </span>
+            )}
             <button
               type="button"
               className="pf-mini-btn"

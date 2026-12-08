@@ -40,11 +40,11 @@ describe('PixelForge Studio — Workspace Desktop & Interações de Interface', 
     const workspace = screen.getByTestId('pixelforge-workspace');
     expect(workspace).toHaveAttribute('data-workspace-mode', 'draw');
 
-    const animateTab = screen.getByRole('tab', { name: /animate/i });
+    const animateTab = screen.getByRole('tab', { name: /animar/i });
     fireEvent.click(animateTab);
     expect(workspace).toHaveAttribute('data-workspace-mode', 'animate');
 
-    const assistTab = screen.getByRole('tab', { name: /assist/i });
+    const assistTab = screen.getByRole('tab', { name: /foto → pixel/i });
     fireEvent.click(assistTab);
     expect(workspace).toHaveAttribute('data-workspace-mode', 'assist');
   });

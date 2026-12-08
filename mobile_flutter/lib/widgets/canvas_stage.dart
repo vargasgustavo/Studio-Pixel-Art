@@ -700,6 +700,56 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
             ),
           ),
 
+        // Dica sutil de primeiros passos sobre o canvas vazio (some no 1º traço)
+        if (!c.canUndo &&
+            !c.hasReferenceImage &&
+            !_mobileHintDismissed &&
+            !showToast &&
+            !c.isAutoDrawingReference)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 10,
+            child: Center(
+              child: Container(
+                key: const Key('mobile-empty-canvas-hint'),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: t.bgHud,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: t.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.brush_outlined, size: 13, color: t.accent),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Toque para desenhar · 2 dedos: Zoom / Desfazer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: t.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: () =>
+                          _refreshUi(() => _mobileHintDismissed = true),
+                      child: Icon(Icons.close,
+                          size: 13, color: t.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
         // Floating HUD Feedback Toast (auto-dismiss após 2.6s + fechamento por toque)
         if (showToast)
           Positioned(

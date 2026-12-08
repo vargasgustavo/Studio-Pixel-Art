@@ -55,6 +55,7 @@ export const TimelinePanel: React.FC = () => {
   const advancePlaybackTick = useEditorStore((s) => s.advancePlaybackTick);
   const toggleLoopPlayback = useEditorStore((s) => s.toggleLoopPlayback);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
+  const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
   const setOnionSkinConfig = useEditorStore((s) => s.setOnionSkinConfig);
   const stepFrame = useEditorStore((s) => s.stepFrame);
 
@@ -89,11 +90,33 @@ export const TimelinePanel: React.FC = () => {
     setNewTagName('');
   };
 
+  if (!timelineVisible) {
+    return (
+      <section
+        className="pf-timeline pf-timeline--collapsed"
+        aria-label="Linha do Tempo e Quadros de Animação"
+        data-testid="timeline-collapsed-bar"
+      >
+        <button
+          type="button"
+          className="pf-timeline-expand-btn"
+          onClick={toggleTimeline}
+          title="Abrir Linha do Tempo para criar animações frame a frame (Shift+T)"
+        >
+          <Play size={11} />
+          <span>
+            Linha do Tempo ({frames.length} {frames.length === 1 ? 'frame' : 'frames'}) — Clique para animar
+          </span>
+          <kbd className="pf-kbd">Shift+T</kbd>
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section
       className="pf-timeline"
       aria-label="Linha do Tempo e Quadros de Animação"
-      style={{ display: timelineVisible ? undefined : 'none' }}
     >
       <div className="pf-timeline__controls">
         <div className="pf-timeline__transport" role="group" aria-label="Controles de reprodução">

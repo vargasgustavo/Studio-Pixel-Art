@@ -1,6 +1,20 @@
-# Changelog — PixelForge Studio
+# Changelog — Studio Pixel Art
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
+
+## [3.0.0] - 2026-12-08
+### Redesign Completo de Layout & Design — "Studio Clean" (Desktop & Mobile Android)
+- **Desktop — Interface *Canvas-First* e Abas Focadas:**
+  - **Painel Direito refatorado em 4 abas focadas (1 painel por vez):** `Cores` *(padrão ao abrir)*, `Camadas`, `Foto→Pixel` e `Assist.` — eliminando a parede infinita de 5 painéis empilhados na primeira visita.
+  - **Barra Superior Minimalista em 3 Zonas:** Esquerda (`Novo`, `Salvar`, `Desfazer/Refazer`, nome e dimensões), Centro (`Desenhar` | `Animar` | `Foto → Pixel`) e Direita (novo popover **`Visualizar ▾`** agrupando Grade, Pixel Perfect, Tilemap 3×3, Onion Skin, Timeline, Zoom e Tour + `Painel`, `Tema`, `Ajuda` e botão primário **`Exportar`**).
+  - **Timeline Sob Demanda:** inicia recolhida numa faixa discreta de 28px no modo **Desenhar** (liberando +120px para o canvas) e expande automaticamente ao entrar no modo **Animar** ou clicar na faixa.
+  - **Zero Ruído Técnico & Boas-Vindas:** removidos `DirtyRect`, códigos `RF-xxx` e telemetria bruta da vista principal; adicionada barra discreta de **"Primeiros Passos"** sobre o canvas vazio (desaparece automaticamente no 1º pixel desenhado).
+  - Contraste de checkboxes corrigido para branco sobre Coral Rubi nos Temas Escuro e Claro.
+- **Mobile Android — Redesign *Pocket Clean*:**
+  - **TopBar Enxuta (5 ações vitais):** `Desfazer`, `Refazer`, `Exportar`, `Ajuda` e novo botão **`Opções (⚙)`** abrindo uma **Bottom Sheet "Opções do Estúdio"** legível em português com switches e explicações para *Novo Projeto*, *Grade*, *Lupa de Dedo*, *Onion Skin* e *Tema Claro/Escuro*.
+  - **Palco Maximizado:** removida a faixa fixa de referência quando nenhuma foto está carregada (devolvendo +45px ao canvas), aba **Cores** como padrão ao abrir, rótulos claros em português (`Desenhar`, `Animar`, `Foto & IA`, `PP`, `3×3`, `Frames`, `Painel`) e dica sutil de primeiros passos no canvas vazio.
+- **Regressão Automatizada:**
+  - Suíte expandida para **156 testes automatizados** (`96` Vitest + `6` Rust + `54` Flutter).
 
 ## [2.4.0] - 2026-12-08
 ### Lápis Pixel Perfect, Substituir Cor Global (3 Escopos), Exportação 1x–16x, Tilemap 3×3 & Lupa de Dedo (Desktop & Android)

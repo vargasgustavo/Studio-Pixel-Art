@@ -228,15 +228,22 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
   setWorkspaceMode: (mode) =>
     set((state) => ({
       workspaceMode: mode,
-      rightDockTab: mode === 'assist' ? 'assistant' : state.rightDockTab,
+      rightDockTab:
+        mode === 'assist'
+          ? 'reference'
+          : mode === 'animate'
+            ? 'layers'
+            : state.rightDockTab === 'reference' || state.rightDockTab === 'assistant'
+              ? 'palettes'
+              : state.rightDockTab,
       rightDockCollapsed: mode === 'assist' ? false : state.rightDockCollapsed,
-      timelineVisible: mode === 'animate' ? true : state.timelineVisible,
+      timelineVisible: mode === 'animate' ? true : mode === 'draw' ? false : state.timelineVisible,
       statusMessage:
         mode === 'draw'
-          ? 'Modo Desenho (Draw Mode) ativo.'
+          ? 'Modo Desenhar ativo — foco no quadro, cores e camadas.'
           : mode === 'animate'
-            ? 'Modo Animação (Animate Mode) ativo — foco na Timeline.'
-            : 'Modo Assistente (Assist Mode) ativo — análise determinística offline.',
+            ? 'Modo Animar ativo — Linha do Tempo expandida.'
+            : 'Modo Foto → Pixel ativo — importe uma imagem ou use os assistentes.',
     })),
 
   toggleTheme: () =>

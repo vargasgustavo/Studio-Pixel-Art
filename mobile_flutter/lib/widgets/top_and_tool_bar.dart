@@ -116,19 +116,6 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _topIconBtn(
-                          key: const Key('btn-new-project'),
-                          icon: Icons.note_add_outlined,
-                          tooltip: 'Novo Projeto',
-                          onTap: () => _showNewProjectDialog(context),
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-pxforge-io'),
-                          icon: Icons.import_export,
-                          tooltip:
-                              'Exportar / Abrir .pxforge / GIF / Spritesheet / .ase',
-                          onTap: () => _showPxForgeDialog(context),
-                        ),
-                        _topIconBtn(
                           key: const Key('btn-undo'),
                           icon: Icons.undo,
                           tooltip: 'Desfazer (${c.undoCount})',
@@ -143,85 +130,23 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                           onTap: c.redo,
                         ),
                         _topIconBtn(
-                          key: const Key('btn-grid'),
-                          icon: Icons.grid_on,
-                          tooltip: 'Grade de Pixels',
-                          active: c.showGrid,
-                          onTap: c.toggleGrid,
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-onion'),
-                          icon: Icons.layers_outlined,
-                          tooltip: 'Onion Skin',
-                          active: c.showOnionSkin,
-                          onTap: c.toggleOnionSkin,
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-mobile-pixel-perfect'),
-                          icon: Icons.auto_fix_normal,
-                          tooltip: c.pixelPerfect
-                              ? 'Pixel Perfect: ON (Remove "L" duplos)'
-                              : 'Pixel Perfect: OFF',
-                          active: c.pixelPerfect,
-                          onTap: c.togglePixelPerfect,
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-mobile-tilemap'),
-                          icon: Icons.apps_rounded,
-                          tooltip: c.tilemapMode
-                              ? 'Tilemap 3×3: ON (Textura Contínua)'
-                              : 'Tilemap 3×3: OFF',
-                          active: c.tilemapMode,
-                          onTap: c.toggleTilemapMode,
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-mobile-finger-loupe'),
-                          icon: Icons.search_rounded,
-                          tooltip: c.showFingerLoupe
-                              ? 'Lupa de Dedo: ON'
-                              : 'Lupa de Dedo: OFF',
-                          active: c.showFingerLoupe,
-                          onTap: c.toggleFingerLoupe,
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-toggle-timeline'),
-                          icon: Icons.movie_filter_outlined,
-                          tooltip: _timelineCollapsed
-                              ? 'Mostrar Timeline'
-                              : 'Ocultar Timeline',
-                          active: !_timelineCollapsed,
-                          onTap: () => _refreshUi(
-                            () => _timelineCollapsed = !_timelineCollapsed,
-                          ),
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-toggle-inspector'),
-                          icon: _inspectorCollapsed
-                              ? Icons.expand_less
-                              : Icons.expand_more,
-                          tooltip: _inspectorCollapsed
-                              ? 'Expandir Painel Inferior'
-                              : 'Recolher Painel Inferior (Mais Área de Desenho)',
-                          active: !_inspectorCollapsed,
-                          onTap: () => _refreshUi(
-                            () => _inspectorCollapsed = !_inspectorCollapsed,
-                          ),
-                        ),
-                        _topIconBtn(
-                          key: const Key('btn-theme'),
-                          icon: c.isDarkTheme
-                              ? Icons.light_mode
-                              : Icons.dark_mode,
-                          tooltip: c.isDarkTheme
-                              ? 'Mudar para Tema Claro'
-                              : 'Mudar para Tema Escuro',
-                          onTap: c.toggleTheme,
+                          key: const Key('btn-pxforge-io'),
+                          icon: Icons.ios_share_rounded,
+                          tooltip: 'Exportar PNG / GIF / Spritesheet / Salvar .pxforge',
+                          active: true,
+                          onTap: () => _showPxForgeDialog(context),
                         ),
                         _topIconBtn(
                           key: const Key('btn-mobile-help'),
                           icon: Icons.help_outline,
                           tooltip: 'Central de Ajuda & Tutoriais',
                           onTap: () => _showMobileHelpDialog(context),
+                        ),
+                        _topIconBtn(
+                          key: const Key('btn-mobile-more-menu'),
+                          icon: Icons.tune_rounded,
+                          tooltip: 'Opções do Estúdio (Novo, Grade, Lupa, Tema...)',
+                          onTap: () => _showMobileStudioOptionsSheet(context),
                         ),
                       ],
                     ),
@@ -292,13 +217,52 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _modeChip('Draw', WorkspaceMode.draw, Icons.brush, 0),
-                const SizedBox(width: 5),
-                _modeChip(
-                    'Animate', WorkspaceMode.animate, Icons.movie_outlined, 1),
-                const SizedBox(width: 5),
-                _modeChip('Assist', WorkspaceMode.assist, Icons.auto_awesome, 2),
-                const SizedBox(width: 10),
+                _modeChip('Desenhar', WorkspaceMode.draw, Icons.brush, 1),
+                const SizedBox(width: 4),
+                _modeChip('Animar', WorkspaceMode.animate,
+                    Icons.movie_outlined, 0),
+                const SizedBox(width: 4),
+                _modeChip('Foto & IA', WorkspaceMode.assist,
+                    Icons.auto_awesome, 2),
+                const SizedBox(width: 8),
+                _quickTogglePill(
+                  key: const Key('btn-mobile-pixel-perfect'),
+                  label: 'PP',
+                  tooltip: 'Lápis Pixel Perfect',
+                  active: c.pixelPerfect,
+                  onTap: c.togglePixelPerfect,
+                ),
+                const SizedBox(width: 4),
+                _quickTogglePill(
+                  key: const Key('btn-mobile-tilemap'),
+                  label: '3×3',
+                  tooltip: 'Modo Tilemap 3×3',
+                  active: c.tilemapMode,
+                  onTap: c.toggleTilemapMode,
+                ),
+                const SizedBox(width: 4),
+                _quickTogglePill(
+                  key: const Key('btn-toggle-timeline'),
+                  label: 'Frames',
+                  tooltip: _timelineCollapsed
+                      ? 'Mostrar Timeline'
+                      : 'Ocultar Timeline',
+                  active: !_timelineCollapsed,
+                  onTap: () =>
+                      _refreshUi(() => _timelineCollapsed = !_timelineCollapsed),
+                ),
+                const SizedBox(width: 4),
+                _quickTogglePill(
+                  key: const Key('btn-toggle-inspector'),
+                  label: _inspectorCollapsed ? 'Painel ↑' : 'Painel ↓',
+                  tooltip: _inspectorCollapsed
+                      ? 'Expandir Painel Inferior'
+                      : 'Recolher Painel Inferior',
+                  active: !_inspectorCollapsed,
+                  onTap: () => _refreshUi(
+                      () => _inspectorCollapsed = !_inspectorCollapsed),
+                ),
+                const SizedBox(width: 8),
                 for (final sz in [1, 2, 4])
                   Padding(
                     padding: const EdgeInsets.only(left: 4),
@@ -566,6 +530,43 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickTogglePill({
+    Key? key,
+    required String label,
+    required String tooltip,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: active ? t.accentSoft : t.bgElevated,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: active ? t.accent : t.border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: active ? t.accent : t.textSecondary,
+            ),
           ),
         ),
       ),

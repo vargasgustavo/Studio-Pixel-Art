@@ -176,7 +176,7 @@ describe('FASE 13 — Projeto Exemplo Oficial (.pxforge v1.0.0) e Integridade de
     );
     const restored = deserializePxForgeProject(serialized);
     expect(restored.manifest.schemaVersion).toBe('2.0.0');
-    expect(restored.manifest.appVersion).toBe('2.4.0');
+    expect(restored.manifest.appVersion).toBe('3.0.0');
     expect(restored.document.name).toBe('Guerreiro_Medieval_Exemplo');
     expect(restored.document.frames.length).toBe(4);
     expect(restored.document.tags.length).toBeGreaterThanOrEqual(1);

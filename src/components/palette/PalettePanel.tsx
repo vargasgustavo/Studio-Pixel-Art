@@ -102,6 +102,7 @@ export const PalettePanel: React.FC = () => {
   const [customHex, setCustomHex] = useState('#F59E0B');
   const [exportedText, setExportedText] = useState<string | null>(null);
   const [replaceScope, setReplaceScope] = useState<'cel' | 'frame' | 'document'>('document');
+  const [showReplaceCard, setShowReplaceCard] = useState(false);
   const [isWheelOpen, setIsWheelOpen] = useState(true);
   const [wheelTarget, setWheelTarget] = useState<'primary' | 'secondary'>('primary');
   const [isDraggingWheel, setIsDraggingWheel] = useState(false);
@@ -640,7 +641,23 @@ export const PalettePanel: React.FC = () => {
         </button>
       </form>
 
-      {/* Substituição Global de Cor (Cel / Frame / Animação Inteira) */}
+      {/* Acordeão Limpo: Substituição Global de Cor (Camada / Frame / Animação) */}
+      <button
+        type="button"
+        className={`pf-mini-btn ${showReplaceCard ? 'pf-mini-btn--active' : ''}`}
+        style={{ width: '100%', justifyContent: 'space-between', padding: '5px 8px' }}
+        onClick={() => setShowReplaceCard((v) => !v)}
+        aria-expanded={showReplaceCard}
+        data-testid="toggle-color-replace-btn"
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
+          <Replace size={12} />
+          <span>Substituir Cor Global</span>
+        </span>
+        {showReplaceCard ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+      </button>
+
+      {showReplaceCard && (
       <div
         data-testid="palette-color-replace-card"
         style={{
@@ -663,10 +680,7 @@ export const PalettePanel: React.FC = () => {
             fontWeight: 700,
           }}
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <Replace size={11} style={{ color: 'var(--pf-accent)' }} />
-            <span>Substituir Cor Global</span>
-          </span>
+          <span style={{ color: 'var(--pf-text-secondary)' }}>Primária → Secundária</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: 'Consolas, monospace', fontSize: '9.5px' }}>
             <span
               style={{
@@ -730,14 +744,15 @@ export const PalettePanel: React.FC = () => {
           </span>
         </button>
       </div>
+      )}
 
-      {/* Operações Avançadas de Cor e Paleta (Fase 6: RF-057, RF-059, RF-060, RF-061) */}
+      {/* Operações de Paleta */}
       <div className="pf-palette-actions-grid">
         <button
           type="button"
           className="pf-mini-btn"
           onClick={() => quantizeActiveCelColors(8)}
-          title="Reduzir cores do Cel ativo para até 8 cores (RF-061)"
+          title="Reduzir cores da camada ativa para até 8 cores"
           aria-label="Reduzir Cores"
         >
           <Sliders size={12} />
@@ -748,7 +763,7 @@ export const PalettePanel: React.FC = () => {
           type="button"
           className="pf-mini-btn"
           onClick={handleExportGpl}
-          title="Exportar paleta ativa em formato GIMP .gpl (RF-057)"
+          title="Exportar paleta ativa em formato .gpl"
           aria-label="Exportar Paleta GPL"
         >
           <Download size={12} />
@@ -758,7 +773,7 @@ export const PalettePanel: React.FC = () => {
         <label
           className="pf-mini-btn"
           style={{ cursor: 'pointer' }}
-          title="Importar paleta (.gpl, .pal, .hex) — RF-057"
+          title="Importar paleta (.gpl, .pal, .hex)"
         >
           <Upload size={12} />
           <span>Importar</span>
@@ -797,7 +812,7 @@ export const PalettePanel: React.FC = () => {
           style={{ fontSize: '10px', color: 'var(--pf-accent)' }}
           data-testid="similar-colors-warning"
         >
-          Análise RF-060: {similarPairs.length} par(es) de cores muito semelhantes detectado(s).
+          Dica: {similarPairs.length} par(es) de cores muito semelhantes na paleta.
         </div>
       )}
     </div>

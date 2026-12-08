@@ -77,9 +77,9 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
 
   workspaceMode: 'draw',
   theme: 'dark',
-  rightDockTab: 'layers',
+  rightDockTab: 'palettes',
   rightDockCollapsed: false,
-  timelineVisible: true,
+  timelineVisible: false,
   isNewProjectDialogOpen: false,
   isPersistenceModalOpen: false,
   isHelpDialogOpen: false,

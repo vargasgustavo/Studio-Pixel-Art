@@ -535,4 +535,42 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     expect(gifRes.gifBytes![6]! | (gifRes.gifBytes![7]! << 8)).toBe(32);
     expect(gifRes.gifBytes![8]! | (gifRes.gifBytes![9]! << 8)).toBe(32);
   });
+
+  it('Redesign Studio Clean v3.0.0 Desktop: 4 abas focadas, menu Visualizar, Timeline sob demanda e Boas-Vindas', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_Clean_v300',
+      width: 16,
+      height: 16,
+    });
+    act(() => {
+      useEditorStore.setState({
+        workspaceMode: 'draw',
+        rightDockTab: 'palettes',
+        timelineVisible: false,
+      });
+    });
+
+    render(<App />);
+
+    // Timeline começa recolhida em modo Desenhar, liberando o canvas
+    expect(screen.getByTestId('timeline-collapsed-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('empty-canvas-welcome-bar')).toBeInTheDocument();
+
+    // Popover "Visualizar" agrupa ações secundárias de forma limpa
+    fireEvent.click(screen.getByTestId('topbar-view-menu-btn'));
+    expect(screen.getByTestId('topbar-view-menu')).toBeInTheDocument();
+
+    // 4 abas focadas no RightDock alternam 1 painel por vez
+    fireEvent.click(screen.getByTestId('right-dock-tab-reference'));
+    expect(useEditorStore.getState().rightDockTab).toBe('reference');
+    fireEvent.click(screen.getByTestId('right-dock-tab-layers'));
+    expect(useEditorStore.getState().rightDockTab).toBe('layers');
+
+    // Mudar para modo Animar expande a Linha do Tempo automaticamente
+    act(() => {
+      useEditorStore.getState().setWorkspaceMode('animate');
+    });
+    expect(useEditorStore.getState().timelineVisible).toBe(true);
+    expect(screen.queryByTestId('timeline-collapsed-bar')).not.toBeInTheDocument();
+  });
 });

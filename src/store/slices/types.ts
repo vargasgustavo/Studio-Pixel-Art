@@ -50,7 +50,7 @@ import type {
   WorkspaceMode,
 } from '../../core/types';
 
-export type RightDockTab = 'layers' | 'palettes' | 'assistant';
+export type RightDockTab = 'layers' | 'palettes' | 'reference' | 'assistant';
 
 export type HelpCategoryId =
   | 'overview'

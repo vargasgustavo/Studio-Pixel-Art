@@ -37,8 +37,9 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
       return const SizedBox.shrink();
     }
     final isCompactHeight = usableHeight < 480;
-    final inspectorHeight =
-        isCompactHeight ? math.max(106.0, usableHeight * 0.32) : 202.0;
+    final inspectorHeight = isCompactHeight
+        ? math.max(106.0, usableHeight * 0.32)
+        : (c.hasReferenceImage ? 214.0 : 162.0);
 
     return Container(
       height: inspectorHeight,
@@ -48,36 +49,36 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
       ),
       child: Column(
         children: [
-          // 1. DESTAQUE: Barra Rápida Imagem Real -> Pixel Art & PDI Completo (5 perfis + K-Means++)
-          if (!isCompactHeight)
+          // Barra de Referência aparece SOMENTE quando há foto ativa (zero poluição no canvas limpo!)
+          if (!isCompactHeight && c.hasReferenceImage)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
-                color: t.goldSoft,
+                color: t.bgPanelHeader,
                 border: Border(
-                  bottom: BorderSide(color: t.gold.withValues(alpha: 0.38)),
+                  bottom: BorderSide(color: t.border),
                 ),
               ),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    Icon(Icons.auto_awesome, size: 14, color: t.gold),
+                    Icon(Icons.image_outlined, size: 13, color: t.accent),
                     const SizedBox(width: 4),
                     Text(
-                      'Imagem Real → Pixel Art:',
+                      'Foto → Pixel:',
                       style: TextStyle(
                         fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: t.gold,
+                        fontWeight: FontWeight.w700,
+                        color: t.textPrimary,
                       ),
                     ),
                     const SizedBox(width: 6),
                     _actionChip(
                       key: const Key('btn-mobile-import-real-image'),
-                      label: 'Abrir Galeria',
+                      label: 'Trocar Foto',
                       icon: Icons.add_photo_alternate_outlined,
-                      active: c.hasReferenceImage,
+                      active: true,
                       onTap: () => unawaited(_handleImportRealImage(context)),
                     ),
                     _actionChip(
@@ -308,15 +309,51 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             child: Row(
               children: [
                 _inspectorTabBtn(
-                    0, 'Camadas (${c.document.layers.length})', Icons.layers),
-                const SizedBox(width: 6),
-                _inspectorTabBtn(
                     1,
-                    'Paleta (${c.activePalette.colors.length})',
+                    'Cores (${c.activePalette.colors.length})',
                     Icons.palette_outlined),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 _inspectorTabBtn(
-                    2, 'Assistentes', Icons.auto_awesome),
+                    0, 'Camadas (${c.document.layers.length})', Icons.layers),
+                const SizedBox(width: 5),
+                _inspectorTabBtn(
+                    2, 'Foto & IA', Icons.auto_awesome),
+                if (!c.hasReferenceImage) ...[
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: 'Importar Foto da Galeria → Pixel Art',
+                    child: InkWell(
+                      key: const Key('btn-mobile-import-real-image'),
+                      onTap: () => unawaited(_handleImportRealImage(context)),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: t.accentSoft,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: t.accentBorder),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_photo_alternate_outlined,
+                                size: 13, color: t.accent),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Foto',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: t.accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

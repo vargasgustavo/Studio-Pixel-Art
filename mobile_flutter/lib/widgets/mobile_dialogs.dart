@@ -39,6 +39,157 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     }
   }
 
+  Future<void> _showMobileStudioOptionsSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: t.bgPanel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Widget buildOptionTile({
+            Key? key,
+            required IconData icon,
+            required String title,
+            required String subtitle,
+            bool? toggleValue,
+            required VoidCallback onTap,
+          }) {
+            return ListTile(
+              key: key,
+              dense: true,
+              leading: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: (toggleValue == true) ? t.accentSoft : t.bgElevated,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: (toggleValue == true) ? t.accent : t.border,
+                  ),
+                ),
+                child: Icon(
+                  icon,
+                  size: 17,
+                  color: (toggleValue == true) ? t.accent : t.textPrimary,
+                ),
+              ),
+              title: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: t.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                subtitle,
+                style: TextStyle(fontSize: 10.5, color: t.textSecondary),
+              ),
+              trailing: toggleValue != null
+                  ? Switch(
+                      value: toggleValue,
+                      activeThumbColor: t.accent,
+                      onChanged: (_) {
+                        onTap();
+                        setSheetState(() {});
+                      },
+                    )
+                  : Icon(Icons.chevron_right, size: 18, color: t.textSecondary),
+              onTap: () {
+                onTap();
+                setSheetState(() {});
+              },
+            );
+          }
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
+                    child: Row(
+                      children: [
+                        Icon(Icons.tune_rounded, size: 16, color: t.accent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Opções do Estúdio',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: t.textPrimary,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: Icon(Icons.close,
+                              size: 18, color: t.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: t.border),
+                  buildOptionTile(
+                    key: const Key('btn-new-project'),
+                    icon: Icons.note_add_outlined,
+                    title: 'Novo Projeto',
+                    subtitle: 'Criar um quadro em branco (16×16 até 1920×1080)',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_showNewProjectDialog(context));
+                    },
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-grid'),
+                    icon: Icons.grid_on,
+                    title: 'Grade de Pixels',
+                    subtitle: 'Mostrar linhas guia entre cada pixel',
+                    toggleValue: c.showGrid,
+                    onTap: c.toggleGrid,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-finger-loupe'),
+                    icon: Icons.search_rounded,
+                    title: 'Lupa de Dedo (9×9)',
+                    subtitle: 'Amplia a área sob o dedo enquanto você desenha',
+                    toggleValue: c.showFingerLoupe,
+                    onTap: c.toggleFingerLoupe,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-onion'),
+                    icon: Icons.layers_outlined,
+                    title: 'Onion Skin (Animação)',
+                    subtitle: 'Ver sombra transparente dos frames vizinhos',
+                    toggleValue: c.showOnionSkin,
+                    onTap: c.toggleOnionSkin,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-theme'),
+                    icon: c.isDarkTheme ? Icons.light_mode : Icons.dark_mode,
+                    title: c.isDarkTheme ? 'Tema Claro' : 'Tema Escuro',
+                    subtitle: 'Alternar entre Espírito do Pixel e Slate Clean',
+                    onTap: () {
+                      c.toggleTheme();
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showResizeCanvasDialog(BuildContext context) async {
     final wCtrl = TextEditingController(text: c.width.toString());
     final hCtrl = TextEditingController(text: c.height.toString());

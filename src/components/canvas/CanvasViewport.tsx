@@ -82,6 +82,7 @@ export const CanvasViewport: React.FC = () => {
   const [isPanning, setIsPanning] = useState(false);
   const [spacePressed, setSpacePressed] = useState(false);
   const [isResizeOpen, setIsResizeOpen] = useState(false);
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
   const panOriginRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   const width = useEditorStore((s) => s.width);
@@ -101,11 +102,13 @@ export const CanvasViewport: React.FC = () => {
   const primaryColor = useEditorStore((s) => s.primaryColor);
   const layers = useEditorStore((s) => s.layers);
   const activeLayerId = useEditorStore((s) => s.activeLayerId);
+  const isDirty = useEditorStore((s) => s.isDirty);
   const statusMessage = useEditorStore((s) => s.statusMessage);
   const selectionRect = useEditorStore((s) => s.selectionRect);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
-  const lastDirtyRect = useEditorStore((s) => s.lastDirtyRect);
+  const setWorkspaceMode = useEditorStore((s) => s.setWorkspaceMode);
+  const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
   const referenceImage = useEditorStore((s) => s.referenceImage);
   const referenceAutoDrawProgress = useEditorStore((s) => s.referenceAutoDrawProgress);
   const setReferenceDisplayMode = useEditorStore((s) => s.setReferenceDisplayMode);
@@ -792,15 +795,6 @@ export const CanvasViewport: React.FC = () => {
               </button>
             </>
           )}
-          {lastDirtyRect && (
-            <>
-              <span className="pf-viewport__sep">•</span>
-              <span data-testid="dirty-rect-readout">
-                DirtyRect: {lastDirtyRect.x},{lastDirtyRect.y} ({lastDirtyRect.width}×
-                {lastDirtyRect.height})
-              </span>
-            </>
-          )}
           {showOnionSkin && (
             <>
               <span className="pf-viewport__sep">•</span>
@@ -1157,22 +1151,6 @@ export const CanvasViewport: React.FC = () => {
             />
           )}
 
-          {pixelPerfect && (
-            <>
-              <span className="pf-viewport__sep">•</span>
-              <span className="pf-viewport__tag" data-testid="pixel-perfect-badge">
-                Pixel Perfect
-              </span>
-            </>
-          )}
-          {tilemapMode && (
-            <>
-              <span className="pf-viewport__sep">•</span>
-              <span className="pf-viewport__tag" data-testid="tilemap-active-badge">
-                Tilemap 3×3
-              </span>
-            </>
-          )}
           {selectionRect && (
             <div
               data-testid="pixel-selection-overlay"
@@ -1208,6 +1186,44 @@ export const CanvasViewport: React.FC = () => {
           )}
           </div>
         </div>
+
+        {/* Cartão Sutil de Primeiros Passos (some no 1º traço ou ao fechar) */}
+        {!isDirty && !referenceImage.hasReference && !welcomeDismissed && !toastVisible && (
+          <div
+            className="pf-welcome-bar"
+            data-testid="empty-canvas-welcome-bar"
+            role="note"
+            aria-label="Dicas rápidas para começar"
+          >
+            <span className="pf-welcome-bar__hint">
+              Clique no quadro para começar a desenhar
+            </span>
+            <span className="pf-viewport__sep">•</span>
+            <button
+              type="button"
+              className="pf-mini-btn pf-mini-btn--active"
+              onClick={() => setWorkspaceMode('assist')}
+            >
+              Transformar Foto em Pixel Art
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => startGuidedTour(0)}
+            >
+              Tour Rápido (1 min)
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => setWelcomeDismissed(true)}
+              aria-label="Ocultar dica de boas-vindas"
+              style={{ padding: '2px 5px' }}
+            >
+              <X size={11} />
+            </button>
+          </div>
+        )}
 
         {/* Toast Flutuante de Feedback Imediato de Ações e Atalhos */}
         {toastVisible && statusMessage && (

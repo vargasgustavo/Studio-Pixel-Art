@@ -605,5 +605,28 @@ void main() {
       expect(gifW, equals(32));
       expect(gifH, equals(32));
     });
+
+    testWidgets('Redesign Pocket Clean v3.0.0 Mobile: TopBar enxuta, Opções do Estúdio e dica no canvas vazio', (tester) async {
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      // Dica inicial discreta aparece no canvas vazio
+      expect(find.byKey(const Key('mobile-empty-canvas-hint')), findsOneWidget);
+
+      // Menu "Opções do Estúdio" abre Bottom Sheet clara em português
+      final moreBtn = find.byKey(const Key('btn-mobile-more-menu'));
+      expect(moreBtn, findsOneWidget);
+      await tester.tap(moreBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Opções do Estúdio'), findsOneWidget);
+      expect(find.text('Grade de Pixels'), findsOneWidget);
+      expect(find.text('Lupa de Dedo (9×9)'), findsOneWidget);
+
+      // Alternar Lupa de Dedo dentro do menu funciona
+      await tester.tap(find.byKey(const Key('btn-mobile-finger-loupe')));
+      await tester.pumpAndSettle();
+      expect(ctrl.showFingerLoupe, isFalse);
+    });
   });
 }
