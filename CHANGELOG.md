@@ -2,6 +2,16 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.5.1] - 2026-12-09
+### Redesign Completo da Biblioteca de Carimbos 16-Bit com Prévia Visual Pixel-Perfect (Desktop & Mobile)
+- **8 Carimbos Artísticos 16-Bit Redesenhados (13×15 a 16×13px):**
+  - Substituídos os antigos carimbos simples de 2 cores por **8 sprites de pixel art profissional** com contorno *Selout*, sombreamento curvo *Hue-Shifted*, luz top-left e brilho especular: **Coração RPG**, **Espada Heroica**, **Poção Mágica**, **Chama / Fogo**, **Copa / Folhagem**, **Nuvem Fofa**, **Tijolo Medieval** e **Estrela Brilho**.
+- **Modo Duplo de Cores (`Cor: 16-Bit` ↔ `Cor: Ativa`):**
+  - Por padrão cada carimbo carrega sua paleta artística natural 16-bit de 6 a 8 tons; com 1 clique você também pode alternar para **Cor Ativa** para tingir automaticamente qualquer carimbo em 5 tons *Hue-Shifted* a partir da sua cor selecionada.
+- **Prévia Visual Pixel-Perfect em Tempo Real (Sem Texto Cortado):**
+  - **Desktop:** Grade visual 2×4 na barra lateral exibindo a miniatura SVG nítida (`crispEdges`) de cada carimbo — nada mais de botões cortados como `"Folhag"` ou `"Coraçã"`.
+  - **Mobile:** Novo **Seletor Visual de Carimbos 16-Bit** (Bottom Sheet com grade 4 colunas de miniaturas PNG pixel-perfect `FilterQuality.none`), alternador `Cor: 16-Bit / Cor: Ativa` e atalhos para Capturar Seleção ou Voltar ao Lápis.
+
 ## [3.5.0] - 2026-12-09
 ### Pacote Completo Pro v3.5.0 — 12 Grandes Novidades (Desktop & Mobile Android, PT-BR & EN-US)
 - **1. Contorno Colorido Inteligente (Selout com Hue-Shifting):**

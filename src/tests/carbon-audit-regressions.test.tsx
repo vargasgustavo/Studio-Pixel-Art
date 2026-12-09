@@ -8,7 +8,9 @@ import { decodePng } from '../core/io/pngCodec';
 import { filterPixelPerfectPath } from '../core/raster/proTools';
 import {
   applyAutoTiling9Slice,
+  BUILTIN_STAMP_LIBRARY,
   evaluateRetroConsoleLimit,
+  renderBuiltinStampBuffer,
 } from '../core/raster/studioV35Engines';
 import { extractReferencePaletteBreakdown } from '../core/raster/referenceAutoDraw';
 import {
@@ -1194,5 +1196,34 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     const block3x3 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     const autoTiled = applyAutoTiling9Slice(block3x3, 3, 3, 9);
     expect(autoTiled).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+
+    // 13. Biblioteca de Carimbos 16-Bit v3.5.1 (8 sprites ricos, largura uniforme, >=4 cores + preview visual SVG)
+    expect(BUILTIN_STAMP_LIBRARY.length).toBe(8);
+    for (const preset of BUILTIN_STAMP_LIBRARY) {
+      const w = preset.pattern[0]!.length;
+      expect(w).toBeGreaterThanOrEqual(13);
+      expect(preset.pattern.length).toBeGreaterThanOrEqual(11);
+      for (const row of preset.pattern) {
+        expect(row.length).toBe(w);
+      }
+      const rendered = renderBuiltinStampBuffer(preset.id, red, blue, false);
+      const uniqueCols = new Set<number>();
+      for (let i = 0; i < rendered.data.length; i += 4) {
+        if ((rendered.data[i + 3] ?? 0) > 0) {
+          uniqueCols.add(
+            ((rendered.data[i] ?? 0) << 16) |
+              ((rendered.data[i + 1] ?? 0) << 8) |
+              (rendered.data[i + 2] ?? 0)
+          );
+        }
+      }
+      expect(uniqueCols.size).toBeGreaterThanOrEqual(4);
+    }
+    const stampGrid = screen.getByTestId('builtin-stamps-grid');
+    expect(stampGrid.querySelectorAll('img').length).toBe(8);
+    fireEvent.click(screen.getByTestId('toggle-stamp-tint-btn'));
+    expect(useEditorStore.getState().builtinStampUseActiveColor).toBe(true);
+    fireEvent.click(screen.getByTestId('toggle-stamp-tint-btn'));
+    expect(useEditorStore.getState().builtinStampUseActiveColor).toBe(false);
   });
 });

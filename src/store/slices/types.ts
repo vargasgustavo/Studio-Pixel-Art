@@ -145,6 +145,7 @@ export interface EditorState {
   // Pacote Completo v3.5.0 (Spray, Value Check, Velocidade, Onion Tint, Retro Limit, Ctrl+K)
   sprayDensity: number;
   activeBuiltinStampId: string | null;
+  builtinStampUseActiveColor: boolean;
   valueCheckMode: boolean;
   playbackSpeed: PlaybackSpeedRate;
   onionSkinTintPreset: OnionSkinTintPresetId;
@@ -373,6 +374,7 @@ export interface EditorState {
   // Ações Pacote Completo v3.5.0
   setSprayDensity: (density: number) => void;
   selectBuiltinStamp: (stampId: string) => void;
+  toggleBuiltinStampTintMode: () => void;
   applySelectiveOutlineToActive: () => boolean;
   toggleValueCheckMode: () => void;
   applyCombatFxPreset: (preset: CombatFxPresetId) => { ok: boolean; framesAdded: number };

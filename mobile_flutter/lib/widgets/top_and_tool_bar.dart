@@ -610,16 +610,11 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 _actionChip(
                   key: const Key('btn-mobile-builtin-stamp'),
                   label: c.activeBuiltinStampId != null
-                      ? '★ ${kBuiltinStampLibrary.firstWhere((s) => s.id == c.activeBuiltinStampId, orElse: () => kBuiltinStampLibrary.first).labelPt}'
-                      : c.tr('Carimbos', 'Stamps'),
+                      ? '★ ${c.tr(kBuiltinStampLibrary.firstWhere((s) => s.id == c.activeBuiltinStampId, orElse: () => kBuiltinStampLibrary.first).labelPt, kBuiltinStampLibrary.firstWhere((s) => s.id == c.activeBuiltinStampId, orElse: () => kBuiltinStampLibrary.first).labelEn)}'
+                      : c.tr('Carimbos 16-Bit', '16-Bit Stamps'),
                   icon: Icons.auto_awesome_mosaic_outlined,
                   active: c.activeBuiltinStampId != null,
-                  onTap: () {
-                    final idx = kBuiltinStampLibrary
-                        .indexWhere((s) => s.id == c.activeBuiltinStampId);
-                    final next = kBuiltinStampLibrary[(idx + 1) % kBuiltinStampLibrary.length];
-                    c.selectBuiltinStamp(next.id);
-                  },
+                  onTap: () => _showMobileStampPickerSheet(context),
                 ),
                 _actionChip(
                   label: switch (c.symmetryMode) {

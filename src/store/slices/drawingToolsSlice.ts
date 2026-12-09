@@ -153,6 +153,7 @@ export type DrawingToolsActions = Pick<
   | 'toggleLeftHandedLayout'
   | 'setSprayDensity'
   | 'selectBuiltinStamp'
+  | 'toggleBuiltinStampTintMode'
   | 'applySelectiveOutlineToActive'
   | 'toggleValueCheckMode'
   | 'applyCombatFxPreset'
@@ -582,22 +583,52 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     }),
 
   setPrimaryColor: (color) =>
-    set({
-      primaryColor: color,
-      statusMessage: `Cor Primária selecionada: ${rgbaToHex(color)}`,
+    set((state) => {
+      if (state.activeBuiltinStampId && state.builtinStampUseActiveColor) {
+        editorRuntime.customBrushBuffer = renderBuiltinStampBuffer(
+          state.activeBuiltinStampId,
+          color,
+          state.secondaryColor,
+          true
+        );
+      }
+      return {
+        primaryColor: color,
+        statusMessage: `Cor Primária selecionada: ${rgbaToHex(color)}`,
+      };
     }),
   setSecondaryColor: (color) =>
-    set({
-      secondaryColor: color,
-      statusMessage: `Cor Secundária selecionada: ${rgbaToHex(color)}`,
+    set((state) => {
+      if (state.activeBuiltinStampId && state.builtinStampUseActiveColor) {
+        editorRuntime.customBrushBuffer = renderBuiltinStampBuffer(
+          state.activeBuiltinStampId,
+          state.primaryColor,
+          color,
+          true
+        );
+      }
+      return {
+        secondaryColor: color,
+        statusMessage: `Cor Secundária selecionada: ${rgbaToHex(color)}`,
+      };
     }),
 
   swapColors: () =>
-    set((state) => ({
-      primaryColor: state.secondaryColor,
-      secondaryColor: state.primaryColor,
-      statusMessage: 'Cores primária e secundária invertidas (X).',
-    })),
+    set((state) => {
+      if (state.activeBuiltinStampId && state.builtinStampUseActiveColor) {
+        editorRuntime.customBrushBuffer = renderBuiltinStampBuffer(
+          state.activeBuiltinStampId,
+          state.secondaryColor,
+          state.primaryColor,
+          true
+        );
+      }
+      return {
+        primaryColor: state.secondaryColor,
+        secondaryColor: state.primaryColor,
+        statusMessage: 'Cores primária e secundária invertidas (X).',
+      };
+    }),
 
   setActivePalette: (paletteId) =>
     set((state) => {
@@ -2908,7 +2939,12 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     const state = get();
     const preset = BUILTIN_STAMP_LIBRARY.find((s) => s.id === stampId);
     if (!preset) return;
-    const buf = renderBuiltinStampBuffer(stampId, state.primaryColor, state.secondaryColor);
+    const buf = renderBuiltinStampBuffer(
+      stampId,
+      state.primaryColor,
+      state.secondaryColor,
+      state.builtinStampUseActiveColor
+    );
     editorRuntime.customBrushBuffer = buf;
     set({
       activeTool: 'pencil',
@@ -2916,6 +2952,25 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       activeBuiltinStampId: stampId,
       customBrushSize: { width: buf.width, height: buf.height },
       statusMessage: `Carimbo "${preset.labelPt}" (${buf.width}×${buf.height}px) ativo!`,
+    });
+  },
+
+  toggleBuiltinStampTintMode: () => {
+    const state = get();
+    const nextUseActive = !state.builtinStampUseActiveColor;
+    if (state.activeBuiltinStampId) {
+      editorRuntime.customBrushBuffer = renderBuiltinStampBuffer(
+        state.activeBuiltinStampId,
+        state.primaryColor,
+        state.secondaryColor,
+        nextUseActive
+      );
+    }
+    set({
+      builtinStampUseActiveColor: nextUseActive,
+      statusMessage: nextUseActive
+        ? 'Carimbos: tingidos automaticamente com a sua Cor Ativa (5 tons hue-shifted)!'
+        : 'Carimbos: cores artísticas 16-bit originais restauradas!',
     });
   },
 

@@ -660,6 +660,175 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     );
   }
 
+  Future<void> _showMobileStampPickerSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: t.bgPanel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final previews = kBuiltinStampLibrary.map((st) {
+            final buf = StudioV35Engines.renderBuiltinStampBuffer(
+              st.id,
+              c.primaryColor,
+              c.secondaryColor,
+              useActiveColorTint: c.builtinStampUseActiveColor,
+            );
+            return (
+              preset: st,
+              width: buf.width,
+              height: buf.height,
+              png: PngSpritesheetExporter.encodePngRgba(buf, scale: 2),
+            );
+          }).toList();
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.auto_awesome_mosaic_outlined,
+                          size: 16, color: t.accent),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          c.tr('Biblioteca de Carimbos 16-Bit', '16-Bit Stamp Library'),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                      ),
+                      ChoiceChip(
+                        key: const Key('btn-mobile-stamp-tint-toggle'),
+                        label: Text(
+                          c.builtinStampUseActiveColor
+                              ? c.tr('Cor: Ativa', 'Color: Active')
+                              : c.tr('Cor: 16-Bit', 'Color: 16-Bit'),
+                          style: const TextStyle(fontSize: 10.5),
+                        ),
+                        selected: c.builtinStampUseActiveColor,
+                        onSelected: (_) {
+                          c.toggleBuiltinStampTintMode();
+                          setSheetState(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  GridView.builder(
+                    key: const Key('mobile-stamp-picker-grid'),
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 0.86,
+                    ),
+                    itemCount: previews.length,
+                    itemBuilder: (_, idx) {
+                      final item = previews[idx];
+                      final selected = c.hasCustomBrush &&
+                          c.activeBuiltinStampId == item.preset.id;
+                      return InkWell(
+                        key: Key('mobile-stamp-item-${item.preset.id}'),
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          if (selected) {
+                            c.clearCustomBrush();
+                          } else {
+                            c.selectBuiltinStamp(item.preset.id);
+                          }
+                          Navigator.of(ctx).pop();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: selected ? t.accentSoft : t.bgElevated,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected ? t.accent : t.border,
+                              width: selected ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Image.memory(
+                                  item.png,
+                                  filterQuality: FilterQuality.none,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                c.tr(item.preset.labelPt, item.preset.labelEn),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: selected ? t.accent : t.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            c.captureSelectionAsCustomBrush();
+                          },
+                          icon: const Icon(Icons.crop, size: 15),
+                          label: Text(
+                            c.tr('Capturar Seleção', 'Capture Selection'),
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                      ),
+                      if (c.hasCustomBrush) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              c.clearCustomBrush();
+                              Navigator.of(ctx).pop();
+                            },
+                            icon: const Icon(Icons.edit_outlined, size: 15),
+                            label: Text(
+                              c.tr('Voltar ao Lápis', 'Back to Pencil'),
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showMobileCommandPaletteDialog(BuildContext context) async {
     final queryCtrl = TextEditingController();
     String query = '';

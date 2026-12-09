@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Activity,
   ArrowLeftRight,
@@ -25,7 +25,11 @@ import {
 } from 'lucide-react';
 import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
 import type { BrushInkMode } from '../../core/raster/proTools';
-import { BUILTIN_STAMP_LIBRARY } from '../../core/raster/studioV35Engines';
+import {
+  BUILTIN_STAMP_LIBRARY,
+  exportSpriteToSvg,
+  renderBuiltinStampBuffer,
+} from '../../core/raster/studioV35Engines';
 import type { SymmetryMode } from '../../core/raster/transforms';
 import { TOOL_I18N } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS, type ToolId } from '../../core/types';
@@ -96,6 +100,7 @@ export const ToolBar: React.FC = () => {
   const customBrushSize = useEditorStore((s) => s.customBrushSize);
   const sprayDensity = useEditorStore((s) => s.sprayDensity);
   const activeBuiltinStampId = useEditorStore((s) => s.activeBuiltinStampId);
+  const builtinStampUseActiveColor = useEditorStore((s) => s.builtinStampUseActiveColor);
   const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
@@ -116,6 +121,7 @@ export const ToolBar: React.FC = () => {
   const clearCustomBrush = useEditorStore((s) => s.clearCustomBrush);
   const setSprayDensity = useEditorStore((s) => s.setSprayDensity);
   const selectBuiltinStamp = useEditorStore((s) => s.selectBuiltinStamp);
+  const toggleBuiltinStampTintMode = useEditorStore((s) => s.toggleBuiltinStampTintMode);
   const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
   const setShapeFilled = useEditorStore((s) => s.setShapeFilled);
   const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
@@ -123,6 +129,25 @@ export const ToolBar: React.FC = () => {
   const rotateActiveTarget90 = useEditorStore((s) => s.rotateActiveTarget90);
   const applyAutoOutlineToActive = useEditorStore((s) => s.applyAutoOutlineToActive);
   const swapColors = useEditorStore((s) => s.swapColors);
+
+  const stampPreviews = useMemo(() => {
+    return BUILTIN_STAMP_LIBRARY.map((st) => {
+      const buf = renderBuiltinStampBuffer(
+        st.id,
+        primaryColor,
+        secondaryColor,
+        builtinStampUseActiveColor
+      );
+      const svg = exportSpriteToSvg(buf, 1);
+      const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+      return {
+        ...st,
+        width: buf.width,
+        height: buf.height,
+        previewUrl: dataUrl,
+      };
+    });
+  }, [primaryColor, secondaryColor, builtinStampUseActiveColor]);
 
   const handleCycleSymmetry = () => {
     const idx = SYMMETRY_CYCLE.indexOf(symmetryMode);
@@ -280,12 +305,19 @@ export const ToolBar: React.FC = () => {
         </button>
 
         <div
-          className="pf-toolbar__grid-2x2"
-          style={{ marginTop: '3px' }}
-          aria-label={tr('Carimbos prontos', 'Built-in stamps')}
+          style={{
+            marginTop: '4px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '4px',
+            width: '100%',
+          }}
+          aria-label={tr('Biblioteca de carimbos 16-bit', '16-bit stamp library')}
+          data-testid="builtin-stamps-grid"
         >
-          {BUILTIN_STAMP_LIBRARY.map((st) => {
+          {stampPreviews.map((st) => {
             const selected = hasCustomBrush && activeBuiltinStampId === st.id;
+            const fullLabel = tr(st.labelPt, st.labelEn);
             return (
               <button
                 key={st.id}
@@ -293,14 +325,48 @@ export const ToolBar: React.FC = () => {
                 className={`pf-brush-btn ${selected ? 'pf-brush-btn--active' : ''}`}
                 onClick={() => (selected ? clearCustomBrush() : selectBuiltinStamp(st.id))}
                 data-testid={`builtin-stamp-${st.id}`}
-                title={`${tr('Carimbo pronto', 'Built-in stamp')}: ${tr(st.labelPt, st.labelEn)}`}
-                style={{ fontSize: '9.5px', padding: '2px 3px' }}
+                aria-label={`${tr('Carimbo', 'Stamp')}: ${fullLabel}`}
+                title={`${fullLabel} (${st.width}×${st.height}px)`}
+                style={{
+                  height: '36px',
+                  padding: '3px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: selected ? 'var(--pf-accent-soft)' : 'var(--pf-bg-canvas)',
+                }}
               >
-                {tr(st.labelPt, st.labelEn).slice(0, 6)}
+                <img
+                  src={st.previewUrl}
+                  alt={fullLabel}
+                  style={{
+                    width: '26px',
+                    height: '26px',
+                    objectFit: 'contain',
+                    imageRendering: 'pixelated',
+                    pointerEvents: 'none',
+                  }}
+                />
               </button>
             );
           })}
         </div>
+
+        <button
+          type="button"
+          className={`pf-brush-btn ${builtinStampUseActiveColor ? 'pf-brush-btn--active' : ''}`}
+          onClick={toggleBuiltinStampTintMode}
+          data-testid="toggle-stamp-tint-btn"
+          title={tr(
+            'Alternar entre cores artísticas 16-bit originais dos carimbos ou tingir com a sua Cor Ativa',
+            'Toggle between original 16-bit stamp colors or tint with your Active Color'
+          )}
+          style={{ marginTop: '3px', fontSize: '9.5px' }}
+        >
+          {builtinStampUseActiveColor
+            ? tr('Cor: Ativa', 'Color: Active')
+            : tr('Cor: 16-Bit', 'Color: 16-Bit')}
+        </button>
 
         {activeTool === 'gradient' && (
           <div className="pf-toolbar__grid-2x2" style={{ marginTop: '4px' }}>

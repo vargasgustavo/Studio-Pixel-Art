@@ -111,6 +111,7 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
   timelineAudioDurationMs: 0,
   sprayDensity: 35,
   activeBuiltinStampId: null,
+  builtinStampUseActiveColor: false,
   valueCheckMode: false,
   playbackSpeed: 1,
   onionSkinTintPreset: 'classic',

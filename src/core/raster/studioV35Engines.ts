@@ -146,88 +146,280 @@ export interface BuiltinStampPreset {
   id: string;
   labelPt: string;
   labelEn: string;
-  pattern: string[]; // '.'=transparent, '1'=primary, '2'=secondary
+  /**
+   * Mapa de cores naturais em estilo 16-bit:
+   * o = contorno selout, s = sombra profunda, m = meio-tom sombreado,
+   * b = base, h = luz/realce, w = brilho especular, a = acento, d = sombra do acento
+   */
+  palette: Record<string, string>;
+  pattern: string[];
+}
+
+function parseHexRgba(hex: string): RGBA {
+  const clean = hex.replace('#', '');
+  return {
+    r: parseInt(clean.slice(0, 2), 16) || 0,
+    g: parseInt(clean.slice(2, 4), 16) || 0,
+    b: parseInt(clean.slice(4, 6), 16) || 0,
+    a: 255,
+  };
+}
+
+function buildTintedStampPalette(primary: RGBA, secondary: RGBA): Record<string, RGBA> {
+  const [h, s, l] = rgbToHslLocal(primary.r, primary.g, primary.b);
+  const [sh, ss, sl] = rgbToHslLocal(secondary.r, secondary.g, secondary.b);
+  const shiftTowards = (hue: number, target: number, maxDeg: number) => {
+    const diff = ((target - hue + 540) % 360) - 180;
+    return (hue + Math.max(-maxDeg, Math.min(maxDeg, diff)) + 360) % 360;
+  };
+  const make = (hh: number, ss2: number, ll: number): RGBA => {
+    const [r, g, b] = hslToRgbLocal(hh, ss2, ll);
+    return { r, g, b, a: 255 };
+  };
+  return {
+    o: make(shiftTowards(h, 255, 24), Math.min(0.9, s + 0.14), Math.max(0.1, l * 0.3)),
+    s: make(shiftTowards(h, 250, 18), Math.min(0.92, s + 0.1), Math.max(0.18, l * 0.52)),
+    m: make(shiftTowards(h, 245, 10), Math.min(0.92, s + 0.05), Math.max(0.26, l * 0.74)),
+    b: { ...primary, a: 255 },
+    h: make(shiftTowards(h, 52, 16), Math.max(0.15, s - 0.06), Math.min(0.84, l + 0.18)),
+    w: make(shiftTowards(h, 55, 20), Math.max(0.08, s * 0.35), Math.min(0.97, Math.max(0.9, l + 0.35))),
+    a: { ...secondary, a: 255 },
+    d: make(shiftTowards(sh, 250, 16), Math.min(0.9, ss + 0.08), Math.max(0.16, sl * 0.55)),
+  };
 }
 
 export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   {
-    id: 'foliage',
-    labelPt: 'Folhagem',
-    labelEn: 'Foliage',
-    pattern: [
-      '..111..',
-      '.12111.',
-      '1112111',
-      '1211121',
-      '.11211.',
-      '..111..',
-    ],
-  },
-  {
-    id: 'stone',
-    labelPt: 'Tijolo / Pedra',
-    labelEn: 'Brick / Stone',
-    pattern: [
-      '222222',
-      '211112',
-      '211112',
-      '222222',
-      '112211',
-      '112211',
-    ],
-  },
-  {
-    id: 'cloud',
-    labelPt: 'Nuvem',
-    labelEn: 'Cloud',
-    pattern: [
-      '...111...',
-      '.111111..',
-      '11111111.',
-      '111111111',
-      '222222222',
-    ],
-  },
-  {
-    id: 'sparkle',
-    labelPt: 'Brilho / Estrela',
-    labelEn: 'Sparkle / Star',
-    pattern: [
-      '...1...',
-      '...1...',
-      '..121..',
-      '1122211',
-      '..121..',
-      '...1...',
-      '...1...',
-    ],
-  },
-  {
     id: 'heart',
-    labelPt: 'Coração',
-    labelEn: 'Heart',
+    labelPt: 'Coração RPG',
+    labelEn: 'RPG Heart',
+    palette: {
+      o: '#3B0A18',
+      s: '#881337',
+      m: '#BE123C',
+      b: '#F43F5E',
+      h: '#FB7185',
+      w: '#FFF1F2',
+    },
     pattern: [
-      '.11.11.',
-      '1211111',
-      '1111111',
-      '.11111.',
-      '..111..',
-      '...1...',
+      '..oooo...oooo..',
+      '.obbbbo.obbbbo.',
+      'obwhhhbobbbbbbo',
+      'obwhhhbbhbbbbbo',
+      'obhbbbbbbbbbbso',
+      'obbbbbbbbbbbmso',
+      '.obbbbbbbbbmso.',
+      '..obbbbbbbmso..',
+      '...obbbbbmso...',
+      '....obbbmso....',
+      '.....obmso.....',
+      '......oso......',
+      '.......o.......',
     ],
   },
   {
     id: 'sword',
-    labelPt: 'Espada',
-    labelEn: 'Sword',
+    labelPt: 'Espada Heroica',
+    labelEn: 'Hero Sword',
+    palette: {
+      o: '#1E1B2E',
+      s: '#475569',
+      m: '#64748B',
+      b: '#94A3B8',
+      h: '#CBD5E1',
+      w: '#F8FAFC',
+      a: '#F59E0B',
+      d: '#78350F',
+    },
     pattern: [
-      '......11',
-      '.....121',
-      '....121.',
-      '...121..',
-      '.2121...',
-      '..21....',
-      '.1.2....',
-      '1.......',
+      '...........ooo.',
+      '..........owhbo',
+      '.........owhbmo',
+      '........owhbmo.',
+      '.......owhbmo..',
+      '......owhbmo...',
+      '..oo.owhbmo....',
+      '..oaowhbmo.....',
+      '...oahbmo......',
+      '....oamo.......',
+      '...odaao.......',
+      '..odao.oao.....',
+      '.odao...oo.....',
+      '.oao...........',
+      '.oo............',
+    ],
+  },
+  {
+    id: 'potion',
+    labelPt: 'Poção Mágica',
+    labelEn: 'Magic Potion',
+    palette: {
+      o: '#1E1B4B',
+      s: '#4C1D95',
+      m: '#6D28D9',
+      b: '#8B5CF6',
+      h: '#C4B5FD',
+      w: '#FFFFFF',
+      a: '#BAE6FD',
+      d: '#B45309',
+    },
+    pattern: [
+      '....ooooo....',
+      '....odddo....',
+      '...ooaaaoo...',
+      '....oaaoo....',
+      '....oaaao....',
+      '...oawaaao...',
+      '..oawbbbaao..',
+      '.oawhhbbbbao.',
+      '.oawhbbbbmso.',
+      '.oabbbbbbmso.',
+      '.oabbbbbmsso.',
+      '..obbbbmssao.',
+      '...obmmssao..',
+      '....osssao...',
+      '.....oooo....',
+    ],
+  },
+  {
+    id: 'flame',
+    labelPt: 'Chama / Fogo',
+    labelEn: 'Flame / Fire',
+    palette: {
+      o: '#450A0A',
+      s: '#B91C1C',
+      m: '#EA580C',
+      b: '#F97316',
+      h: '#FACC15',
+      w: '#FEF9C3',
+    },
+    pattern: [
+      '......o......',
+      '.....oso.....',
+      '.....osmo....',
+      '....osmmbo...',
+      '...osmbbbo...',
+      '..osmbbhbbo..',
+      '..osmbhhbbo..',
+      '.osmbhwhhbmo.',
+      '.osmhhwwhbmo.',
+      '.osbhwwwwbmo.',
+      '.osbhwwwwbso.',
+      '..osbhhhbso..',
+      '...osbbbso...',
+      '....ossso....',
+      '.....ooo.....',
+    ],
+  },
+  {
+    id: 'foliage',
+    labelPt: 'Copa / Folhagem',
+    labelEn: 'Lush Foliage',
+    palette: {
+      o: '#0B261C',
+      s: '#14532D',
+      m: '#15803D',
+      b: '#22C55E',
+      h: '#86EFAC',
+      w: '#DCFCE7',
+    },
+    pattern: [
+      '.....oooooo.....',
+      '...oohhhhbbbo...',
+      '..ohhwhhhbbbbo..',
+      '.ohhbbbbhbbbbmo.',
+      'oohbbbbhhhbbbbmo',
+      'ohhhbbbhbbbbbmso',
+      'ohbbbbbbbbbbmsso',
+      'obbbbhbbbbbbmsso',
+      'obbbmmbbbbmmssso',
+      '.ommmbmmmmsssso.',
+      '..osssmmssssso..',
+      '...ooosssssoo...',
+      '......ooooo.....',
+    ],
+  },
+  {
+    id: 'cloud',
+    labelPt: 'Nuvem Fofa',
+    labelEn: 'Fluffy Cloud',
+    palette: {
+      o: '#475569',
+      s: '#94A3B8',
+      m: '#CBD5E1',
+      b: '#E2E8F0',
+      h: '#F1F5F9',
+      w: '#FFFFFF',
+    },
+    pattern: [
+      '.....ooooo......',
+      '....owwwhho.....',
+      '..oowwwwwhhoo...',
+      '.owwwwwwwwhhho..',
+      '.owwwwwwwwwhhbo.',
+      'owwwwwwwwwwhbbbo',
+      'owwhhwwwwwbbbbmo',
+      'ohbbbbbbbbbbmmmo',
+      'obbbmmmmmmmmssso',
+      '.osssssssssssso.',
+      '..oooooooooooo..',
+    ],
+  },
+  {
+    id: 'stone',
+    labelPt: 'Tijolo Medieval',
+    labelEn: 'Medieval Brick',
+    palette: {
+      o: '#1E293B',
+      s: '#475569',
+      m: '#64748B',
+      b: '#94A3B8',
+      h: '#CBD5E1',
+      w: '#F1F5F9',
+    },
+    pattern: [
+      'oooooooooooooooo',
+      'owhhhhhhoowhhhho',
+      'ohbbbbbmsohbbbmo',
+      'ohbbbbbmsohbbmmo',
+      'obbbmmmssobbmmso',
+      'ossssssssossssso',
+      'oooooooooooooooo',
+      'owhhhoowhhhhhhho',
+      'ohbbmsohbbbbbbmo',
+      'ohbbmsohbbmmbbmo',
+      'obmmsssobbmmmsso',
+      'oooooooooooooooo',
+    ],
+  },
+  {
+    id: 'sparkle',
+    labelPt: 'Estrela Brilho',
+    labelEn: 'Star Sparkle',
+    palette: {
+      o: '#78350F',
+      s: '#B45309',
+      m: '#D97706',
+      b: '#F59E0B',
+      h: '#FDE047',
+      w: '#FEFCE8',
+    },
+    pattern: [
+      '.......o.......',
+      '......oho......',
+      '......oho......',
+      '.....ohwho.....',
+      '..o..obwbo..o..',
+      '...o.obwbo.o...',
+      '.ooobbbwbbbooo.',
+      'ohhhwwwwwwwhhho',
+      '.ooobbbwbbbooo.',
+      '...o.obwbo.o...',
+      '..o..obwbo..o..',
+      '.....ohwho.....',
+      '......oho......',
+      '......oho......',
+      '.......o.......',
     ],
   },
 ];
@@ -235,19 +427,28 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
 export function renderBuiltinStampBuffer(
   stampId: string,
   primary: RGBA,
-  secondary: RGBA
+  secondary: RGBA,
+  useActiveColorTint = false
 ): PixelBuffer {
   const preset =
     BUILTIN_STAMP_LIBRARY.find((s) => s.id === stampId) ?? BUILTIN_STAMP_LIBRARY[0]!;
   const h = preset.pattern.length;
   const w = preset.pattern[0]?.length ?? 1;
   const buf = createPixelBuffer(w, h);
+  const tintMap = useActiveColorTint ? buildTintedStampPalette(primary, secondary) : null;
+  const naturalMap: Record<string, RGBA> = {};
+  if (!tintMap) {
+    for (const [k, hex] of Object.entries(preset.palette)) {
+      naturalMap[k] = parseHexRgba(hex);
+    }
+  }
   for (let y = 0; y < h; y++) {
     const row = preset.pattern[y] ?? '';
     for (let x = 0; x < w; x++) {
       const ch = row[x];
-      if (ch === '1') setPixel(buf, x, y, primary);
-      else if (ch === '2') setPixel(buf, x, y, secondary);
+      if (!ch || ch === '.') continue;
+      const col = tintMap ? tintMap[ch] : naturalMap[ch];
+      if (col) setPixel(buf, x, y, col);
     }
   }
   return buf;

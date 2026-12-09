@@ -143,6 +143,7 @@ class EditorController extends ChangeNotifier {
   // Estado Pacote Completo v3.5.0
   int sprayDensity = 35;
   String? activeBuiltinStampId;
+  bool builtinStampUseActiveColor = false;
   bool valueCheckMode = false;
   double playbackSpeed = 1.0; // 0.25, 0.5, 1.0, 2.0
   MobileOnionTintPreset onionSkinTintPreset = MobileOnionTintPreset.classic;
@@ -718,6 +719,7 @@ class EditorController extends ChangeNotifier {
       preset.id,
       primaryColor,
       secondaryColor,
+      useActiveColorTint: builtinStampUseActiveColor,
     );
     customBrushBuffer = buf;
     activeBuiltinStampId = preset.id;
@@ -727,6 +729,29 @@ class EditorController extends ChangeNotifier {
       'Carimbo "${preset.labelPt}" (${buf.width}×${buf.height}px) ativo!',
       'Stamp "${preset.labelEn}" (${buf.width}×${buf.height}px) active!',
     );
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void toggleBuiltinStampTintMode() {
+    builtinStampUseActiveColor = !builtinStampUseActiveColor;
+    if (activeBuiltinStampId != null) {
+      customBrushBuffer = StudioV35Engines.renderBuiltinStampBuffer(
+        activeBuiltinStampId!,
+        primaryColor,
+        secondaryColor,
+        useActiveColorTint: builtinStampUseActiveColor,
+      );
+    }
+    statusMessage = builtinStampUseActiveColor
+        ? tr(
+            'Carimbos: tingidos com a sua Cor Ativa (5 tons hue-shifted)!',
+            'Stamps: tinted with your Active Color (5 hue-shifted tones)!',
+          )
+        : tr(
+            'Carimbos: cores artísticas 16-bit originais restauradas!',
+            'Stamps: original 16-bit artistic colors restored!',
+          );
     feedbackRevision++;
     _notifyViewportOnly();
   }
@@ -1737,6 +1762,14 @@ class EditorController extends ChangeNotifier {
 
   void setPrimaryColor(RGBA color) {
     primaryColor = color;
+    if (activeBuiltinStampId != null && builtinStampUseActiveColor) {
+      customBrushBuffer = StudioV35Engines.renderBuiltinStampBuffer(
+        activeBuiltinStampId!,
+        primaryColor,
+        secondaryColor,
+        useActiveColorTint: true,
+      );
+    }
     statusMessage = 'Cor Primária: ${color.toHex()}';
     feedbackRevision++;
     _notifyViewportOnly();
@@ -1744,6 +1777,14 @@ class EditorController extends ChangeNotifier {
 
   void setSecondaryColor(RGBA color) {
     secondaryColor = color;
+    if (activeBuiltinStampId != null && builtinStampUseActiveColor) {
+      customBrushBuffer = StudioV35Engines.renderBuiltinStampBuffer(
+        activeBuiltinStampId!,
+        primaryColor,
+        secondaryColor,
+        useActiveColorTint: true,
+      );
+    }
     statusMessage = 'Cor Secundária: ${color.toHex()}';
     feedbackRevision++;
     _notifyViewportOnly();
@@ -1753,6 +1794,14 @@ class EditorController extends ChangeNotifier {
     final tmp = primaryColor;
     primaryColor = secondaryColor;
     secondaryColor = tmp;
+    if (activeBuiltinStampId != null && builtinStampUseActiveColor) {
+      customBrushBuffer = StudioV35Engines.renderBuiltinStampBuffer(
+        activeBuiltinStampId!,
+        primaryColor,
+        secondaryColor,
+        useActiveColorTint: true,
+      );
+    }
     statusMessage = 'Cores invertidas (Primária: ${primaryColor.toHex()}).';
     feedbackRevision++;
     _notifyViewportOnly();

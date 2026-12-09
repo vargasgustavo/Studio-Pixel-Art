@@ -1176,6 +1176,40 @@ void main() {
       await tester.tap(find.byKey(const Key('mobile-cmd-value_check')));
       await tester.pumpAndSettle();
       expect(ctrl.valueCheckMode, isTrue);
+
+      // 13. Biblioteca de Carimbos 16-Bit v3.5.1 (8 sprites ricos + Seletor Visual Bottom Sheet)
+      expect(kBuiltinStampLibrary.length, equals(8));
+      for (final preset in kBuiltinStampLibrary) {
+        final w = preset.pattern.first.length;
+        expect(w, greaterThanOrEqualTo(13));
+        expect(preset.pattern.length, greaterThanOrEqualTo(11));
+        for (final row in preset.pattern) {
+          expect(row.length, equals(w));
+        }
+        final buf = StudioV35Engines.renderBuiltinStampBuffer(
+          preset.id,
+          red,
+          const RGBA(40, 130, 240),
+        );
+        final cols = <int>{};
+        for (int i = 0; i < buf.data.length; i += 4) {
+          if (buf.data[i + 3] > 0) {
+            cols.add((buf.data[i] << 16) | (buf.data[i + 1] << 8) | buf.data[i + 2]);
+          }
+        }
+        expect(cols.length, greaterThanOrEqualTo(4));
+      }
+      final stampBtn = find.byKey(const Key('btn-mobile-builtin-stamp'));
+      await tester.ensureVisible(stampBtn);
+      await tester.tap(stampBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mobile-stamp-picker-grid')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('btn-mobile-stamp-tint-toggle')));
+      await tester.pumpAndSettle();
+      expect(ctrl.builtinStampUseActiveColor, isTrue);
+      await tester.tap(find.byKey(const Key('mobile-stamp-item-potion')));
+      await tester.pumpAndSettle();
+      expect(ctrl.activeBuiltinStampId, equals('potion'));
     });
   });
 }

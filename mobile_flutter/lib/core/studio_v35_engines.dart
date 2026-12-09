@@ -94,94 +94,250 @@ class BuiltinStampPreset {
   final String id;
   final String labelPt;
   final String labelEn;
+  final Map<String, String> palette;
   final List<String> pattern;
 
   const BuiltinStampPreset({
     required this.id,
     required this.labelPt,
     required this.labelEn,
+    required this.palette,
     required this.pattern,
   });
 }
 
 const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   BuiltinStampPreset(
-    id: 'foliage',
-    labelPt: 'Folhagem',
-    labelEn: 'Foliage',
-    pattern: [
-      '..11...',
-      '.1221..',
-      '122121.',
-      '1122211',
-      '.11211.',
-      '..111..',
-    ],
-  ),
-  BuiltinStampPreset(
-    id: 'brick',
-    labelPt: 'Tijolo / Pedra',
-    labelEn: 'Brick / Stone',
-    pattern: [
-      '222221.',
-      '211111.',
-      '111111.',
-      '122222.',
-      '121112.',
-      '111111.',
-    ],
-  ),
-  BuiltinStampPreset(
-    id: 'cloud',
-    labelPt: 'Nuvem',
-    labelEn: 'Cloud',
-    pattern: [
-      '...222...',
-      '..22222..',
-      '.2222222.',
-      '222222221',
-      '111111111',
-    ],
-  ),
-  BuiltinStampPreset(
-    id: 'sparkle',
-    labelPt: 'Brilho / Estrela',
-    labelEn: 'Sparkle / Star',
-    pattern: [
-      '...2...',
-      '...1...',
-      '..121..',
-      '2122212',
-      '..121..',
-      '...1...',
-      '...2...',
-    ],
-  ),
-  BuiltinStampPreset(
     id: 'heart',
-    labelPt: 'Coração',
-    labelEn: 'Heart',
+    labelPt: 'Coração RPG',
+    labelEn: 'RPG Heart',
+    palette: {
+      'o': '#3B0A18',
+      's': '#881337',
+      'm': '#BE123C',
+      'b': '#F43F5E',
+      'h': '#FB7185',
+      'w': '#FFF1F2',
+    },
     pattern: [
-      '.11.11.',
-      '1211111',
-      '1111111',
-      '.11111.',
-      '..111..',
-      '...1...',
+      '..oooo...oooo..',
+      '.obbbbo.obbbbo.',
+      'obwhhhbobbbbbbo',
+      'obwhhhbbhbbbbbo',
+      'obhbbbbbbbbbbso',
+      'obbbbbbbbbbbmso',
+      '.obbbbbbbbbmso.',
+      '..obbbbbbbmso..',
+      '...obbbbbmso...',
+      '....obbbmso....',
+      '.....obmso.....',
+      '......oso......',
+      '.......o.......',
     ],
   ),
   BuiltinStampPreset(
     id: 'sword',
-    labelPt: 'Espada',
-    labelEn: 'Sword',
+    labelPt: 'Espada Heroica',
+    labelEn: 'Hero Sword',
+    palette: {
+      'o': '#1E1B2E',
+      's': '#475569',
+      'm': '#64748B',
+      'b': '#94A3B8',
+      'h': '#CBD5E1',
+      'w': '#F8FAFC',
+      'a': '#F59E0B',
+      'd': '#78350F',
+    },
     pattern: [
-      '.....22',
-      '....22.',
-      '...22..',
-      '.122...',
-      '..11...',
-      '.1..1..',
-      '1......',
+      '...........ooo.',
+      '..........owhbo',
+      '.........owhbmo',
+      '........owhbmo.',
+      '.......owhbmo..',
+      '......owhbmo...',
+      '..oo.owhbmo....',
+      '..oaowhbmo.....',
+      '...oahbmo......',
+      '....oamo.......',
+      '...odaao.......',
+      '..odao.oao.....',
+      '.odao...oo.....',
+      '.oao...........',
+      '.oo............',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'potion',
+    labelPt: 'Poção Mágica',
+    labelEn: 'Magic Potion',
+    palette: {
+      'o': '#1E1B4B',
+      's': '#4C1D95',
+      'm': '#6D28D9',
+      'b': '#8B5CF6',
+      'h': '#C4B5FD',
+      'w': '#FFFFFF',
+      'a': '#BAE6FD',
+      'd': '#B45309',
+    },
+    pattern: [
+      '....ooooo....',
+      '....odddo....',
+      '...ooaaaoo...',
+      '....oaaoo....',
+      '....oaaao....',
+      '...oawaaao...',
+      '..oawbbbaao..',
+      '.oawhhbbbbao.',
+      '.oawhbbbbmso.',
+      '.oabbbbbbmso.',
+      '.oabbbbbmsso.',
+      '..obbbbmssao.',
+      '...obmmssao..',
+      '....osssao...',
+      '.....oooo....',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'flame',
+    labelPt: 'Chama / Fogo',
+    labelEn: 'Flame / Fire',
+    palette: {
+      'o': '#450A0A',
+      's': '#B91C1C',
+      'm': '#EA580C',
+      'b': '#F97316',
+      'h': '#FACC15',
+      'w': '#FEF9C3',
+    },
+    pattern: [
+      '......o......',
+      '.....oso.....',
+      '.....osmo....',
+      '....osmmbo...',
+      '...osmbbbo...',
+      '..osmbbhbbo..',
+      '..osmbhhbbo..',
+      '.osmbhwhhbmo.',
+      '.osmhhwwhbmo.',
+      '.osbhwwwwbmo.',
+      '.osbhwwwwbso.',
+      '..osbhhhbso..',
+      '...osbbbso...',
+      '....ossso....',
+      '.....ooo.....',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'foliage',
+    labelPt: 'Copa / Folhagem',
+    labelEn: 'Lush Foliage',
+    palette: {
+      'o': '#0B261C',
+      's': '#14532D',
+      'm': '#15803D',
+      'b': '#22C55E',
+      'h': '#86EFAC',
+      'w': '#DCFCE7',
+    },
+    pattern: [
+      '.....oooooo.....',
+      '...oohhhhbbbo...',
+      '..ohhwhhhbbbbo..',
+      '.ohhbbbbhbbbbmo.',
+      'oohbbbbhhhbbbbmo',
+      'ohhhbbbhbbbbbmso',
+      'ohbbbbbbbbbbmsso',
+      'obbbbhbbbbbbmsso',
+      'obbbmmbbbbmmssso',
+      '.ommmbmmmmsssso.',
+      '..osssmmssssso..',
+      '...ooosssssoo...',
+      '......ooooo.....',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'cloud',
+    labelPt: 'Nuvem Fofa',
+    labelEn: 'Fluffy Cloud',
+    palette: {
+      'o': '#475569',
+      's': '#94A3B8',
+      'm': '#CBD5E1',
+      'b': '#E2E8F0',
+      'h': '#F1F5F9',
+      'w': '#FFFFFF',
+    },
+    pattern: [
+      '.....ooooo......',
+      '....owwwhho.....',
+      '..oowwwwwhhoo...',
+      '.owwwwwwwwhhho..',
+      '.owwwwwwwwwhhbo.',
+      'owwwwwwwwwwhbbbo',
+      'owwhhwwwwwbbbbmo',
+      'ohbbbbbbbbbbmmmo',
+      'obbbmmmmmmmmssso',
+      '.osssssssssssso.',
+      '..oooooooooooo..',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'stone',
+    labelPt: 'Tijolo Medieval',
+    labelEn: 'Medieval Brick',
+    palette: {
+      'o': '#1E293B',
+      's': '#475569',
+      'm': '#64748B',
+      'b': '#94A3B8',
+      'h': '#CBD5E1',
+      'w': '#F1F5F9',
+    },
+    pattern: [
+      'oooooooooooooooo',
+      'owhhhhhhoowhhhho',
+      'ohbbbbbmsohbbbmo',
+      'ohbbbbbmsohbbmmo',
+      'obbbmmmssobbmmso',
+      'ossssssssossssso',
+      'oooooooooooooooo',
+      'owhhhoowhhhhhhho',
+      'ohbbmsohbbbbbbmo',
+      'ohbbmsohbbmmbbmo',
+      'obmmsssobbmmmsso',
+      'oooooooooooooooo',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'sparkle',
+    labelPt: 'Estrela Brilho',
+    labelEn: 'Star Sparkle',
+    palette: {
+      'o': '#78350F',
+      's': '#B45309',
+      'm': '#D97706',
+      'b': '#F59E0B',
+      'h': '#FDE047',
+      'w': '#FEFCE8',
+    },
+    pattern: [
+      '.......o.......',
+      '......oho......',
+      '......oho......',
+      '.....ohwho.....',
+      '..o..obwbo..o..',
+      '...o.obwbo.o...',
+      '.ooobbbwbbbooo.',
+      'ohhhwwwwwwwhhho',
+      '.ooobbbwbbbooo.',
+      '...o.obwbo.o...',
+      '..o..obwbo..o..',
+      '.....ohwho.....',
+      '......oho......',
+      '......oho......',
+      '.......o.......',
     ],
   ),
 ];
@@ -480,11 +636,40 @@ class StudioV35Engines {
     return pts;
   }
 
+  static RGBA _parseHexRgba(String hex) {
+    final clean = hex.replaceAll('#', '');
+    final r = int.tryParse(clean.substring(0, 2), radix: 16) ?? 0;
+    final g = int.tryParse(clean.substring(2, 4), radix: 16) ?? 0;
+    final b = int.tryParse(clean.substring(4, 6), radix: 16) ?? 0;
+    return RGBA(r, g, b, 255);
+  }
+
+  static Map<String, RGBA> _buildTintedStampPalette(RGBA primary, RGBA secondary) {
+    final hsl = _rgbToHsl(primary.r, primary.g, primary.b);
+    final secHsl = _rgbToHsl(secondary.r, secondary.g, secondary.b);
+    double shiftTowards(double h, double target, double maxDeg) {
+      final diff = ((target - h + 540.0) % 360.0) - 180.0;
+      return (h + diff.clamp(-maxDeg, maxDeg) + 360.0) % 360.0;
+    }
+
+    return {
+      'o': _hslToRgb(shiftTowards(hsl.h, 255, 24), math.min(0.9, hsl.s + 0.14), math.max(0.1, hsl.l * 0.3), 255),
+      's': _hslToRgb(shiftTowards(hsl.h, 250, 18), math.min(0.92, hsl.s + 0.1), math.max(0.18, hsl.l * 0.52), 255),
+      'm': _hslToRgb(shiftTowards(hsl.h, 245, 10), math.min(0.92, hsl.s + 0.05), math.max(0.26, hsl.l * 0.74), 255),
+      'b': RGBA(primary.r, primary.g, primary.b, 255),
+      'h': _hslToRgb(shiftTowards(hsl.h, 52, 16), math.max(0.15, hsl.s - 0.06), math.min(0.84, hsl.l + 0.18), 255),
+      'w': _hslToRgb(shiftTowards(hsl.h, 55, 20), math.max(0.08, hsl.s * 0.35), math.min(0.97, math.max(0.9, hsl.l + 0.35)), 255),
+      'a': RGBA(secondary.r, secondary.g, secondary.b, 255),
+      'd': _hslToRgb(shiftTowards(secHsl.h, 250, 16), math.min(0.9, secHsl.s + 0.08), math.max(0.16, secHsl.l * 0.55), 255),
+    };
+  }
+
   static PixelBuffer renderBuiltinStampBuffer(
     String stampId,
     RGBA primaryColor,
-    RGBA secondaryColor,
-  ) {
+    RGBA secondaryColor, {
+    bool useActiveColorTint = false,
+  }) {
     final preset = kBuiltinStampLibrary.firstWhere(
       (s) => s.id == stampId,
       orElse: () => kBuiltinStampLibrary.first,
@@ -492,15 +677,22 @@ class StudioV35Engines {
     final h = preset.pattern.length;
     final w = preset.pattern.first.length;
     final buf = PixelBuffer(w, h);
+    final tintMap = useActiveColorTint
+        ? _buildTintedStampPalette(primaryColor, secondaryColor)
+        : null;
+    final naturalMap = <String, RGBA>{};
+    if (tintMap == null) {
+      for (final entry in preset.palette.entries) {
+        naturalMap[entry.key] = _parseHexRgba(entry.value);
+      }
+    }
     for (int y = 0; y < h; y++) {
       final row = preset.pattern[y];
       for (int x = 0; x < w; x++) {
         final ch = row[x];
-        if (ch == '1') {
-          buf.setPixel(x, y, primaryColor);
-        } else if (ch == '2') {
-          buf.setPixel(x, y, secondaryColor);
-        }
+        if (ch == '.') continue;
+        final col = tintMap != null ? tintMap[ch] : naturalMap[ch];
+        if (col != null) buf.setPixel(x, y, col);
       }
     }
     return buf;
