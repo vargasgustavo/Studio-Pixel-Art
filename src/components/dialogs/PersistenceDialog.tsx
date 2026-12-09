@@ -48,6 +48,10 @@ export const PersistenceDialog: React.FC = () => {
   const deleteGalleryEntry = useEditorStore((s) => s.deleteGalleryEntry);
   const importAsepriteFile = useEditorStore((s) => s.importAsepriteFile);
   const exportAsepriteFile = useEditorStore((s) => s.exportAsepriteFile);
+  const exportNormalMapPng = useEditorStore((s) => s.exportNormalMapPng);
+  const exportGameDevBundle = useEditorStore((s) => s.exportGameDevBundle);
+  const exportStudioBackupJson = useEditorStore((s) => s.exportStudioBackupJson);
+  const importStudioBackupJson = useEditorStore((s) => s.importStudioBackupJson);
   const lastCompatibilityWarnings = useEditorStore((s) => s.lastCompatibilityWarnings);
 
   const [savePath, setSavePath] = useState(
@@ -285,6 +289,65 @@ export const PersistenceDialog: React.FC = () => {
       });
     } else {
       setFeedback({ type: 'err', text: res.error ?? 'Erro ao fatiar Spritesheet PNG.' });
+    }
+  };
+
+  const handleExportNormalMap = async () => {
+    const res = await exportNormalMapPng();
+    if (res.ok) {
+      setFeedback({
+        type: 'ok',
+        text: `Normal Map 2D gerado em "${res.filePath}" (${res.pngBytes?.byteLength ?? 0} bytes)!`,
+      });
+    } else {
+      setFeedback({ type: 'err', text: res.error ?? 'Erro ao gerar Normal Map.' });
+    }
+  };
+
+  const handleExportGameDevBundle = async () => {
+    const res = await exportGameDevBundle(enginePreset);
+    if (res.ok && res.bundle) {
+      setFeedback({
+        type: 'ok',
+        text: `Pacote Game Dev (${enginePreset}) exportado: Spritesheet Trimmed + JSON + Normal Map + GIF 4× + Manifesto!`,
+      });
+    } else {
+      setFeedback({ type: 'err', text: res.error ?? 'Erro ao gerar Pacote Game Dev.' });
+    }
+  };
+
+  const handleExportBackup = () => {
+    const raw = exportStudioBackupJson();
+    try {
+      const blob = new Blob([raw], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Studio_Pixel_Art_Backup.pxbackup`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ambiente JSDOM sem Blob URL
+    }
+    setFeedback({
+      type: 'ok',
+      text: `Backup portátil .pxbackup exportado (${raw.length} chars) — compatível entre PC e Celular!`,
+    });
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const raw = await file.text();
+    const res = importStudioBackupJson(raw);
+    if (res.ok) {
+      setFeedback({
+        type: 'ok',
+        text: `Backup "${file.name}" importado: ${res.projectsImported} projeto(s) e ${res.palettesImported} paleta(s)!`,
+      });
+    } else {
+      setFeedback({ type: 'err', text: res.error ?? 'Arquivo .pxbackup inválido.' });
     }
   };
 
@@ -937,6 +1000,57 @@ export const PersistenceDialog: React.FC = () => {
                 ))}
               </ul>
             )}
+          </div>
+
+          {/* 5B. Pacote Game Dev (1 Clique), Normal Map 2D & Backup Portátil PC ↔ Celular (v3.3.0) */}
+          <div className="pf-assistant-card" data-testid="v33-gamedev-backup-card">
+            <div className="pf-assistant-card__title">
+              <Download size={14} />
+              <span>Game Dev 1-Clique, Normal Map 2D & Backup PC ↔ Celular</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              <button
+                type="button"
+                className="pf-btn pf-btn--primary"
+                onClick={handleExportGameDevBundle}
+                data-testid="export-gamedev-bundle-btn"
+                style={{ fontSize: '11px', padding: '6px 8px' }}
+              >
+                Pacote Game Dev (Sheet+JSON+Normal+GIF)
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                onClick={handleExportNormalMap}
+                data-testid="export-normal-map-btn"
+                style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                Exportar Normal Map 2D (.png)
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                onClick={handleExportBackup}
+                data-testid="export-studio-backup-btn"
+                style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                Exportar Backup (.pxbackup)
+              </button>
+              <label
+                className="pf-file-upload-btn"
+                style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                <span>Importar Backup (.pxbackup)...</span>
+                <input
+                  type="file"
+                  accept=".pxbackup,.json,application/json"
+                  aria-label="Importar backup portátil .pxbackup"
+                  onChange={handleImportBackup}
+                  style={{ display: 'none' }}
+                  data-testid="import-studio-backup-input"
+                />
+              </label>
+            </div>
           </div>
 
           {/* 5. Projetos Recentes (RF-007) */}

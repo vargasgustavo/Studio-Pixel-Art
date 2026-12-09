@@ -15,6 +15,7 @@ import {
   type AnimationTagModel,
 } from '../../core/document/spriteDocument';
 import { generateTweenFrames } from '../../core/raster/proTools';
+import { extractAudioWaveformPeaks } from '../../core/raster/studioV33Engines';
 import {
   clearPixelBuffer,
   clonePixelBuffer,
@@ -45,8 +46,13 @@ export type LayersTimelineActions = Pick<
   | 'toggleLayerVisibility'
   | 'toggleLayerLock'
   | 'toggleLayerAlphaLock'
+  | 'toggleLayerClippingMask'
+  | 'setLayerGroup'
+  | 'toggleGroupVisibility'
   | 'toggleLayerLinked'
   | 'applyTweenAnimationPreset'
+  | 'loadTimelineAudioBytes'
+  | 'clearTimelineAudio'
   | 'jumpToHistoryIndex'
   | 'setComparingBefore'
   | 'captureCompareBaselineNow'
@@ -358,6 +364,82 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
         : `Alpha Lock desativado em "${target.name}".`,
     });
   },
+
+  toggleLayerClippingMask: (layerId) => {
+    const state = get();
+    const target = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+    if (!target) return;
+    const nextClip = !target.clippingMask;
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, clippingMask: nextClip } : l
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+      statusMessage: nextClip
+        ? `Clipping Mask ATIVA em "${target.name}" — recortada pela camada abaixo!`
+        : `Clipping Mask desativada em "${target.name}".`,
+    }));
+  },
+
+  setLayerGroup: (layerId, groupId) => {
+    const clean = groupId?.trim() ? groupId.trim() : null;
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, groupId: clean } : l
+    );
+    set({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      isDirty: true,
+      statusMessage: clean
+        ? `Camada agrupada na pasta "${clean}".`
+        : 'Camada removida da pasta.',
+    });
+  },
+
+  toggleGroupVisibility: (groupId) => {
+    const state = get();
+    const inGroup = editorRuntime.currentDocument.layers.filter((l) => l.groupId === groupId);
+    if (inGroup.length === 0) return;
+    const nextVisible = !inGroup.some((l) => l.visible);
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.groupId === groupId ? { ...l, visible: nextVisible } : l
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+      statusMessage: nextVisible
+        ? `Pasta "${groupId}" exibida (${inGroup.length} camadas).`
+        : `Pasta "${groupId}" ocultada (${inGroup.length} camadas).`,
+    }));
+  },
+
+  loadTimelineAudioBytes: (bytes, fileName) => {
+    const parsed = extractAudioWaveformPeaks(bytes, 48);
+    set({
+      timelineAudioName: fileName,
+      timelineAudioPeaks: parsed.peaks,
+      timelineAudioDurationMs: parsed.durationMs,
+      timelineVisible: true,
+      statusMessage: `Áudio "${fileName}" carregado na Timeline (${(parsed.durationMs / 1000).toFixed(2)}s)!`,
+    });
+    return {
+      ok: true,
+      durationMs: parsed.durationMs,
+      peaksCount: parsed.peaks.length,
+    };
+  },
+
+  clearTimelineAudio: () =>
+    set({
+      timelineAudioName: null,
+      timelineAudioPeaks: [],
+      timelineAudioDurationMs: 0,
+      statusMessage: 'Trilha de áudio removida da Timeline.',
+    }),
 
   applyTweenAnimationPreset: (preset, frameCount = 6) => {
     const state = get();

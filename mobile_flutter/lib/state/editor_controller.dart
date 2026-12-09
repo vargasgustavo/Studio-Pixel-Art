@@ -14,6 +14,7 @@ import '../core/pro_tools.dart';
 import '../core/project_gallery.dart';
 import '../core/reference_auto_draw.dart';
 import '../core/sprite_document.dart';
+import '../core/studio_v33_engines.dart';
 
 enum WorkspaceMode { draw, animate, assist }
 
@@ -33,7 +34,10 @@ enum MobileToolId {
   curve,
   rectangle,
   ellipse,
+  polygon,
+  text,
   selectRect,
+  lasso,
   magicWand,
   move,
 }
@@ -108,6 +112,26 @@ class EditorController extends ChangeNotifier {
   bool selectionInverted = false;
   MobilePreviewBackdrop previewBackdrop = MobilePreviewBackdrop.checker;
   bool previewCrtFilter = false;
+  bool previewDynamicLight = false;
+  double previewLightX = 0.25;
+  double previewLightY = 0.25;
+  bool leftHandedMode = false;
+  List<String> thumbQuickActions = [
+    'undo',
+    'eyedropper',
+    'alphaLock',
+    'swapColors',
+  ];
+  String pixelTextValue = 'PIXEL';
+  MobilePixelFontId pixelTextFont = MobilePixelFontId.f5x7;
+  bool pixelTextOutline = false;
+  bool pixelTextShadow = false;
+  bool livePaletteRemap = false;
+  String? timelineAudioName;
+  List<double> timelineAudioPeaks = [];
+  int timelineAudioDurationMs = 0;
+  final List<math.Point<int>> _lassoPoints = [];
+  Uint8List? selectionPolygonMask;
   bool isComparingBefore = false;
   PixelBuffer? compareBaselineBuffer;
   bool panGestureMode = false;
@@ -861,6 +885,419 @@ class EditorController extends ChangeNotifier {
     _notifyViewportOnly();
   }
 
+  // --- Studio Pixel Art v3.3.0: Luz Dinâmica 2D, Modo Canhoto, Barra de Polegar,
+  // Texto Pixel, RotSprite, Escala, Filtros, Cleaner, Paleta Viva, Pastas/Clipping,
+  // Áudio Waveform, Normal Map, Game Dev Bundle & Backup .pxbackup ---
+
+  void setPreviewDynamicLight(bool enabled) {
+    previewDynamicLight = enabled;
+    statusMessage = enabled
+        ? 'Luz Dinâmica 2D (Normal Map) ativada no Preview!'
+        : 'Luz Dinâmica 2D desativada.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setPreviewLightPosition(double x, double y) {
+    previewLightX = x.clamp(0.0, 1.0);
+    previewLightY = y.clamp(0.0, 1.0);
+    _notifyViewportOnly();
+  }
+
+  void toggleLeftHandedMode() {
+    leftHandedMode = !leftHandedMode;
+    statusMessage = leftHandedMode
+        ? 'Modo Canhoto ativado — Barra de Polegar na direita!'
+        : 'Modo Destro restaurado — Barra de Polegar na esquerda.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setThumbQuickActions(List<String> actions) {
+    if (actions.isEmpty) return;
+    thumbQuickActions = actions.take(5).toList();
+    statusMessage = 'Barra de Polegar atualizada (${thumbQuickActions.length} atalhos).';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void executeThumbQuickAction(String actionId) {
+    switch (actionId) {
+      case 'undo':
+        undo();
+        break;
+      case 'redo':
+        redo();
+        break;
+      case 'eyedropper':
+        setActiveTool(MobileToolId.eyedropper);
+        break;
+      case 'eraser':
+        setActiveTool(MobileToolId.eraser);
+        break;
+      case 'pencil':
+        setActiveTool(MobileToolId.pencil);
+        break;
+      case 'alphaLock':
+        toggleLayerAlphaLock(activeLayerId);
+        break;
+      case 'swapColors':
+        swapColors();
+        break;
+      case 'grid':
+        toggleGrid();
+        break;
+      case 'onion':
+        toggleOnionSkin();
+        break;
+      case 'clean':
+        cleanActiveOrphansAndJaggies();
+        break;
+    }
+  }
+
+  void setPixelTextOptions({
+    String? text,
+    MobilePixelFontId? font,
+    bool? outline,
+    bool? shadow,
+  }) {
+    if (text != null) pixelTextValue = text;
+    if (font != null) pixelTextFont = font;
+    if (outline != null) pixelTextOutline = outline;
+    if (shadow != null) pixelTextShadow = shadow;
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  bool stampPixelTextAt(int x, int y, {String? textOverride}) {
+    if (activeLayer.locked || !activeLayer.visible) {
+      statusMessage = 'Desbloqueie/exiba a camada ativa para carimbar texto pixel.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return false;
+    }
+    final text = (textOverride ?? pixelTextValue).trim();
+    if (text.isEmpty) return false;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final dirty = StudioV33Engines.stampPixelText(
+      activeCelBuffer,
+      text,
+      x,
+      y,
+      primaryColor,
+      font: pixelTextFont,
+      scale: 1,
+      outlineColor: pixelTextOutline ? secondaryColor : null,
+      shadowColor: pixelTextShadow ? const RGBA(10, 12, 22, 185) : null,
+    );
+    if (dirty != null && activeLayer.alphaLocked) {
+      ProToolsEngine.applyAlphaLockMask(beforeBytes, activeCelBuffer);
+    }
+    if (dirty == null) return false;
+    _pushCelHistory(
+      'Texto Pixel "$text"',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    statusMessage = 'Texto "$text" carimbado em ($x, $y)!';
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  bool rotateActiveRotSprite(double angleDeg) {
+    if (activeLayer.locked || !activeLayer.visible) return false;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final dirty = StudioV33Engines.rotateBufferRotSprite(
+      activeCelBuffer,
+      angleDeg,
+      region: selectionRect,
+    );
+    if (dirty == null) return false;
+    _pushCelHistory(
+      'RotSprite (${angleDeg.round()}°)',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    statusMessage = 'Rotação RotSprite (${angleDeg.round()}°) aplicada!';
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  bool scaleActiveRegion(double scalePercent) {
+    if (activeLayer.locked || !activeLayer.visible) return false;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final dirty = StudioV33Engines.scaleBufferRegion(
+      activeCelBuffer,
+      scalePercent,
+      region: selectionRect,
+    );
+    if (dirty == null) return false;
+    _pushCelHistory(
+      'Escala (${scalePercent.round()}%)',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    statusMessage = 'Região redimensionada para ${scalePercent.round()}%.';
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  bool applyQuickFinishFilter(String filter) {
+    if (activeLayer.locked || !activeLayer.visible) return false;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    DirtyRect? dirty;
+    String label = '';
+    if (filter == 'drop_shadow') {
+      dirty = StudioV33Engines.applyDropShadow(activeCelBuffer);
+      label = 'Filtro: Drop Shadow';
+    } else if (filter == 'glow') {
+      dirty = StudioV33Engines.applyOuterGlow(activeCelBuffer, color: primaryColor);
+      label = 'Filtro: Brilho (Glow)';
+    } else {
+      dirty = StudioV33Engines.applyDoubleOutline(
+        activeCelBuffer,
+        primaryColor,
+        secondaryColor,
+      );
+      label = 'Filtro: Borda Dupla';
+    }
+    if (dirty == null) {
+      statusMessage = 'Desenhe na camada antes de aplicar o filtro.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return false;
+    }
+    _pushCelHistory(
+      label,
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    statusMessage = '$label aplicado!';
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  ({int orphansRemoved, int jaggiesFixed}) cleanActiveOrphansAndJaggies() {
+    if (activeLayer.locked || !activeLayer.visible) {
+      return (orphansRemoved: 0, jaggiesFixed: 0);
+    }
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final res = StudioV33Engines.cleanPixelArtOrphansAndJaggies(activeCelBuffer);
+    if (res.dirty != null) {
+      _pushCelHistory(
+        'Limpeza (${res.orphansRemoved} órfãos, ${res.jaggiesFixed} jaggies)',
+        activeLayerId,
+        activeFrameId,
+        beforeBytes,
+        Uint8List.fromList(activeCelBuffer.data),
+      );
+      _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+      statusMessage =
+          'Limpeza: ${res.orphansRemoved} órfão(s) e ${res.jaggiesFixed} serrilhado(s) corrigidos!';
+      feedbackRevision++;
+      notifyListeners();
+    } else {
+      statusMessage = 'Sprite já está limpo — nenhum órfão ou serrilhado detectado.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+    }
+    return (
+      orphansRemoved: res.orphansRemoved,
+      jaggiesFixed: res.jaggiesFixed,
+    );
+  }
+
+  void toggleLivePaletteRemap() {
+    livePaletteRemap = !livePaletteRemap;
+    statusMessage = livePaletteRemap
+        ? 'Paleta Viva ATIVA — editar uma cor atualiza toda a animação ao vivo!'
+        : 'Paleta Viva desativada.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  int remapPaletteColorLive(int colorIndex, RGBA newColor) {
+    final pal = activePalette;
+    if (colorIndex < 0 || colorIndex >= pal.colors.length) return 0;
+    final oldColor = pal.colors[colorIndex];
+    if (oldColor == newColor) return 0;
+    pal.colors[colorIndex] = newColor;
+    if (primaryColor == oldColor) {
+      primaryColor = newColor;
+    }
+    if (livePaletteRemap) {
+      return replaceColorGlobal(
+        fromColor: oldColor,
+        toColor: newColor,
+        scope: MobileReplaceScope.document,
+      );
+    }
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return 0;
+  }
+
+  void toggleLayerClippingMask(String layerId) {
+    final idx = document.layers.indexWhere((l) => l.id == layerId);
+    if (idx < 0) return;
+    final layer = document.layers[idx];
+    layer.clippingMask = !layer.clippingMask;
+    statusMessage = layer.clippingMask
+        ? 'Clipping Mask ATIVO em "${layer.name}" (recortada pela camada abaixo).'
+        : 'Clipping Mask desativado em "${layer.name}".';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void setLayerGroup(String layerId, String? groupId) {
+    final idx = document.layers.indexWhere((l) => l.id == layerId);
+    if (idx < 0) return;
+    final layer = document.layers[idx];
+    final clean = groupId?.trim();
+    layer.groupId = (clean != null && clean.isNotEmpty) ? clean : null;
+    statusMessage = layer.groupId != null
+        ? 'Camada "${layer.name}" movida para pasta "${layer.groupId}".'
+        : 'Camada "${layer.name}" removida da pasta.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void toggleGroupVisibility(String groupId) {
+    final members = document.layers.where((l) => l.groupId == groupId).toList();
+    if (members.isEmpty) return;
+    final anyVisible = members.any((l) => l.visible);
+    for (final l in members) {
+      l.visible = !anyVisible;
+    }
+    statusMessage = !anyVisible
+        ? 'Pasta "$groupId" exibida (${members.length} camadas).'
+        : 'Pasta "$groupId" ocultada (${members.length} camadas).';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  ({bool ok, int durationMs, int peaksCount}) loadTimelineAudioBytes(
+    Uint8List bytes,
+    String fileName,
+  ) {
+    final extracted = StudioV33Engines.extractAudioWaveformPeaks(bytes, barCount: 40);
+    timelineAudioName = fileName;
+    timelineAudioPeaks = extracted.peaks;
+    timelineAudioDurationMs = extracted.durationMs;
+    statusMessage =
+        'Áudio "$fileName" sincronizado na timeline (${(extracted.durationMs / 1000).toStringAsFixed(1)}s).';
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return (
+      ok: true,
+      durationMs: extracted.durationMs,
+      peaksCount: extracted.peaks.length,
+    );
+  }
+
+  void clearTimelineAudio() {
+    timelineAudioName = null;
+    timelineAudioPeaks = [];
+    timelineAudioDurationMs = 0;
+    statusMessage = 'Faixa de áudio removida da linha do tempo.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  Uint8List exportNormalMapPngBytes() {
+    final comp = compositedFrameBuffer;
+    final normalMap = StudioV33Engines.generateNormalMapBuffer(comp, strength: 2.4);
+    statusMessage = 'Normal Map 2D gerado (${comp.width}×${comp.height}px)!';
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return PngSpritesheetExporter.encodePngRgba(normalMap);
+  }
+
+  ({
+    String baseName,
+    Uint8List spritesheetPng,
+    String spritesheetJson,
+    Uint8List normalMapPng,
+    Uint8List previewGif,
+    String manifestJson,
+  }) buildGameDevExportBundle({
+    EngineExportPreset preset = EngineExportPreset.godotSpriteframes,
+  }) {
+    final bundle = StudioV33Engines.buildGameDevBundle(document, preset: preset);
+    statusMessage =
+        'Pacote Game Dev (${preset.name}) pronto: Sheet + JSON + Normal Map + GIF 4×!';
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return bundle;
+  }
+
+  String exportStudioBackupJson() {
+    final raw = StudioV33Engines.serializeStudioBackup(
+      galleryProjects: galleryProjects,
+      palettes: palettes,
+    );
+    statusMessage =
+        'Backup .pxbackup gerado (${galleryProjects.length} projeto(s), ${palettes.length} paleta(s)).';
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return raw;
+  }
+
+  ({bool ok, int projectsImported, int palettesImported, String? error})
+      importStudioBackupJson(String rawJson) {
+    try {
+      final parsed = StudioV33Engines.deserializeStudioBackup(rawJson);
+      int pAdded = 0;
+      for (final proj in parsed.galleryProjects) {
+        if (!galleryProjects.any((g) => g.id == proj.id)) {
+          galleryProjects.insert(0, proj);
+          pAdded++;
+        }
+      }
+      if (galleryProjects.length > MobileProjectGalleryEngine.maxProjects) {
+        galleryProjects.removeRange(
+          MobileProjectGalleryEngine.maxProjects,
+          galleryProjects.length,
+        );
+      }
+      int palAdded = 0;
+      for (final pal in parsed.palettes) {
+        if (!palettes.any((p) => p.id == pal.id)) {
+          palettes.add(pal);
+          palAdded++;
+        }
+      }
+      statusMessage =
+          'Backup .pxbackup importado: $pAdded projeto(s) e $palAdded paleta(s)!';
+      feedbackRevision++;
+      notifyListeners();
+      return (ok: true, projectsImported: pAdded, palettesImported: palAdded, error: null);
+    } catch (err) {
+      final msg = err.toString();
+      statusMessage = 'Erro ao importar .pxbackup: $msg';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return (ok: false, projectsImported: 0, palettesImported: 0, error: msg);
+    }
+  }
+
   ({List<({int index, String label, bool applied})> entries, int activeIndex})
       getHistoryTimeline() {
     final entries = <({int index, String label, bool applied})>[];
@@ -1373,10 +1810,34 @@ class EditorController extends ChangeNotifier {
     if (activeTool == MobileToolId.selectRect) {
       if (!activeCelBuffer.isWithinBounds(x, y)) return;
       stopPlayback();
+      _lassoPoints.clear();
+      selectionPolygonMask = null;
       _strokeStartPt = math.Point(x, y);
       _lastStrokePt = math.Point(x, y);
       selectionRect = DirtyRect(x: x, y: y, width: 1, height: 1);
       _notifyViewportOnly();
+      return;
+    }
+
+    if (activeTool == MobileToolId.lasso) {
+      if (!activeCelBuffer.isWithinBounds(x, y)) return;
+      stopPlayback();
+      _lassoPoints
+        ..clear()
+        ..add(math.Point<int>(x, y));
+      selectionPolygonMask = null;
+      _strokeStartPt = math.Point(x, y);
+      _lastStrokePt = math.Point(x, y);
+      previewOverlayBuffer = PixelBuffer(width, height);
+      previewOverlayBuffer!.setPixel(x, y, const RGBA(56, 189, 248, 220));
+      notifyListeners();
+      return;
+    }
+
+    if (activeTool == MobileToolId.text) {
+      if (!activeCelBuffer.isWithinBounds(x, y)) return;
+      stopPlayback();
+      stampPixelTextAt(x, y);
       return;
     }
 
@@ -1490,6 +1951,13 @@ class EditorController extends ChangeNotifier {
         alphaLockSource: activeLayer.alphaLocked ? activeCelBuffer : null,
       );
       notifyListeners();
+    } else if (activeTool == MobileToolId.polygon) {
+      _lassoPoints
+        ..clear()
+        ..add(math.Point<int>(x, y));
+      previewOverlayBuffer = PixelBuffer(width, height);
+      previewOverlayBuffer!.setPixel(x, y, targetColor);
+      notifyListeners();
     } else if (activeTool == MobileToolId.line ||
         activeTool == MobileToolId.curve ||
         activeTool == MobileToolId.rectangle ||
@@ -1514,6 +1982,43 @@ class EditorController extends ChangeNotifier {
     if (activeTool == MobileToolId.eyedropper) {
       _lastStrokePt = math.Point(cx, cy);
       sampleColorAt(cx, cy, useSecondary: useSecondary);
+      return;
+    }
+
+    if (activeTool == MobileToolId.lasso) {
+      if (_lassoPoints.isEmpty || _lassoPoints.last.x != cx || _lassoPoints.last.y != cy) {
+        _lassoPoints.add(math.Point<int>(cx, cy));
+        previewOverlayBuffer = PixelBuffer(width, height);
+        StudioV33Engines.drawPolygonOnBuffer(
+          previewOverlayBuffer!,
+          _lassoPoints,
+          const RGBA(56, 189, 248, 210),
+          filled: false,
+          brushSize: 1,
+        );
+        _lastStrokePt = math.Point(cx, cy);
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (activeTool == MobileToolId.polygon) {
+      if (_lassoPoints.isEmpty ||
+          math.sqrt(math.pow(cx - _lassoPoints.last.x, 2) +
+                  math.pow(cy - _lassoPoints.last.y, 2)) >=
+              2.0) {
+        _lassoPoints.add(math.Point<int>(cx, cy));
+        previewOverlayBuffer = PixelBuffer(width, height);
+        StudioV33Engines.drawPolygonOnBuffer(
+          previewOverlayBuffer!,
+          _lassoPoints,
+          targetColor,
+          filled: shapeFilled,
+          brushSize: brushSize,
+        );
+        _lastStrokePt = math.Point(cx, cy);
+        notifyListeners();
+      }
       return;
     }
 
@@ -1611,6 +2116,27 @@ class EditorController extends ChangeNotifier {
       _lastStrokePt = null;
       return;
     }
+    if (activeTool == MobileToolId.lasso && start != null && last != null) {
+      if (_lassoPoints.isEmpty || _lassoPoints.last != last) {
+        _lassoPoints.add(last);
+      }
+      previewOverlayBuffer = null;
+      selectionRect =
+          StudioV33Engines.computeLassoSelectionBounds(_lassoPoints, width, height);
+      selectionPolygonMask = _lassoPoints.length >= 3
+          ? StudioV33Engines.buildPolygonMask(width, height, _lassoPoints)
+          : null;
+      selectionInverted = false;
+      _strokeStartPt = null;
+      _lastStrokePt = null;
+      statusMessage = selectionRect != null
+          ? 'Laço Livre (${_lassoPoints.length} vértices — ${selectionRect!.width}×${selectionRect!.height}px).'
+          : 'Seleção de Laço vazia.';
+      feedbackRevision++;
+      notifyListeners();
+      return;
+    }
+
     if (activeTool == MobileToolId.selectRect && start != null && last != null) {
       final minX = math.min(start.x, last.x);
       final minY = math.min(start.y, last.y);
@@ -1658,6 +2184,22 @@ class EditorController extends ChangeNotifier {
             ? PixelBuffer(width, height, Uint8List.fromList(beforeBytes))
             : null,
       );
+      previewOverlayBuffer = null;
+    } else if (activeTool == MobileToolId.polygon) {
+      if (_lassoPoints.isEmpty || _lassoPoints.last != last) {
+        _lassoPoints.add(last);
+      }
+      StudioV33Engines.drawPolygonOnBuffer(
+        activeCelBuffer,
+        _lassoPoints,
+        targetColor,
+        filled: shapeFilled,
+        brushSize: brushSize,
+      );
+      if (activeLayer.alphaLocked) {
+        ProToolsEngine.applyAlphaLockMask(beforeBytes, activeCelBuffer);
+      }
+      _lassoPoints.clear();
       previewOverlayBuffer = null;
     } else if (activeTool == MobileToolId.line ||
         activeTool == MobileToolId.curve ||
@@ -1863,9 +2405,11 @@ class EditorController extends ChangeNotifier {
 
   // --- Seleção Retangular: Copiar / Recortar / Colar / Apagar ---
   void clearSelection() {
-    if (selectionRect == null) return;
+    if (selectionRect == null && selectionPolygonMask == null) return;
     selectionRect = null;
     selectionInverted = false;
+    selectionPolygonMask = null;
+    _lassoPoints.clear();
     statusMessage = 'Seleção limpa.';
     feedbackRevision++;
     _notifyViewportOnly();
@@ -1920,7 +2464,17 @@ class EditorController extends ChangeNotifier {
     final sel = selectionRect;
     if (sel == null || activeLayer.locked || !activeLayer.visible) return;
     final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
-    if (selectionInverted) {
+    final polyMask = selectionPolygonMask;
+    if (polyMask != null && polyMask.length == width * height) {
+      for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+          final inside = polyMask[y * width + x] == 1;
+          if (selectionInverted ? !inside : inside) {
+            activeCelBuffer.setPixel(x, y, const RGBA(0, 0, 0, 0));
+          }
+        }
+      }
+    } else if (selectionInverted) {
       for (int y = 0; y < height; y++) {
         for (int x = 0; x < width; x++) {
           if (ProToolsEngine.isPointInSelection(x, y,

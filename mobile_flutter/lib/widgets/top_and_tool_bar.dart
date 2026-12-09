@@ -359,7 +359,13 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 _toolButton(
                     MobileToolId.ellipse, Icons.circle_outlined, 'Elipse'),
                 _toolButton(
+                    MobileToolId.polygon, Icons.hexagon_outlined, 'Polígono'),
+                _toolButton(
+                    MobileToolId.text, Icons.title, 'Texto'),
+                _toolButton(
                     MobileToolId.selectRect, Icons.select_all, 'Seleção'),
+                _toolButton(
+                    MobileToolId.lasso, Icons.gesture_outlined, 'Laço'),
                 _toolButton(
                     MobileToolId.magicWand, Icons.auto_fix_high, 'Varinha'),
                 _toolButton(MobileToolId.move, Icons.open_with, 'Mover'),
@@ -409,6 +415,44 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                       onTap: c.clearSelection,
                     ),
                   ],
+                ],
+                if (c.activeTool == MobileToolId.text) ...[
+                  const SizedBox(width: 4),
+                  _actionChip(
+                    key: const Key('btn-mobile-text-edit'),
+                    label: '"${c.pixelTextValue}"',
+                    icon: Icons.edit_note,
+                    active: true,
+                    onTap: () => unawaited(_showMobilePixelTextDialog(context)),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-text-font'),
+                    label: c.pixelTextFont == MobilePixelFontId.f3x5
+                        ? 'Fonte 3×5'
+                        : 'Fonte 5×7',
+                    icon: Icons.font_download_outlined,
+                    onTap: () => c.setPixelTextOptions(
+                      font: c.pixelTextFont == MobilePixelFontId.f3x5
+                          ? MobilePixelFontId.f5x7
+                          : MobilePixelFontId.f3x5,
+                    ),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-text-outline'),
+                    label: c.pixelTextOutline ? 'Borda: ON' : 'Borda',
+                    icon: Icons.border_outer,
+                    active: c.pixelTextOutline,
+                    onTap: () => c.setPixelTextOptions(
+                        outline: !c.pixelTextOutline),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-text-shadow'),
+                    label: c.pixelTextShadow ? 'Sombra: ON' : 'Sombra',
+                    icon: Icons.blur_on,
+                    active: c.pixelTextShadow,
+                    onTap: () => c.setPixelTextOptions(
+                        shadow: !c.pixelTextShadow),
+                  ),
                 ],
                 if (c.activeTool == MobileToolId.gradient) ...[
                   const SizedBox(width: 4),

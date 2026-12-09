@@ -120,6 +120,8 @@ export const editorRuntime = {
   strokeAccumulatedDirty: null as DirtyRect | null,
   strokeRawPoints: [] as Point2D[],
   strokeShadedPixels: new Set<string>(),
+  lassoPoints: [] as Point2D[],
+  selectionPolygonMask: null as Uint8Array | null,
   compareBaselineBuffer: null as PixelBuffer | null,
   savedCommandId: null as string | null,
   editSequence: 0,

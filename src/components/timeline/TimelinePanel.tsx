@@ -8,6 +8,7 @@ import {
   ClipboardPaste,
   Copy,
   Layers,
+  Music,
   Pause,
   Play,
   Plus,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { hasCelContent, type PlaybackDirection } from '../../core/animation/animationEngine';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
@@ -35,6 +37,9 @@ export const TimelinePanel: React.FC = () => {
   const hasCelClipboard = useEditorStore((s) => s.hasCelClipboard);
   const canvasRevision = useEditorStore((s) => s.canvasRevision);
   const timelineVisible = useEditorStore((s) => s.timelineVisible);
+  const timelineAudioName = useEditorStore((s) => s.timelineAudioName);
+  const timelineAudioPeaks = useEditorStore((s) => s.timelineAudioPeaks);
+  const timelineAudioDurationMs = useEditorStore((s) => s.timelineAudioDurationMs);
 
   const selectFrame = useEditorStore((s) => s.selectFrame);
   const selectCel = useEditorStore((s) => s.selectCel);
@@ -56,6 +61,8 @@ export const TimelinePanel: React.FC = () => {
   const toggleLoopPlayback = useEditorStore((s) => s.toggleLoopPlayback);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
   const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
+  const loadTimelineAudioBytes = useEditorStore((s) => s.loadTimelineAudioBytes);
+  const clearTimelineAudio = useEditorStore((s) => s.clearTimelineAudio);
   const setOnionSkinConfig = useEditorStore((s) => s.setOnionSkinConfig);
   const stepFrame = useEditorStore((s) => s.stepFrame);
 
@@ -88,6 +95,14 @@ export const TimelinePanel: React.FC = () => {
       direction: playbackDirection,
     });
     setNewTagName('');
+  };
+
+  const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    loadTimelineAudioBytes(new Uint8Array(buf), file.name);
   };
 
   if (!timelineVisible) {
@@ -360,9 +375,81 @@ export const TimelinePanel: React.FC = () => {
                 <Plus size={12} />
               </button>
             </form>
+
+            <label
+              className="pf-mini-btn"
+              style={{ cursor: 'pointer', marginLeft: '4px' }}
+              title="Carregar faixa de áudio (.wav/.mp3) para sincronizar frames (Waveform)"
+              data-testid="timeline-audio-upload-label"
+            >
+              <Music size={12} />
+              <span>{timelineAudioName ? 'Áudio' : '+ Áudio'}</span>
+              <input
+                type="file"
+                accept="audio/wav,audio/mpeg,.wav,.mp3"
+                onChange={handleAudioUpload}
+                style={{ display: 'none' }}
+                aria-label="Importar áudio para a linha do tempo"
+                data-testid="timeline-audio-input"
+              />
+            </label>
+            {timelineAudioName && (
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--danger"
+                onClick={clearTimelineAudio}
+                title={`Remover áudio "${timelineAudioName}"`}
+                aria-label="Remover áudio da timeline"
+                data-testid="timeline-audio-clear-btn"
+              >
+                <X size={11} />
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {timelineAudioPeaks.length > 0 && (
+        <div
+          data-testid="timeline-waveform-strip"
+          style={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            gap: '2px',
+            height: '24px',
+            padding: '2px 8px',
+            backgroundColor: 'var(--pf-bg-surface)',
+            borderBottom: '1px solid var(--pf-border)',
+            overflow: 'hidden',
+          }}
+          title={`Áudio: ${timelineAudioName ?? 'Faixa'} (${Math.round(timelineAudioDurationMs)}ms)`}
+        >
+          <span
+            style={{
+              fontSize: '9px',
+              color: 'var(--pf-cyan)',
+              marginRight: '6px',
+              whiteSpace: 'nowrap',
+              alignSelf: 'center',
+            }}
+          >
+            ♪ {timelineAudioName} ({(timelineAudioDurationMs / 1000).toFixed(1)}s)
+          </span>
+          {timelineAudioPeaks.map((peak, idx) => (
+            <span
+              key={idx}
+              style={{
+                flex: 1,
+                minWidth: '2px',
+                height: `${Math.max(15, Math.round(peak * 100))}%`,
+                backgroundColor: 'var(--pf-cyan)',
+                opacity: 0.78,
+                borderRadius: '1px',
+              }}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Faixa de Frames e Matriz Camadas × Frames */}
       <div className="pf-timeline__strip" role="listbox" aria-label="Quadros da animação">

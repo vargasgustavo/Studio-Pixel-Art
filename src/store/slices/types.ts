@@ -15,6 +15,7 @@ import type {
 import type { CommandHistoryStats } from '../../core/commands/commandHistory';
 import type { AnimationTagModel } from '../../core/document/spriteDocument';
 import type {
+  EngineExportPreset,
   GeneratedSpritesheetBundle,
   PngSequenceItem,
   SpritesheetConfig,
@@ -31,6 +32,10 @@ import type {
   ReferenceDrawSettings,
 } from '../../core/raster/referenceAutoDraw';
 import type { DirtyRect, PixelBuffer } from '../../core/raster/pixelBuffer';
+import type {
+  GameDevExportBundle,
+  PixelFontId,
+} from '../../core/raster/studioV33Engines';
 import type {
   BrushInkMode,
   GradientMode,
@@ -109,9 +114,23 @@ export interface EditorState {
   previewScale: 1 | 2 | 4;
   previewBackdrop: PreviewBackdropMode;
   previewCrtFilter: boolean;
+  previewDynamicLight: boolean;
+  previewLightX: number;
+  previewLightY: number;
   isTilemapEditorOpen: boolean;
   isHistoryPanelOpen: boolean;
   isComparingBefore: boolean;
+  leftHandedLayout: boolean;
+
+  // Texto Pixel Art, Paleta Viva e Áudio na Timeline (v3.3.0)
+  pixelTextValue: string;
+  pixelTextFont: PixelFontId;
+  pixelTextOutline: boolean;
+  pixelTextShadow: boolean;
+  livePaletteRemap: boolean;
+  timelineAudioName: string | null;
+  timelineAudioPeaks: number[];
+  timelineAudioDurationMs: number;
 
   // Ferramentas, Seleções, Simetria e Cores (Fase 6 + v3.2.0)
   activeTool: ToolId;
@@ -307,12 +326,51 @@ export interface EditorState {
   invertSelection: () => void;
   setPreviewBackdrop: (mode: PreviewBackdropMode) => void;
   togglePreviewCrtFilter: () => void;
+  setPreviewDynamicLight: (enabled: boolean) => void;
+  setPreviewLightPosition: (x: number, y: number) => void;
   setTilemapEditorOpen: (open: boolean) => void;
   setHistoryPanelOpen: (open: boolean) => void;
   setComparingBefore: (comparing: boolean) => void;
   captureCompareBaselineNow: () => void;
   jumpToHistoryIndex: (targetIndex: number) => void;
   applyTilemapMapAsProject: (buffer: PixelBuffer, name?: string) => void;
+  setPixelTextOptions: (partial: {
+    text?: string;
+    font?: PixelFontId;
+    outline?: boolean;
+    shadow?: boolean;
+  }) => void;
+  stampPixelTextAt: (x: number, y: number, textOverride?: string) => boolean;
+  rotateActiveRotSprite: (angleDeg: number) => boolean;
+  scaleActiveRegion: (scalePercent: number) => boolean;
+  applyQuickFinishFilter: (filter: 'drop_shadow' | 'glow' | 'double_outline') => boolean;
+  cleanActiveOrphansAndJaggies: () => { orphansRemoved: number; jaggiesFixed: number };
+  toggleLivePaletteRemap: () => void;
+  remapPaletteColorLive: (colorIndex: number, newColor: RGBA) => number;
+  toggleLeftHandedLayout: () => void;
+  loadTimelineAudioBytes: (
+    bytes: Uint8Array,
+    fileName: string
+  ) => { ok: boolean; durationMs: number; peaksCount: number };
+  clearTimelineAudio: () => void;
+  exportNormalMapPng: () => Promise<{
+    ok: boolean;
+    pngBytes?: Uint8Array;
+    filePath?: string;
+    error?: string;
+  }>;
+  exportGameDevBundle: (preset?: EngineExportPreset) => Promise<{
+    ok: boolean;
+    bundle?: GameDevExportBundle;
+    error?: string;
+  }>;
+  exportStudioBackupJson: () => string;
+  importStudioBackupJson: (rawJson: string) => {
+    ok: boolean;
+    projectsImported: number;
+    palettesImported: number;
+    error?: string;
+  };
   selectByColorAt: (x: number, y: number) => DirtyRect | null;
   copySelection: () => boolean;
   cutSelection: () => boolean;
@@ -354,6 +412,9 @@ export interface EditorState {
   toggleLayerVisibility: (layerId: string) => void;
   toggleLayerLock: (layerId: string) => void;
   toggleLayerAlphaLock: (layerId: string) => void;
+  toggleLayerClippingMask: (layerId: string) => void;
+  setLayerGroup: (layerId: string, groupId: string | null) => void;
+  toggleGroupVisibility: (groupId: string) => void;
   toggleLayerLinked: (layerId: string) => void;
   applyTweenAnimationPreset: (
     preset: TweenAnimationPreset,

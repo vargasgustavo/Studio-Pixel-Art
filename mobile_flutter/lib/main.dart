@@ -11,6 +11,7 @@ import 'core/png_spritesheet_exporter.dart';
 import 'core/pro_tools.dart';
 import 'core/reference_auto_draw.dart';
 import 'core/sprite_document.dart';
+import 'core/studio_v33_engines.dart';
 import 'state/editor_controller.dart';
 import 'theme/studio_theme.dart';
 import 'widgets/canvas_painters.dart';
@@ -398,8 +399,20 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
             c.setActiveTool(MobileToolId.ellipse);
             return KeyEventResult.handled;
           }
+          if (key == LogicalKeyboardKey.keyY) {
+            c.setActiveTool(MobileToolId.polygon);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyT) {
+            c.setActiveTool(MobileToolId.text);
+            return KeyEventResult.handled;
+          }
           if (key == LogicalKeyboardKey.keyM) {
             c.setActiveTool(MobileToolId.selectRect);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyQ) {
+            c.setActiveTool(MobileToolId.lasso);
             return KeyEventResult.handled;
           }
           if (key == LogicalKeyboardKey.keyW) {

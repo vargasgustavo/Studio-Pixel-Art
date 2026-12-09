@@ -1,6 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { Eye, Monitor, Pause, Play, RotateCcw } from 'lucide-react';
+import { Eye, Monitor, Pause, Play, RotateCcw, Sun } from 'lucide-react';
 import type { PreviewBackdropMode } from '../../core/raster/proTools';
+import { createPixelBuffer } from '../../core/raster/pixelBuffer';
+import {
+  generateNormalMapBuffer,
+  renderDynamicLitPreview,
+} from '../../core/raster/studioV33Engines';
 import { getActiveCelBuffer, useEditorStore } from '../../store/editorStore';
 
 const BACKDROP_STYLES: Record<PreviewBackdropMode, React.CSSProperties> = {
@@ -26,6 +31,9 @@ export const AnimationPreviewPanel: React.FC = () => {
   const previewScale = useEditorStore((s) => s.previewScale);
   const previewBackdrop = useEditorStore((s) => s.previewBackdrop);
   const previewCrtFilter = useEditorStore((s) => s.previewCrtFilter);
+  const previewDynamicLight = useEditorStore((s) => s.previewDynamicLight);
+  const previewLightX = useEditorStore((s) => s.previewLightX);
+  const previewLightY = useEditorStore((s) => s.previewLightY);
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const frames = useEditorStore((s) => s.frames);
   const activeFrameId = useEditorStore((s) => s.activeFrameId);
@@ -33,6 +41,8 @@ export const AnimationPreviewPanel: React.FC = () => {
   const setPreviewScale = useEditorStore((s) => s.setPreviewScale);
   const setPreviewBackdrop = useEditorStore((s) => s.setPreviewBackdrop);
   const togglePreviewCrtFilter = useEditorStore((s) => s.togglePreviewCrtFilter);
+  const setPreviewDynamicLight = useEditorStore((s) => s.setPreviewDynamicLight);
+  const setPreviewLightPosition = useEditorStore((s) => s.setPreviewLightPosition);
   const togglePlayback = useEditorStore((s) => s.togglePlayback);
   const restartPlayback = useEditorStore((s) => s.restartPlayback);
 
@@ -53,8 +63,14 @@ export const AnimationPreviewPanel: React.FC = () => {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, width, height);
 
-    const buffer = getActiveCelBuffer();
-    if (buffer.length !== width * height * 4) return;
+    const rawBuffer = getActiveCelBuffer();
+    if (rawBuffer.length !== width * height * 4) return;
+    let buffer = rawBuffer;
+    if (previewDynamicLight) {
+      const albedo = createPixelBuffer(width, height, new Uint8ClampedArray(rawBuffer));
+      const normalMap = generateNormalMapBuffer(albedo, 2.4);
+      buffer = renderDynamicLitPreview(albedo, normalMap, previewLightX, previewLightY).data;
+    }
 
     try {
       if (typeof ImageData !== 'undefined') {
@@ -76,7 +92,7 @@ export const AnimationPreviewPanel: React.FC = () => {
         }
       }
     }
-  }, [width, height, canvasRevision]);
+  }, [width, height, canvasRevision, previewDynamicLight, previewLightX, previewLightY]);
 
   const displayW = Math.min(240, width * previewScale);
   const displayH = Math.min(240, height * previewScale);
@@ -147,6 +163,17 @@ export const AnimationPreviewPanel: React.FC = () => {
           data-testid="animation-preview-backdrop"
           data-backdrop={previewBackdrop}
           data-crt={previewCrtFilter ? 'true' : 'false'}
+          data-dynamic-light={previewDynamicLight ? 'true' : 'false'}
+          onPointerMove={(e) => {
+            if (!previewDynamicLight) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              setPreviewLightPosition(
+                (e.clientX - rect.left) / rect.width,
+                (e.clientY - rect.top) / rect.height
+              );
+            }
+          }}
         >
           {previewBackdrop === 'checker' ? (
             <div className="pf-canvas-checkerboard" aria-hidden="true" />
@@ -219,17 +246,30 @@ export const AnimationPreviewPanel: React.FC = () => {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className={`pf-mini-btn ${previewCrtFilter ? 'pf-mini-btn--active' : ''}`}
-          onClick={togglePreviewCrtFilter}
-          style={{ fontSize: '9px', padding: '1px 6px' }}
-          data-testid="toggle-preview-crt-btn"
-          title="Simular tela retrô CRT (scanlines)"
-        >
-          <Monitor size={10} />
-          <span>CRT</span>
-        </button>
+        <div style={{ display: 'inline-flex', gap: '3px' }}>
+          <button
+            type="button"
+            className={`pf-mini-btn ${previewDynamicLight ? 'pf-mini-btn--active' : ''}`}
+            onClick={() => setPreviewDynamicLight(!previewDynamicLight)}
+            style={{ fontSize: '9px', padding: '1px 6px' }}
+            data-testid="toggle-preview-light-btn"
+            title="Preview com Luz Dinâmica 2D (Normal Map) — passe o mouse para mover a luz"
+          >
+            <Sun size={10} />
+            <span>Luz 2D</span>
+          </button>
+          <button
+            type="button"
+            className={`pf-mini-btn ${previewCrtFilter ? 'pf-mini-btn--active' : ''}`}
+            onClick={togglePreviewCrtFilter}
+            style={{ fontSize: '9px', padding: '1px 6px' }}
+            data-testid="toggle-preview-crt-btn"
+            title="Simular tela retrô CRT (scanlines)"
+          >
+            <Monitor size={10} />
+            <span>CRT</span>
+          </button>
+        </div>
       </div>
 
       <div className="pf-color-readout">

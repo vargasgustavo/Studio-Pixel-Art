@@ -48,6 +48,18 @@ import {
   type DirtyRect,
 } from '../../core/raster/pixelBuffer';
 import {
+  applyDropShadow,
+  applyDoubleOutline,
+  applyOuterGlow,
+  buildPolygonMask,
+  cleanPixelArtOrphansAndJaggies,
+  computeLassoSelectionBounds,
+  drawPolygonOnBuffer,
+  rotateBufferRotSprite,
+  scaleBufferRegion,
+  stampPixelText,
+} from '../../core/raster/studioV33Engines';
+import {
   applyAutoOutline,
   computeSymmetryPoints,
   flipBufferHorizontal,
@@ -117,6 +129,17 @@ export type DrawingToolsActions = Pick<
   | 'invertSelection'
   | 'setPreviewBackdrop'
   | 'togglePreviewCrtFilter'
+  | 'setPreviewDynamicLight'
+  | 'setPreviewLightPosition'
+  | 'toggleLeftHandedLayout'
+  | 'setPixelTextOptions'
+  | 'stampPixelTextAt'
+  | 'rotateActiveRotSprite'
+  | 'scaleActiveRegion'
+  | 'applyQuickFinishFilter'
+  | 'cleanActiveOrphansAndJaggies'
+  | 'toggleLivePaletteRemap'
+  | 'remapPaletteColorLive'
   | 'setTilemapEditorOpen'
   | 'setHistoryPanelOpen'
   | 'applyTilemapMapAsProject'
@@ -733,12 +756,15 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
         : 'Seleção limpa.',
     }),
 
-  clearSelection: () =>
+  clearSelection: () => {
+    editorRuntime.lassoPoints = [];
+    editorRuntime.selectionPolygonMask = null;
     set({
       selectionRect: null,
       selectionInverted: false,
       statusMessage: 'Seleção desfeita.',
-    }),
+    });
+  },
 
   invertSelection: () => {
     const st = get();
@@ -859,6 +885,286 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
         ? 'Filtro Retrô CRT ativado no Preview!'
         : 'Filtro Retrô CRT desativado.',
     })),
+
+  setPreviewDynamicLight: (enabled) =>
+    set({
+      previewDynamicLight: enabled,
+      statusMessage: enabled
+        ? 'Preview com Luz Dinâmica 2D (Normal Map) ativado — mova o cursor sobre o preview!'
+        : 'Preview com Luz Dinâmica 2D desativado.',
+    }),
+
+  setPreviewLightPosition: (x, y) =>
+    set({
+      previewLightX: Math.max(0, Math.min(1, x)),
+      previewLightY: Math.max(0, Math.min(1, y)),
+    }),
+
+  toggleLeftHandedLayout: () =>
+    set((prev) => {
+      const next = !prev.leftHandedLayout;
+      return {
+        leftHandedLayout: next,
+        statusMessage: next
+          ? 'Modo Canhoto ativado — barra de ferramentas espelhada para a direita.'
+          : 'Modo Destro restaurado — barra de ferramentas na esquerda.',
+      };
+    }),
+
+  setPixelTextOptions: (partial) =>
+    set((prev) => ({
+      pixelTextValue: partial.text !== undefined ? partial.text : prev.pixelTextValue,
+      pixelTextFont: partial.font !== undefined ? partial.font : prev.pixelTextFont,
+      pixelTextOutline: partial.outline !== undefined ? partial.outline : prev.pixelTextOutline,
+      pixelTextShadow: partial.shadow !== undefined ? partial.shadow : prev.pixelTextShadow,
+    })),
+
+  stampPixelTextAt: (x, y, textOverride) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
+      set({ statusMessage: 'Desbloqueie/exiba a camada ativa para carimbar texto pixel.' });
+      return false;
+    }
+    const textToStamp = (textOverride ?? state.pixelTextValue).trim();
+    if (!textToStamp) {
+      set({ statusMessage: 'Digite um texto para carimbar no canvas.' });
+      return false;
+    }
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = stampPixelText(activeCel.buffer, textToStamp, Math.floor(x), Math.floor(y), state.primaryColor, {
+      font: state.pixelTextFont,
+      scale: 1,
+      outlineColor: state.pixelTextOutline ? state.secondaryColor : null,
+      shadowColor: state.pixelTextShadow ? { r: 10, g: 12, b: 22, a: 185 } : null,
+    });
+    if (dirty && activeLayer.alphaLocked) {
+      applyAlphaLockMask(beforeClone, activeCel.buffer);
+    }
+    if (!dirty) return false;
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'PixelTextCommand',
+        label: `Texto Pixel "${textToStamp.slice(0, 14)}"`,
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Texto "${textToStamp}" carimbado (${state.pixelTextFont}) em (${Math.floor(x)}, ${Math.floor(y)}).`,
+    }));
+    return true;
+  },
+
+  rotateActiveRotSprite: (angleDeg) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de aplicar RotSprite.' });
+      return false;
+    }
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = rotateBufferRotSprite(activeCel.buffer, angleDeg, state.selectionRect);
+    if (!dirty) return false;
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'RotSpriteCommand',
+        label: `RotSprite (${Math.round(angleDeg)}°)`,
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Rotação RotSprite (${Math.round(angleDeg)}°) aplicada preservando pixels nítidos!`,
+    }));
+    return true;
+  },
+
+  scaleActiveRegion: (scalePercent) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de redimensionar.' });
+      return false;
+    }
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = scaleBufferRegion(activeCel.buffer, scalePercent, state.selectionRect);
+    if (!dirty) return false;
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'ScaleRegionCommand',
+        label: `Redimensionar (${Math.round(scalePercent)}%)`,
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Região redimensionada para ${Math.round(scalePercent)}% (Nearest-Neighbor).`,
+    }));
+    return true;
+  },
+
+  applyQuickFinishFilter: (filter) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de aplicar filtro.' });
+      return false;
+    }
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    let dirty: DirtyRect | null = null;
+    let label = '';
+    if (filter === 'drop_shadow') {
+      dirty = applyDropShadow(activeCel.buffer, { offsetX: 1, offsetY: 2 });
+      label = 'Filtro: Sombra Projetada (Drop Shadow)';
+    } else if (filter === 'glow') {
+      dirty = applyOuterGlow(activeCel.buffer, { radius: 2, color: state.primaryColor });
+      label = 'Filtro: Brilho Externo (Glow)';
+    } else {
+      dirty = applyDoubleOutline(activeCel.buffer, state.primaryColor, state.secondaryColor);
+      label = 'Filtro: Borda Dupla (Sticker)';
+    }
+    if (!dirty) {
+      set({ statusMessage: 'Desenhe pixels na camada antes de aplicar o filtro.' });
+      return false;
+    }
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'QuickFinishFilterCommand',
+        label,
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `${label} aplicado com sucesso!`,
+    }));
+    return true;
+  },
+
+  cleanActiveOrphansAndJaggies: () => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de executar o Pixel Cleaner.' });
+      return { orphansRemoved: 0, jaggiesFixed: 0 };
+    }
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const res = cleanPixelArtOrphansAndJaggies(activeCel.buffer);
+    if (res.dirty) {
+      bumpEditSequence();
+      editorRuntime.commandHistory.push(
+        createRasterPatchCommand({
+          type: 'PixelArtCleanerCommand',
+          label: `Limpeza Pixel Art (${res.orphansRemoved} órfãos, ${res.jaggiesFixed} serrilhados)`,
+          layerId: state.activeLayerId,
+          frameId: state.activeFrameId,
+          patch: {
+            rect: res.dirty,
+            before: extractSubBuffer(beforeClone, res.dirty),
+            after: extractSubBuffer(activeCel.buffer, res.dirty),
+          },
+        })
+      );
+      syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        lastDirtyRect: res.dirty,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage: `Limpeza concluída: ${res.orphansRemoved} pixel(s) órfão(s) removido(s) e ${res.jaggiesFixed} serrilhado(s) suavizado(s).`,
+      }));
+    } else {
+      set({ statusMessage: 'Sprite já está limpo — nenhum pixel órfão ou serrilhado detectado.' });
+    }
+    return { orphansRemoved: res.orphansRemoved, jaggiesFixed: res.jaggiesFixed };
+  },
+
+  toggleLivePaletteRemap: () =>
+    set((prev) => ({
+      livePaletteRemap: !prev.livePaletteRemap,
+      statusMessage: !prev.livePaletteRemap
+        ? 'Paleta Viva (Live Remap) ativada — editar uma cor atualiza a animação inteira ao vivo!'
+        : 'Paleta Viva desativada.',
+    })),
+
+  remapPaletteColorLive: (colorIndex, newColor) => {
+    const state = get();
+    const activePal = state.palettes.find((p) => p.id === state.activePaletteId);
+    if (!activePal || colorIndex < 0 || colorIndex >= activePal.colors.length) return 0;
+    const oldColor = activePal.colors[colorIndex]!;
+    if (rgbaEquals(oldColor, newColor)) return 0;
+
+    const updatedPalettes = state.palettes.map((pal) => {
+      if (pal.id !== state.activePaletteId) return pal;
+      const nextColors = [...pal.colors];
+      nextColors[colorIndex] = newColor;
+      return { ...pal, colors: nextColors };
+    });
+    set({
+      palettes: updatedPalettes,
+      primaryColor: rgbaEquals(state.primaryColor, oldColor) ? newColor : state.primaryColor,
+    });
+
+    if (state.livePaletteRemap) {
+      return get().replaceColorGlobal(oldColor, newColor, 'document');
+    }
+    return 0;
+  },
 
   setTilemapEditorOpen: (open) => set({ isTilemapEditorOpen: open }),
   setHistoryPanelOpen: (open) => set({ isHistoryPanelOpen: open }),
@@ -1018,7 +1324,18 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
 
     const beforeClone = clonePixelBuffer(activeCel.buffer);
     let dirty: DirtyRect | null = null;
-    if (state.selectionRect && state.selectionInverted) {
+    const polyMask = editorRuntime.selectionPolygonMask;
+    if (polyMask && polyMask.length === activeCel.buffer.width * activeCel.buffer.height) {
+      for (let y = 0; y < activeCel.buffer.height; y++) {
+        for (let x = 0; x < activeCel.buffer.width; x++) {
+          const inside = polyMask[y * activeCel.buffer.width + x] === 1;
+          if (state.selectionInverted ? !inside : inside) {
+            const r = setPixel(activeCel.buffer, x, y, { r: 0, g: 0, b: 0, a: 0 });
+            dirty = mergeDirtyRects(dirty, r);
+          }
+        }
+      }
+    } else if (state.selectionRect && state.selectionInverted) {
       for (let y = 0; y < activeCel.buffer.height; y++) {
         for (let x = 0; x < activeCel.buffer.width; x++) {
           if (isPointInSelection(x, y, state.selectionRect, true)) {
@@ -1561,7 +1878,45 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       return;
     }
 
+    if (state.activeTool === 'text') {
+      get().stampPixelTextAt(px, py);
+      return;
+    }
+
+    if (state.activeTool === 'lasso') {
+      editorRuntime.lassoPoints = [{ x: px, y: py }];
+      editorRuntime.selectionPolygonMask = null;
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      setPixel(editorRuntime.overlayPixelBuffer, px, py, { r: 56, g: 189, b: 248, a: 220 });
+      set((prev) => ({
+        activePointerButton: button,
+        interactionStart: { x: px, y: py },
+        lastStrokePoint: { x: px, y: py },
+        selectionInverted: false,
+        overlayRevision: prev.overlayRevision + 1,
+      }));
+      return;
+    }
+
+    if (state.activeTool === 'polygon') {
+      editorRuntime.lassoPoints = [{ x: px, y: py }];
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      const targetCol = resolveTargetColor(state, button);
+      setPixel(editorRuntime.overlayPixelBuffer, px, py, targetCol);
+      set((prev) => ({
+        activePointerButton: button,
+        interactionStart: { x: px, y: py },
+        lastStrokePoint: { x: px, y: py },
+        overlayRevision: prev.overlayRevision + 1,
+      }));
+      return;
+    }
+
     if (state.activeTool === 'select_rect' || state.activeTool === 'move') {
+      if (state.activeTool === 'select_rect') {
+        editorRuntime.lassoPoints = [];
+        editorRuntime.selectionPolygonMask = null;
+      }
       set({
         activePointerButton: button,
         interactionStart: { x: px, y: py },
@@ -1805,6 +2160,47 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
 
     if (!state.interactionStart) return;
 
+    if (state.activeTool === 'lasso') {
+      const prevPt = editorRuntime.lassoPoints[editorRuntime.lassoPoints.length - 1];
+      if (!prevPt || prevPt.x !== px || prevPt.y !== py) {
+        editorRuntime.lassoPoints.push({ x: px, y: py });
+        clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+        drawPolygonOnBuffer(
+          editorRuntime.overlayPixelBuffer,
+          editorRuntime.lassoPoints,
+          { r: 56, g: 189, b: 248, a: 200 },
+          false,
+          1
+        );
+        set((prev) => ({
+          lastStrokePoint: { x: px, y: py },
+          overlayRevision: prev.overlayRevision + 1,
+        }));
+      }
+      return;
+    }
+
+    if (state.activeTool === 'polygon') {
+      const prevPt = editorRuntime.lassoPoints[editorRuntime.lassoPoints.length - 1];
+      if (!prevPt || Math.hypot(px - prevPt.x, py - prevPt.y) >= 2) {
+        editorRuntime.lassoPoints.push({ x: px, y: py });
+        clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+        const targetCol = resolveTargetColor(state, state.activePointerButton);
+        drawPolygonOnBuffer(
+          editorRuntime.overlayPixelBuffer,
+          editorRuntime.lassoPoints,
+          targetCol,
+          state.shapeFilled,
+          state.brushSize
+        );
+        set((prev) => ({
+          lastStrokePoint: { x: px, y: py },
+          overlayRevision: prev.overlayRevision + 1,
+        }));
+      }
+      return;
+    }
+
     if (state.activeTool === 'select_rect') {
       const minX = Math.max(0, Math.min(state.interactionStart.x, px));
       const maxX = Math.min(state.width - 1, Math.max(state.interactionStart.x, px));
@@ -2037,6 +2433,89 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       typeof x === 'number' && typeof y === 'number'
         ? { x: Math.floor(x), y: Math.floor(y) }
         : (state.lastStrokePoint ?? state.interactionStart);
+
+    if (state.activeTool === 'lasso') {
+      if (
+        editorRuntime.lassoPoints.length === 0 ||
+        editorRuntime.lassoPoints[editorRuntime.lassoPoints.length - 1]!.x !== endPt.x ||
+        editorRuntime.lassoPoints[editorRuntime.lassoPoints.length - 1]!.y !== endPt.y
+      ) {
+        editorRuntime.lassoPoints.push(endPt);
+      }
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      const pts = editorRuntime.lassoPoints;
+      const bounds = computeLassoSelectionBounds(pts, state.width, state.height);
+      editorRuntime.selectionPolygonMask =
+        pts.length >= 3 ? buildPolygonMask(state.width, state.height, pts) : null;
+      set((prev) => ({
+        interactionStart: null,
+        lastStrokePoint: null,
+        selectionRect: bounds,
+        selectionInverted: false,
+        overlayRevision: prev.overlayRevision + 1,
+        statusMessage: bounds
+          ? `Laço Livre selecionado (${pts.length} vértices — ${bounds.width}×${bounds.height}px).`
+          : 'Seleção de Laço vazia.',
+      }));
+      return;
+    }
+
+    if (state.activeTool === 'polygon') {
+      if (
+        editorRuntime.lassoPoints.length === 0 ||
+        editorRuntime.lassoPoints[editorRuntime.lassoPoints.length - 1]!.x !== endPt.x ||
+        editorRuntime.lassoPoints[editorRuntime.lassoPoints.length - 1]!.y !== endPt.y
+      ) {
+        editorRuntime.lassoPoints.push(endPt);
+      }
+      const pts = [...editorRuntime.lassoPoints];
+      editorRuntime.lassoPoints = [];
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+
+      const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+      const polyCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+      const targetColor = resolveTargetColor(state, state.activePointerButton);
+      const beforeClone = clonePixelBuffer(polyCel.buffer);
+      const dirty = drawPolygonOnBuffer(
+        polyCel.buffer,
+        pts,
+        targetColor,
+        state.shapeFilled,
+        state.brushSize
+      );
+      if (dirty && activeLayer?.alphaLocked) {
+        applyAlphaLockMask(beforeClone, polyCel.buffer);
+      }
+      if (dirty) {
+        bumpEditSequence();
+        editorRuntime.commandHistory.push(
+          createRasterPatchCommand({
+            type: 'PolygonCommand',
+            label: `Polígono Livre (${pts.length} pts)`,
+            layerId: state.activeLayerId,
+            frameId: state.activeFrameId,
+            patch: {
+              rect: dirty,
+              before: extractSubBuffer(beforeClone, dirty),
+              after: extractSubBuffer(polyCel.buffer, dirty),
+            },
+          })
+        );
+        syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+        recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      }
+      set((prev) => ({
+        interactionStart: null,
+        lastStrokePoint: null,
+        lastDirtyRect: dirty ?? prev.lastDirtyRect,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        isDirty: dirty ? true : prev.isDirty,
+        canvasRevision: dirty ? prev.canvasRevision + 1 : prev.canvasRevision,
+        overlayRevision: prev.overlayRevision + 1,
+        statusMessage: `Polígono Livre desenhado (${pts.length} vértices).`,
+      }));
+      return;
+    }
 
     if (state.activeTool === 'select_rect') {
       const minX = Math.max(0, Math.min(state.interactionStart.x, endPt.x));

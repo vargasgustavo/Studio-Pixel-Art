@@ -64,6 +64,10 @@ export const AssistantPanel: React.FC = () => {
   const recoverFromAutosave = useEditorStore((s) => s.recoverFromAutosave);
   const discardAutosave = useEditorStore((s) => s.discardAutosave);
   const runPerformanceBenchmark = useEditorStore((s) => s.runPerformanceBenchmark);
+  const rotateActiveRotSprite = useEditorStore((s) => s.rotateActiveRotSprite);
+  const scaleActiveRegion = useEditorStore((s) => s.scaleActiveRegion);
+  const applyQuickFinishFilter = useEditorStore((s) => s.applyQuickFinishFilter);
+  const cleanActiveOrphansAndJaggies = useEditorStore((s) => s.cleanActiveOrphansAndJaggies);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const [category, setCategory] = useState<SilhouetteCategory>('humanoid');
@@ -73,6 +77,8 @@ export const AssistantPanel: React.FC = () => {
   const [animTemplate, setAnimTemplate] = useState<AnimationTemplateId>('walk');
   const [animAmplitude, setAnimAmplitude] = useState(1);
   const [tweenFrames, setTweenFrames] = useState(6);
+  const [rotSpriteAngle, setRotSpriteAngle] = useState(15);
+  const [scalePercent, setScalePercent] = useState(125);
   const [aiPrompt, setAiPrompt] = useState(
     'Guerreiro medieval 32x32 com armadura e espada'
   );
@@ -315,6 +321,108 @@ export const AssistantPanel: React.FC = () => {
             )}
           </div>
         )}
+      </div>
+
+      {/* 2B. RotSprite Livre, Escala, Filtros Rápidos e Limpeza de Pixel Art (v3.3.0) */}
+      <div
+        className="pf-assistant-card"
+        style={{ display: showCreate ? 'flex' : 'none' }}
+        data-testid="v33-pro-finishing-card"
+      >
+        <div className="pf-assistant-card__title">
+          <Sparkles size={14} />
+          <span>RotSprite, Filtros & Limpeza Pro</span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
+            <span>RotSprite: <strong>{rotSpriteAngle}°</strong></span>
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              step={5}
+              value={rotSpriteAngle}
+              onChange={(e) => setRotSpriteAngle(Number(e.target.value))}
+              className="pf-slider"
+              style={{ flex: 1 }}
+              aria-label="Ângulo RotSprite"
+              data-testid="rotsprite-angle-slider"
+            />
+            <button
+              type="button"
+              className="pf-mini-btn pf-mini-btn--active"
+              onClick={() => rotateActiveRotSprite(rotSpriteAngle)}
+              data-testid="apply-rotsprite-btn"
+            >
+              Girar
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
+            <span>Escala: <strong>{scalePercent}%</strong></span>
+            <input
+              type="range"
+              min={25}
+              max={300}
+              step={25}
+              value={scalePercent}
+              onChange={(e) => setScalePercent(Number(e.target.value))}
+              className="pf-slider"
+              style={{ flex: 1 }}
+              aria-label="Porcentagem de escala da seleção"
+              data-testid="scale-region-slider"
+            />
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => scaleActiveRegion(scalePercent)}
+              data-testid="apply-scale-region-btn"
+            >
+              Aplicar
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4px' }}>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyQuickFinishFilter('drop_shadow')}
+              data-testid="filter-drop-shadow-btn"
+              title="Adicionar Sombra Projetada (Drop Shadow) automática"
+            >
+              Sombra
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyQuickFinishFilter('glow')}
+              data-testid="filter-glow-btn"
+              title="Adicionar Brilho Externo (Glow) com Cor Primária"
+            >
+              Glow
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyQuickFinishFilter('double_outline')}
+              data-testid="filter-double-outline-btn"
+              title="Adicionar Borda Dupla (Sticker) com Primária + Secundária"
+            >
+              Borda 2×
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="pf-btn pf-btn--primary"
+            style={{ padding: '4px 8px', fontSize: '10.5px', width: '100%' }}
+            onClick={() => cleanActiveOrphansAndJaggies()}
+            data-testid="clean-orphans-jaggies-btn"
+          >
+            Limpar Pixels Órfãos & Serrilhados (1 Clique)
+          </button>
+        </div>
       </div>
 
       {/* 3. Sombreamento Geométrico e Alternativa de Paleta (RF-097, RF-100) */}

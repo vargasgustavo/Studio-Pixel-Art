@@ -4,10 +4,12 @@ import {
   ArrowUp,
   Check,
   Copy,
+  CornerDownRight,
   Droplet,
   Edit3,
   Eye,
   EyeOff,
+  Folder,
   GitMerge,
   Link2,
   Lock,
@@ -29,6 +31,9 @@ export const LayerPanel: React.FC = () => {
   const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
   const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
   const toggleLayerAlphaLock = useEditorStore((s) => s.toggleLayerAlphaLock);
+  const toggleLayerClippingMask = useEditorStore((s) => s.toggleLayerClippingMask);
+  const setLayerGroup = useEditorStore((s) => s.setLayerGroup);
+  const toggleGroupVisibility = useEditorStore((s) => s.toggleGroupVisibility);
   const toggleLayerLinked = useEditorStore((s) => s.toggleLayerLinked);
   const setLayerOpacity = useEditorStore((s) => s.setLayerOpacity);
   const setLayerBlendMode = useEditorStore((s) => s.setLayerBlendMode);
@@ -164,6 +169,34 @@ export const LayerPanel: React.FC = () => {
         </div>
       )}
 
+      {(() => {
+        const groups = Array.from(
+          new Set(layers.map((l) => l.groupId).filter((g): g is string => Boolean(g)))
+        );
+        if (groups.length === 0) return null;
+        return (
+          <div
+            style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '4px' }}
+            aria-label="Pastas de camadas"
+          >
+            {groups.map((g) => (
+              <button
+                key={g}
+                type="button"
+                className="pf-mini-btn"
+                onClick={() => toggleGroupVisibility(g)}
+                title={`Alternar visibilidade da pasta "${g}"`}
+                data-testid={`layer-group-toggle-${g}`}
+                style={{ fontSize: '10px', padding: '1px 6px' }}
+              >
+                <Folder size={11} />
+                <span>{g}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
       <ul className="pf-layer-list" role="listbox" aria-label="Lista de camadas do documento">
         {layers.map((layer) => {
           const isSelected = layer.id === activeLayerId;
@@ -236,6 +269,61 @@ export const LayerPanel: React.FC = () => {
                 className="pf-layer-toggle"
                 onClick={(e) => {
                   e.stopPropagation();
+                  toggleLayerClippingMask(layer.id);
+                }}
+                aria-pressed={Boolean(layer.clippingMask)}
+                aria-label={
+                  layer.clippingMask
+                    ? `Desativar Clipping Mask de ${layer.name}`
+                    : `Ativar Clipping Mask em ${layer.name}`
+                }
+                title={
+                  layer.clippingMask
+                    ? 'Clipping Mask ATIVO: recorta pela camada imediatamente abaixo'
+                    : 'Ativar Clipping Mask (Máscara de Recorte não-destrutiva)'
+                }
+                data-testid={`layer-clipmask-btn-${layer.id}`}
+                style={{
+                  color: layer.clippingMask ? 'var(--pf-amber, #f59e0b)' : undefined,
+                  opacity: layer.clippingMask ? 1 : 0.55,
+                }}
+              >
+                <CornerDownRight size={12} />
+              </button>
+
+              <button
+                type="button"
+                className="pf-layer-toggle"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const nextGroup =
+                    !layer.groupId
+                      ? 'Personagem'
+                      : layer.groupId === 'Personagem'
+                        ? 'FX'
+                        : null;
+                  setLayerGroup(layer.id, nextGroup);
+                }}
+                aria-label={`Pasta da camada ${layer.name}`}
+                title={
+                  layer.groupId
+                    ? `Pasta: ${layer.groupId} (clique para alternar ou remover)`
+                    : 'Agrupar camada em Pasta (Personagem / FX)'
+                }
+                data-testid={`layer-group-btn-${layer.id}`}
+                style={{
+                  color: layer.groupId ? 'var(--pf-cyan)' : undefined,
+                  opacity: layer.groupId ? 1 : 0.5,
+                }}
+              >
+                <Folder size={12} />
+              </button>
+
+              <button
+                type="button"
+                className="pf-layer-toggle"
+                onClick={(e) => {
+                  e.stopPropagation();
                   toggleLayerLinked(layer.id);
                 }}
                 aria-pressed={Boolean(layer.linkedAcrossFrames)}
@@ -290,7 +378,11 @@ export const LayerPanel: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  <span className="pf-layer-item__name">{layer.name}</span>
+                  <span className="pf-layer-item__name">
+                    {layer.clippingMask ? '↳ ' : ''}
+                    {layer.name}
+                    {layer.groupId ? ` [${layer.groupId}]` : ''}
+                  </span>
                   <span className="pf-layer-item__meta">
                     {layer.blendMode !== 'normal' ? `${layer.blendMode.slice(0, 4)} · ` : ''}
                     {layer.opacity}%

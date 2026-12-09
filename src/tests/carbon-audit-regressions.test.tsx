@@ -850,4 +850,160 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     expect(useEditorStore.getState().height).toBe(4);
     expect(useEditorStore.getState().projectName).toBe('Fase_01');
   });
+
+  it('Mega Atualização v3.3.0 Desktop: Texto Pixel, Laço/Polígono, RotSprite/Escala, Filtros, Normal Map 2D + Luz, Paleta Viva, Cleaner, Pastas/Clipping, Áudio Waveform, Game Dev Bundle, Backup .pxbackup e Modo Canhoto', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_Pro_v330',
+      width: 24,
+      height: 24,
+    });
+
+    const red = { r: 230, g: 50, b: 60, a: 255 };
+    const blue = { r: 40, g: 130, b: 240, a: 255 };
+    const green = { r: 20, g: 210, b: 120, a: 255 };
+
+    // 1. Texto Pixel Art (3x5 + contorno + sombra)
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().setSecondaryColor(blue);
+      useEditorStore.getState().setPixelTextOptions({
+        text: 'HI',
+        font: '3x5',
+        outline: true,
+        shadow: true,
+      });
+      useEditorStore.getState().setActiveTool('text');
+      useEditorStore.getState().beginToolInteraction(4, 4, 'primary');
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 4, 4)).toEqual(red);
+
+    // 2. Laço Livre & Polígono Livre
+    act(() => {
+      useEditorStore.getState().clearActiveCanvas();
+      useEditorStore.getState().setShapeFilled(true);
+      useEditorStore.getState().setActiveTool('polygon');
+      useEditorStore.getState().beginToolInteraction(4, 4, 'primary');
+      useEditorStore.getState().updateToolInteraction(14, 4);
+      useEditorStore.getState().updateToolInteraction(14, 14);
+      useEditorStore.getState().updateToolInteraction(4, 14);
+      useEditorStore.getState().commitToolInteraction(4, 14);
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 9, 9)).toEqual(red);
+
+    act(() => {
+      useEditorStore.getState().setActiveTool('lasso');
+      useEditorStore.getState().beginToolInteraction(6, 6, 'primary');
+      useEditorStore.getState().updateToolInteraction(12, 6);
+      useEditorStore.getState().updateToolInteraction(12, 12);
+      useEditorStore.getState().updateToolInteraction(6, 12);
+      useEditorStore.getState().commitToolInteraction(6, 12);
+      useEditorStore.getState().deleteSelection();
+      useEditorStore.getState().clearSelection();
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 9, 9).a).toBe(0);
+    expect(getPixel(getCompositedPixelBuffer(), 4, 4)).toEqual(red);
+
+    // 3. RotSprite Livre + Escala + Filtros Rápidos (Drop Shadow / Glow / Borda Dupla)
+    expect(useEditorStore.getState().rotateActiveRotSprite(30)).toBe(true);
+    expect(useEditorStore.getState().scaleActiveRegion(125)).toBe(true);
+    expect(useEditorStore.getState().applyQuickFinishFilter('drop_shadow')).toBe(true);
+    expect(useEditorStore.getState().applyQuickFinishFilter('glow')).toBe(true);
+    expect(useEditorStore.getState().applyQuickFinishFilter('double_outline')).toBe(true);
+
+    // 4. Cleaner (Orphans & Jaggies)
+    act(() => {
+      useEditorStore.getState().clearActiveCanvas();
+      useEditorStore.getState().setActiveTool('pencil');
+      useEditorStore.getState().setBrushSize(1);
+      useEditorStore.getState().paintPixelAt(1, 1); // órfão isolado
+      useEditorStore.getState().paintPixelAt(10, 10);
+      useEditorStore.getState().paintPixelAt(11, 10);
+      useEditorStore.getState().paintPixelAt(11, 11);
+      useEditorStore.getState().paintPixelAt(10, 11);
+    });
+    const cleanRes = useEditorStore.getState().cleanActiveOrphansAndJaggies();
+    expect(cleanRes.orphansRemoved).toBeGreaterThanOrEqual(1);
+    expect(getPixel(getCompositedPixelBuffer(), 1, 1).a).toBe(0);
+
+    // 5. Pastas de Camadas & Clipping Mask não-destrutiva
+    act(() => {
+      const baseLayerId = useEditorStore.getState().activeLayerId;
+      useEditorStore.getState().setLayerGroup(baseLayerId, 'Personagem');
+      useEditorStore.getState().addLayer('Sombra Clip');
+      const topId = useEditorStore.getState().activeLayerId;
+      useEditorStore.getState().setLayerGroup(topId, 'Personagem');
+      useEditorStore.getState().toggleLayerClippingMask(topId);
+      useEditorStore.getState().setPrimaryColor(green);
+      useEditorStore.getState().paintPixelAt(10, 10); // sobre base opaca -> aparece verde
+      useEditorStore.getState().paintPixelAt(2, 2);   // fora da base -> recortado!
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 10, 10)).toEqual(green);
+    expect(getPixel(getCompositedPixelBuffer(), 2, 2).a).toBe(0);
+
+    act(() => {
+      useEditorStore.getState().toggleGroupVisibility('Personagem');
+    });
+    expect(useEditorStore.getState().layers.every((l) => !l.visible)).toBe(true);
+    act(() => {
+      useEditorStore.getState().toggleGroupVisibility('Personagem');
+    });
+    expect(useEditorStore.getState().layers.every((l) => l.visible)).toBe(true);
+
+    // 6. Paleta Viva (Live Palette Remap)
+    const activePal = useEditorStore.getState().palettes.find(
+      (p) => p.id === useEditorStore.getState().activePaletteId
+    )!;
+    const baseSwatch = activePal.colors[0]!;
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(baseSwatch);
+      useEditorStore.getState().paintPixelAt(10, 10);
+      useEditorStore.getState().toggleLivePaletteRemap();
+    });
+    expect(useEditorStore.getState().livePaletteRemap).toBe(true);
+    const remapped = useEditorStore.getState().remapPaletteColorLive(0, { r: 255, g: 0, b: 255, a: 255 });
+    expect(remapped).toBeGreaterThanOrEqual(1);
+    expect(getPixel(getCompositedPixelBuffer(), 10, 10)).toEqual({ r: 255, g: 0, b: 255, a: 255 });
+
+    // 7. Normal Map 2D + Preview Luz Dinâmica + Pacote Game Dev 1-Clique
+    act(() => {
+      useEditorStore.getState().setPreviewDynamicLight(true);
+      useEditorStore.getState().setPreviewLightPosition(0.75, 0.25);
+    });
+    expect(useEditorStore.getState().previewDynamicLight).toBe(true);
+    const nmRes = await useEditorStore.getState().exportNormalMapPng();
+    expect(nmRes.ok).toBe(true);
+    expect(nmRes.pngBytes!.byteLength).toBeGreaterThan(32);
+
+    const gdRes = await useEditorStore.getState().exportGameDevBundle('godot_spriteframes');
+    expect(gdRes.ok).toBe(true);
+    expect(gdRes.bundle!.spritesheetPng.byteLength).toBeGreaterThan(32);
+    expect(gdRes.bundle!.normalMapPng.byteLength).toBeGreaterThan(32);
+    expect(gdRes.bundle!.previewGif.byteLength).toBeGreaterThan(32);
+    expect(gdRes.bundle!.manifestJson).toContain('Studio Pixel Art');
+
+    // 8. Áudio na Timeline (Waveform)
+    const fakeWav = new Uint8Array(256);
+    fakeWav[0] = 0x52; fakeWav[1] = 0x49; fakeWav[2] = 0x46; fakeWav[3] = 0x46; // RIFF
+    fakeWav[22] = 1; fakeWav[24] = 0x40; fakeWav[25] = 0x1f; fakeWav[34] = 16; // 1ch 8000Hz 16bit
+    fakeWav[36] = 0x64; fakeWav[37] = 0x61; fakeWav[38] = 0x74; fakeWav[39] = 0x61; // data
+    fakeWav[40] = 200;
+    for (let i = 44; i < 244; i += 2) { fakeWav[i] = 0x00; fakeWav[i + 1] = 0x40; }
+    const audioRes = useEditorStore.getState().loadTimelineAudioBytes(fakeWav, 'fx_jump.wav');
+    expect(audioRes.ok).toBe(true);
+    expect(useEditorStore.getState().timelineAudioPeaks.length).toBeGreaterThan(0);
+
+    // 9. Backup Portátil PC ↔ Celular (.pxbackup)
+    useEditorStore.getState().saveCurrentToGallery();
+    const backupJson = useEditorStore.getState().exportStudioBackupJson();
+    expect(backupJson).toContain('STUDIO_PIXEL_ART_BACKUP');
+    const importRes = useEditorStore.getState().importStudioBackupJson(backupJson);
+    expect(importRes.ok).toBe(true);
+
+    // 10. Modo Canhoto (Left-Handed Layout)
+    expect(useEditorStore.getState().leftHandedLayout).toBe(false);
+    act(() => {
+      useEditorStore.getState().toggleLeftHandedLayout();
+    });
+    expect(useEditorStore.getState().leftHandedLayout).toBe(true);
+  });
 });

@@ -3,6 +3,7 @@ import {
   clonePixelBuffer,
   createPixelBuffer,
   getPixelIndex,
+  isWithinBounds,
   type PixelBuffer,
 } from '../raster/pixelBuffer';
 import type { ColorMode, FrameSummary, LayerSummary } from '../types';
@@ -328,7 +329,8 @@ export function blendBufferSourceOver(
   layerOpacityPercent = 100,
   blendMode: BlendMode = 'normal',
   offsetX = 0,
-  offsetY = 0
+  offsetY = 0,
+  clipMask?: PixelBuffer | null
 ): void {
   if (layerOpacityPercent <= 0) return;
   const opacityFactor = Math.max(0, Math.min(100, layerOpacityPercent)) / 100;
@@ -344,6 +346,11 @@ export function blendBufferSourceOver(
     for (let sx = 0; sx < src.width; sx++) {
       const dx = sx + ox;
       if (dx < 0 || dx >= dst.width) continue;
+
+      if (clipMask && isWithinBounds(clipMask, dx, dy)) {
+        const mIdx = getPixelIndex(clipMask.width, dx, dy);
+        if ((clipMask.data[mIdx + 3] ?? 0) === 0) continue;
+      }
 
       const sIdx = getPixelIndex(src.width, sx, sy);
       const rawSrcA = srcData[sIdx + 3] ?? 0;
@@ -425,21 +432,47 @@ export function compositeFrameLayers(
 
   clearPixelBuffer(out);
 
+  let lastBaseBuffer: PixelBuffer | null = null;
+  let lastBaseVisible = false;
+
   for (let i = doc.layers.length - 1; i >= 0; i--) {
     const layer = doc.layers[i];
-    if (!layer || !layer.visible || layer.opacity <= 0) continue;
+    if (!layer) continue;
 
-    const cel = getCel(doc, layer.id, frameId);
-    if (!cel) continue;
-
-    blendBufferSourceOver(
-      out,
-      cel.buffer,
-      layer.opacity,
-      layer.blendMode,
-      cel.offsetX,
-      cel.offsetY
-    );
+    if (!layer.clippingMask) {
+      if (!layer.visible || layer.opacity <= 0) {
+        lastBaseVisible = false;
+        lastBaseBuffer = null;
+        continue;
+      }
+      const cel = getCel(doc, layer.id, frameId);
+      lastBaseVisible = true;
+      lastBaseBuffer = cel ? cel.buffer : null;
+      if (!cel) continue;
+      blendBufferSourceOver(
+        out,
+        cel.buffer,
+        layer.opacity,
+        layer.blendMode,
+        cel.offsetX,
+        cel.offsetY
+      );
+    } else {
+      if (!layer.visible || layer.opacity <= 0 || !lastBaseVisible || !lastBaseBuffer) {
+        continue;
+      }
+      const cel = getCel(doc, layer.id, frameId);
+      if (!cel) continue;
+      blendBufferSourceOver(
+        out,
+        cel.buffer,
+        layer.opacity,
+        layer.blendMode,
+        cel.offsetX,
+        cel.offsetY,
+        lastBaseBuffer
+      );
+    }
   }
 
   return out;

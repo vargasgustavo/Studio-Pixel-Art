@@ -49,6 +49,12 @@ import {
   prepareBufferForScaledExport,
   sliceSpritesheetToFrames,
 } from '../../core/raster/proTools';
+import {
+  buildGameDevBundle,
+  deserializeStudioBackup,
+  generateNormalMapBuffer,
+  serializeStudioBackup,
+} from '../../core/raster/studioV33Engines';
 import { DEFAULT_IMAGE_TO_PIXEL_OPTIONS } from '../../core/raster/imageReference';
 import type { LayerSummary } from '../../core/types';
 import {
@@ -104,6 +110,10 @@ export type ProjectPersistenceActions = Pick<
   | 'openProjectFromGallery'
   | 'duplicateGalleryEntry'
   | 'deleteGalleryEntry'
+  | 'exportNormalMapPng'
+  | 'exportGameDevBundle'
+  | 'exportStudioBackupJson'
+  | 'importStudioBackupJson'
   | 'toggleFavoriteTemplate'
   | 'createProjectFromTemplate'
   | 'importPngBatch'
@@ -1649,6 +1659,89 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       statusMessage: `Benchmark (${result.resolution}): Stroke ${result.strokeLatencyMs}ms | Fill ${result.floodFillLatencyMs}ms | Comp ${result.compositionLatencyMs}ms (${result.estimatedViewportFps} FPS).`,
     });
     return result;
+  },
+
+  exportNormalMapPng: async () => {
+    const state = get();
+    try {
+      const normalBuf = generateNormalMapBuffer(editorRuntime.compositedFrameBuffer, 2.4);
+      const pngBytes = encodePng(normalBuf, 1);
+      const targetPath = `${state.projectName}_normal.png`;
+      const receipt = await exportPngNative(targetPath, pngBytes);
+      set({
+        statusMessage: `Normal Map 2D exportado em "${receipt.filePath}" (${pngBytes.byteLength} bytes)!`,
+      });
+      return { ok: true, pngBytes, filePath: receipt.filePath };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao gerar Normal Map: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  exportGameDevBundle: async (preset = 'godot_spriteframes') => {
+    const state = get();
+    try {
+      const bundle = buildGameDevBundle(editorRuntime.currentDocument, {
+        enginePreset: preset,
+        gifScale: 4,
+      });
+      const slug = state.projectName.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'studio_pixel_art';
+      await exportPngNative(`${slug}_sheet.png`, bundle.spritesheetPng);
+      await exportJsonMetadataNative(`${slug}_sheet.json`, bundle.spritesheetJson);
+      await exportPngNative(`${slug}_sheet_normal.png`, bundle.normalMapPng);
+      await exportGifNative(`${slug}_preview_4x.gif`, bundle.previewGif);
+      set({
+        statusMessage: `Pacote Game Dev (${preset}) gerado: Spritesheet + JSON + Normal Map + GIF 4×!`,
+      });
+      return { ok: true, bundle };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro no Pacote Game Dev: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  exportStudioBackupJson: () => {
+    const state = get();
+    const raw = serializeStudioBackup(state.galleryProjects, state.palettes);
+    set({
+      statusMessage: `Backup .pxbackup gerado (${state.galleryProjects.length} projetos, ${state.palettes.length} paletas)!`,
+    });
+    return raw;
+  },
+
+  importStudioBackupJson: (rawJson) => {
+    try {
+      const parsed = deserializeStudioBackup(rawJson);
+      let projectsImported = 0;
+      let latestGallery = get().galleryProjects;
+      for (const item of parsed.galleryProjects) {
+        latestGallery = upsertGalleryProject(item);
+        projectsImported++;
+      }
+
+      const curPalettes = get().palettes;
+      const mergedPalettes = [...curPalettes];
+      let palettesImported = 0;
+      for (const pal of parsed.palettes) {
+        if (!mergedPalettes.some((p) => p.id === pal.id)) {
+          mergedPalettes.push(pal);
+          palettesImported++;
+        }
+      }
+
+      set({
+        galleryProjects: latestGallery,
+        palettes: mergedPalettes,
+        statusMessage: `Backup .pxbackup importado: ${projectsImported} projeto(s) e ${palettesImported} paleta(s)!`,
+      });
+      return { ok: true, projectsImported, palettesImported };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao importar .pxbackup: ${msg}` });
+      return { ok: false, projectsImported: 0, palettesImported: 0, error: msg };
+    }
   },
 
 });

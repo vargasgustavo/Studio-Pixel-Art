@@ -2,6 +2,35 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.3.0] - 2026-12-09
+### Mega Atualização Pro — Texto Pixel, Laço/Polígono, RotSprite, Filtros Rápidos, Normal Map 2D + Luz Dinâmica, Paleta Viva, Cleaner, Pastas & Clipping Mask, Áudio Waveform, Game Dev 1-Clique, Backup PC ↔ Celular & Modo Canhoto (Desktop & Mobile Android)
+- **Ferramenta Texto Pixel Art (`T`) com Fontes *Bitmap* Embutidas:**
+  - Fontes *pixel-perfect* `3×5` e `5×7` embutidas sem *anti-aliasing*, com opções de **Contorno 1px** (Cor Secundária) e **Sombra Projetada 1px** integradas ao histórico de Undo/Redo.
+- **Laço Livre (*Lasso Select*, `Q`) & Polígono Livre (`Y`):**
+  - Seleção irregular a mão livre com máscara poligonal *scanline* exata (respeitada ao apagar e inverter seleção) e desenho de polígonos fechados em contorno ou preenchido.
+- **Rotação Livre *RotSprite* (`-180°` a `+180°`) & Redimensionar Seleção (`25%–300%`):**
+  - Algoritmo *RotSprite* com *upscale* EPX (`Scale2x × 2 = 4×`) + rotação de alta precisão + *downsample* centralizado preservando diagonais limpas, além de redimensionamento *Nearest-Neighbor* da seleção/camada.
+- **Filtros Rápidos de Acabamento (*Drop Shadow*, *Glow* & Borda Dupla):**
+  - Aplica sombra projetada, brilho externo colorido (*outer glow*) e borda dupla estilo *sticker* em 1 clique com Undo atômico.
+- **Gerador Automático de *Normal Map* 2D + Preview com Luz Dinâmica 2D:**
+  - Gera *Normal Map* 2D por gradiente Sobel (`_normal.png`) pronto para Godot/Unity e permite arrastar uma luz 2D ao vivo diretamente sobre o painel de Preview.
+- **Paleta Viva (*Live Palette Remap*):**
+  - Editar qualquer cor da paleta com a **Paleta Viva** ativa remapeia automaticamente todos os pixels daquela cor na animação inteira ao vivo.
+- **Limpeza Automática de Pixel Art (*Orphans & Jaggies Fixer*):**
+  - Remove pixels órfãos isolados e corrige cantos duplos em `"L"` (*jaggies*) em 1 clique.
+- **Grupos / Pastas de Camadas (*Layer Folders*) + *Clipping Mask* Não-Destrutiva:**
+  - Agrupe camadas em pastas com visibilidade em bloco (`toggleGroupVisibility`) e ative **Clipping Mask (`↳`)** para recortar luzes, sombras e texturas automaticamente pela silhueta da camada base abaixo.
+- **Sincronia de Áudio na Timeline (`.wav` PCM + *Waveform*):**
+  - Carregue faixas de áudio diretamente na Linha do Tempo com visualização de forma de onda (*waveform*) sincronizada aos frames.
+- **Pacote de Exportação 1-Clique (*Game Dev Bundle*):**
+  - Gera de uma só vez: **Spritesheet Empacotado (*Auto-Trim*) + JSON da engine + Normal Map 2D + GIF 4× + Manifesto**.
+- **Backup Portátil PC ↔ Celular (`.pxbackup`):**
+  - Exporta e importa todas as criações da Galeria Visual e paletas personalizadas em um único arquivo `.pxbackup` compatível entre Desktop e Android.
+- **Modo Canhoto (*Left-Handed Mode*) + Barra de Polegar Customizável:**
+  - No Mobile, barra flutuante de polegar configurável (`Desfazer`, `Conta-gotas`, `Alpha Lock`, `Trocar Cores`) com troca de lado instantânea no **Modo Canhoto**; no Desktop, opção no menu `Visualizar ▾` espelha a barra de ferramentas.
+- **Regressão Automatizada:**
+  - Suíte expandida para **162 testes automatizados** (`99` Vitest + `6` Rust + `57` Flutter) cobrindo todas as 12 funcionalidades em Desktop e Mobile.
+
 ## [3.2.0] - 2026-12-09
 ### Mega Atualização — Alpha Lock, Gradiente Dither, Curva Bézier, Skins HSL, Rampas, Eixo de Simetria Arrastável, Tolerância/Inverter Seleção, Tweening/Partículas, Spritesheet Auto-Trim, Preview Cenário/CRT, Tilemap Painter & Histórico Visual (Desktop & Mobile Android)
 - **Trava de Transparência (*Alpha Lock*) por Camada:**

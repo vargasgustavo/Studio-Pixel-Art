@@ -912,10 +912,83 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
           ),
         ),
 
+        // Barra Flutuante de Polegar Customizável (Esquerda no Destro / Direita no Modo Canhoto)
+        Positioned(
+          left: c.leftHandedMode ? null : 8,
+          right: c.leftHandedMode ? 8 : null,
+          top: 52,
+          child: Container(
+            key: const Key('mobile-thumb-quick-bar'),
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
+            decoration: BoxDecoration(
+              color: t.bgHud,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: t.border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: t.isDark ? 0.35 : 0.12),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final act in c.thumbQuickActions)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: InkWell(
+                      key: Key('thumb-act-$act'),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        c.executeThumbQuickAction(act);
+                      },
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: (act == 'alphaLock' && c.activeLayer.alphaLocked) ||
+                                  (act == 'eyedropper' &&
+                                      c.activeTool == MobileToolId.eyedropper)
+                              ? t.accentSoft
+                              : t.bgElevated,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: t.border),
+                        ),
+                        child: Icon(
+                          switch (act) {
+                            'undo' => Icons.undo,
+                            'redo' => Icons.redo,
+                            'eyedropper' => Icons.colorize,
+                            'eraser' => Icons.cleaning_services,
+                            'pencil' => Icons.edit,
+                            'alphaLock' => Icons.water_drop_outlined,
+                            'swapColors' => Icons.swap_horiz,
+                            'grid' => Icons.grid_on,
+                            'onion' => Icons.layers_outlined,
+                            'clean' => Icons.auto_fix_high,
+                            _ => Icons.bolt,
+                          },
+                          size: 15,
+                          color: (act == 'alphaLock' && c.activeLayer.alphaLocked)
+                              ? t.turquoise
+                              : t.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+
         // Mini Painel Flutuante de Preview Ao Vivo (Paridade com AnimationPreviewPanel do Desktop)
         if (c.showLivePreview)
           Positioned(
-            right: 10,
+            right: c.leftHandedMode ? null : 10,
+            left: c.leftHandedMode ? 10 : null,
             bottom: 10,
             child: _buildLivePreviewCard(),
           ),
@@ -1044,43 +1117,60 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
             child: SizedBox(
               width: pvW,
               height: pvH,
-              child: Stack(
-                children: [
-                  CustomPaint(
-                    size: Size(pvW, pvH),
-                    painter: PixelCanvasPainter(
-                      composited: c.compositedFrameBuffer,
-                      compositedImage: _compositedSlot.image,
-                      checkerTile: c.previewBackdrop == MobilePreviewBackdrop.checker
-                          ? _checkerCache.tileFor(t.isDark)
-                          : null,
-                      scale: clampedScale,
-                      showGrid: false,
-                      isDark: t.isDark,
-                      renderRevision: c.renderRevision,
+              child: GestureDetector(
+                onPanUpdate: c.previewDynamicLight
+                    ? (d) => c.setPreviewLightPosition(
+                          d.localPosition.dx / pvW,
+                          d.localPosition.dy / pvH,
+                        )
+                    : null,
+                child: Stack(
+                  children: [
+                    CustomPaint(
+                      size: Size(pvW, pvH),
+                      painter: PixelCanvasPainter(
+                        composited: c.previewDynamicLight
+                            ? StudioV33Engines.renderDynamicLitPreview(
+                                c.compositedFrameBuffer,
+                                StudioV33Engines.generateNormalMapBuffer(
+                                    c.compositedFrameBuffer),
+                                c.previewLightX,
+                                c.previewLightY,
+                              )
+                            : c.compositedFrameBuffer,
+                        compositedImage:
+                            c.previewDynamicLight ? null : _compositedSlot.image,
+                        checkerTile: c.previewBackdrop == MobilePreviewBackdrop.checker
+                            ? _checkerCache.tileFor(t.isDark)
+                            : null,
+                        scale: clampedScale,
+                        showGrid: false,
+                        isDark: t.isDark,
+                        renderRevision: c.renderRevision,
+                      ),
                     ),
-                  ),
-                  if (c.previewCrtFilter)
-                    IgnorePointer(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            width: 1.5,
-                          ),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.14),
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: 0.22),
-                            ],
+                    if (c.previewCrtFilter)
+                      IgnorePointer(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              width: 1.5,
+                            ),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.14),
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.22),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

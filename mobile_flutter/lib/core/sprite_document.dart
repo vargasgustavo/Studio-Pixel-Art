@@ -6,7 +6,7 @@ import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
 
 const String kPxForgeSupportedSchemaVersion = '2.0.0';
-const String kPxForgeAppVersion = '3.2.0';
+const String kPxForgeAppVersion = '3.3.0';
 
 class LayerModel {
   final String id;
@@ -14,6 +14,8 @@ class LayerModel {
   bool visible;
   bool locked;
   bool alphaLocked;
+  bool clippingMask;
+  String? groupId;
   bool linkedAcrossFrames;
   int opacity; // 0..100
   String blendMode;
@@ -24,6 +26,8 @@ class LayerModel {
     this.visible = true,
     this.locked = false,
     this.alphaLocked = false,
+    this.clippingMask = false,
+    this.groupId,
     this.linkedAcrossFrames = false,
     this.opacity = 100,
     this.blendMode = 'normal',
@@ -35,6 +39,8 @@ class LayerModel {
         visible: visible,
         locked: locked,
         alphaLocked: alphaLocked,
+        clippingMask: clippingMask,
+        groupId: groupId,
         linkedAcrossFrames: linkedAcrossFrames,
         opacity: opacity,
         blendMode: blendMode,
@@ -46,6 +52,8 @@ class LayerModel {
         'visible': visible,
         'locked': locked,
         if (alphaLocked) 'alphaLocked': true,
+        if (clippingMask) 'clippingMask': true,
+        if (groupId != null && groupId!.isNotEmpty) 'groupId': groupId,
         if (linkedAcrossFrames) 'linkedAcrossFrames': true,
         'opacity': opacity,
         'blendMode': blendMode,
@@ -57,6 +65,8 @@ class LayerModel {
         visible: (json['visible'] as bool?) ?? true,
         locked: (json['locked'] as bool?) ?? false,
         alphaLocked: (json['alphaLocked'] as bool?) ?? false,
+        clippingMask: (json['clippingMask'] as bool?) ?? false,
+        groupId: json['groupId'] as String?,
         linkedAcrossFrames: (json['linkedAcrossFrames'] as bool?) ?? false,
         opacity: ((json['opacity'] as num?) ?? 100).toInt().clamp(0, 100),
         blendMode: (json['blendMode'] as String?) ?? 'normal',
@@ -874,6 +884,7 @@ class SpriteDocument {
     String blendMode = 'normal',
     int offsetX = 0,
     int offsetY = 0,
+    PixelBuffer? clipMask,
   }) {
     if (layerOpacityPercent <= 0) return;
     final factor = layerOpacityPercent.clamp(0, 100) / 100.0;
@@ -889,7 +900,15 @@ class SpriteDocument {
         final rawA = src.data[sIdx + 3];
         if (rawA == 0) continue;
 
-        final srcA = (rawA / 255.0) * factor;
+        double clipFactor = 1.0;
+        if (clipMask != null) {
+          if (!clipMask.isWithinBounds(dx, dy)) continue;
+          final maskA = clipMask.data[clipMask.pixelIndex(dx, dy) + 3];
+          if (maskA == 0) continue;
+          clipFactor = maskA / 255.0;
+        }
+
+        final srcA = (rawA / 255.0) * factor * clipFactor;
         if (srcA <= 0) continue;
 
         final dIdx = dst.pixelIndex(dx, dy);
@@ -939,19 +958,44 @@ class SpriteDocument {
 
   PixelBuffer compositeFrame(String frameId) {
     final out = PixelBuffer(width, height);
+    PixelBuffer? lastBaseMask;
     for (int i = layers.length - 1; i >= 0; i--) {
       final layer = layers[i];
-      if (!layer.visible || layer.opacity <= 0) continue;
+      if (!layer.visible || layer.opacity <= 0) {
+        if (!layer.clippingMask) {
+          lastBaseMask = null;
+        }
+        continue;
+      }
       final cel = cels[makeCelKey(layer.id, frameId)];
-      if (cel == null) continue;
-      blendBufferSourceOver(
-        out,
-        cel.buffer,
-        layer.opacity,
-        blendMode: layer.blendMode,
-        offsetX: cel.offsetX,
-        offsetY: cel.offsetY,
-      );
+      if (cel == null) {
+        if (!layer.clippingMask) {
+          lastBaseMask = null;
+        }
+        continue;
+      }
+      if (layer.clippingMask) {
+        if (lastBaseMask == null) continue;
+        blendBufferSourceOver(
+          out,
+          cel.buffer,
+          layer.opacity,
+          blendMode: layer.blendMode,
+          offsetX: cel.offsetX,
+          offsetY: cel.offsetY,
+          clipMask: lastBaseMask,
+        );
+      } else {
+        lastBaseMask = cel.buffer;
+        blendBufferSourceOver(
+          out,
+          cel.buffer,
+          layer.opacity,
+          blendMode: layer.blendMode,
+          offsetX: cel.offsetX,
+          offsetY: cel.offsetY,
+        );
+      }
     }
     return out;
   }

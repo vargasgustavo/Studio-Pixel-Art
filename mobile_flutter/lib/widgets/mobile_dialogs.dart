@@ -219,6 +219,22 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     onTap: c.togglePreviewCrtFilter,
                   ),
                   buildOptionTile(
+                    key: const Key('btn-mobile-preview-light'),
+                    icon: Icons.wb_sunny_outlined,
+                    title: 'Luz Dinâmica 2D (Normal Map)',
+                    subtitle: 'Ilumine o sprite ao vivo arrastando no Preview',
+                    toggleValue: c.previewDynamicLight,
+                    onTap: () => c.setPreviewDynamicLight(!c.previewDynamicLight),
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-left-handed'),
+                    icon: Icons.back_hand_outlined,
+                    title: 'Modo Canhoto (Barra de Polegar)',
+                    subtitle: 'Move a barra rápida de polegar para a direita',
+                    toggleValue: c.leftHandedMode,
+                    onTap: c.toggleLeftHandedMode,
+                  ),
+                  buildOptionTile(
                     key: const Key('btn-mobile-compare-before'),
                     icon: Icons.compare,
                     title: 'Comparar Antes / Depois',
@@ -243,6 +259,39 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
         },
       ),
     );
+  }
+
+  Future<void> _showMobilePixelTextDialog(BuildContext context) async {
+    final textCtrl = TextEditingController(text: c.pixelTextValue);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Texto Pixel Art',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        content: TextField(
+          key: const Key('mobile-pixel-text-field'),
+          controller: textCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Texto para carimbar no canvas',
+            isDense: true,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              c.setPixelTextOptions(text: textCtrl.text);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+    textCtrl.dispose();
   }
 
   Future<void> _showMobileHslDialog(BuildContext context) async {
@@ -1363,6 +1412,96 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                 exportFeedback = msg;
                                 feedbackIsError = msg.startsWith('Erro');
                               });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-normal-map'),
+                            avatar: const Icon(Icons.wb_sunny_outlined, size: 15),
+                            label: const Text('Normal Map 2D',
+                                style: TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final bytes = c.exportNormalMapPngBytes();
+                              final msg = await _saveOrFallbackExport(
+                                suggestedName: '${slug}_normal.png',
+                                mimeType: 'image/png',
+                                bytes: bytes,
+                                clipboardFallbackText: base64Encode(bytes),
+                                successLabel: 'Normal Map 2D PNG',
+                              );
+                              setDialogState(() {
+                                exportFeedback = msg;
+                                feedbackIsError = msg.startsWith('Erro');
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-gamedev-bundle'),
+                            avatar: const Icon(Icons.rocket_launch_outlined, size: 15),
+                            label: const Text('Pacote Game Dev (1 Clique)',
+                                style: TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final bundle = c.buildGameDevExportBundle();
+                              final sMsg = await _saveOrFallbackExport(
+                                suggestedName: '${bundle.baseName}_sheet.png',
+                                mimeType: 'image/png',
+                                bytes: bundle.spritesheetPng,
+                                successLabel: 'Game Dev Sheet PNG',
+                              );
+                              final nMsg = await _saveOrFallbackExport(
+                                suggestedName: '${bundle.baseName}_normal.png',
+                                mimeType: 'image/png',
+                                bytes: bundle.normalMapPng,
+                                successLabel: 'Normal Map PNG',
+                              );
+                              final gMsg = await _saveOrFallbackExport(
+                                suggestedName: '${bundle.baseName}_preview_4x.gif',
+                                mimeType: 'image/gif',
+                                bytes: bundle.previewGif,
+                                successLabel: 'Preview GIF 4x',
+                              );
+                              setDialogState(() {
+                                exportFeedback = 'Pacote Game Dev: $sMsg | $nMsg | $gMsg';
+                                feedbackIsError = false;
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-backup'),
+                            avatar: const Icon(Icons.backup_outlined, size: 15),
+                            label: const Text('Backup .pxbackup',
+                                style: TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final raw = c.exportStudioBackupJson();
+                              final msg = await _saveOrFallbackExport(
+                                suggestedName: 'Studio_Pixel_Art_Backup.pxbackup',
+                                mimeType: 'application/json',
+                                bytes: Uint8List.fromList(utf8.encode(raw)),
+                                clipboardFallbackText: raw,
+                                successLabel: 'Backup Portátil .pxbackup',
+                              );
+                              setDialogState(() {
+                                exportFeedback = msg;
+                                feedbackIsError = msg.startsWith('Erro');
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-import-backup'),
+                            avatar: const Icon(Icons.restore_page_outlined, size: 15),
+                            label: const Text('Restaurar .pxbackup',
+                                style: TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final picked = await AndroidFileBridge.pickAnyDocument();
+                              if (picked.status == NativeIoStatus.ok && picked.data != null) {
+                                final raw = utf8.decode(picked.data!.bytes, allowMalformed: true);
+                                final res = c.importStudioBackupJson(raw);
+                                setDialogState(() {
+                                  exportFeedback = res.ok
+                                      ? 'Backup importado: ${res.projectsImported} proj., ${res.palettesImported} pal.'
+                                      : (res.error ?? 'Backup inválido.');
+                                  feedbackIsError = !res.ok;
+                                });
+                              }
                             },
                           ),
                         ],

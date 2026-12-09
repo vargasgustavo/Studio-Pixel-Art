@@ -601,6 +601,41 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                               ),
                             ),
                             InkWell(
+                              key: Key('btn-mobile-layer-clipmask-${layer.id}'),
+                              onTap: () => c.toggleLayerClippingMask(layer.id),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  Icons.subdirectory_arrow_right,
+                                  size: 15,
+                                  color: layer.clippingMask
+                                      ? t.accent
+                                      : t.textSecondary.withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              key: Key('btn-mobile-layer-group-${layer.id}'),
+                              onTap: () {
+                                final next = layer.groupId == null
+                                    ? 'Personagem'
+                                    : (layer.groupId == 'Personagem' ? 'FX' : null);
+                                c.setLayerGroup(layer.id, next);
+                              },
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  Icons.folder_outlined,
+                                  size: 15,
+                                  color: layer.groupId != null
+                                      ? t.turquoise
+                                      : t.textSecondary.withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ),
+                            InkWell(
                               key: Key('btn-mobile-layer-link-${layer.id}'),
                               onTap: () => c.toggleLayerLinked(layer.id),
                               borderRadius: BorderRadius.circular(6),
@@ -618,7 +653,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                layer.name,
+                                '${layer.clippingMask ? "↳ " : ""}${layer.name}${layer.groupId != null ? " [${layer.groupId}]" : ""}',
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11.5,
@@ -739,6 +774,14 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 icon: Icons.color_lens_outlined,
                 active: true,
                 onTap: () => _showChromaticWheelDialog(context),
+              ),
+              const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-live-palette'),
+                label: c.livePaletteRemap ? 'Paleta Viva: ON' : 'Paleta Viva',
+                icon: Icons.bolt,
+                active: c.livePaletteRemap,
+                onTap: c.toggleLivePaletteRemap,
               ),
               const SizedBox(width: 4),
               _actionChip(
@@ -1108,6 +1151,66 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   label: 'Fumaça',
                   icon: Icons.cloud_outlined,
                   onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.smoke),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                Text(
+                  'Acabamento:',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: t.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                _actionChip(
+                  key: const Key('btn-mobile-rotsprite-15'),
+                  label: 'RotSprite +15°',
+                  icon: Icons.rotate_right,
+                  onTap: () => c.rotateActiveRotSprite(15),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-rotsprite-45'),
+                  label: 'RotSprite +45°',
+                  icon: Icons.rotate_90_degrees_cw,
+                  onTap: () => c.rotateActiveRotSprite(45),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-scale-125'),
+                  label: 'Escala 125%',
+                  icon: Icons.zoom_out_map,
+                  onTap: () => c.scaleActiveRegion(125),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-filter-shadow'),
+                  label: 'Sombra',
+                  icon: Icons.layers_outlined,
+                  onTap: () => c.applyQuickFinishFilter('drop_shadow'),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-filter-glow'),
+                  label: 'Glow',
+                  icon: Icons.flare,
+                  onTap: () => c.applyQuickFinishFilter('glow'),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-filter-double-outline'),
+                  label: 'Borda 2×',
+                  icon: Icons.border_outer,
+                  onTap: () => c.applyQuickFinishFilter('double_outline'),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-clean-jaggies'),
+                  label: 'Limpar Órfãos/Jaggies',
+                  icon: Icons.cleaning_services,
+                  active: true,
+                  onTap: () => c.cleanActiveOrphansAndJaggies(),
                 ),
               ],
             ),

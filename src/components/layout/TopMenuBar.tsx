@@ -80,6 +80,8 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const setHistoryPanelOpen = useEditorStore((s) => s.setHistoryPanelOpen);
   const isComparingBefore = useEditorStore((s) => s.isComparingBefore);
   const setComparingBefore = useEditorStore((s) => s.setComparingBefore);
+  const leftHandedLayout = useEditorStore((s) => s.leftHandedLayout);
+  const toggleLeftHandedLayout = useEditorStore((s) => s.toggleLeftHandedLayout);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
   const resetViewport = useEditorStore((s) => s.resetViewport);
@@ -370,6 +372,19 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 <Eye size={13} />
                 <span>Comparar Antes / Depois</span>
                 {isComparingBefore && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={leftHandedLayout}
+                className="pf-popover-item"
+                onClick={toggleLeftHandedLayout}
+                data-testid="topbar-left-handed-btn"
+              >
+                <PanelRight size={13} />
+                <span>Modo Canhoto (Espelhar Barra)</span>
+                {leftHandedLayout && <Check size={12} className="pf-popover-check" />}
               </button>
 
               <div className="pf-popover-sep" />

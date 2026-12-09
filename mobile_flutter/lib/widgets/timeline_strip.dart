@@ -8,8 +8,54 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
         color: t.bgPanel,
         border: Border(top: BorderSide(color: t.border)),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
+          if (c.timelineAudioPeaks.isNotEmpty)
+            Container(
+              key: const Key('mobile-timeline-waveform'),
+              height: 18,
+              margin: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: t.bgElevated,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: t.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.music_note, size: 11, color: t.turquoise),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${c.timelineAudioName ?? "Áudio"} (${(c.timelineAudioDurationMs / 1000).toStringAsFixed(1)}s)',
+                    style: TextStyle(fontSize: 9, color: t.turquoise, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final p in c.timelineAudioPeaks)
+                          Expanded(
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 0.5),
+                              height: math.max(2.0, p * 14.0),
+                              color: t.turquoise.withValues(alpha: 0.8),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  InkWell(
+                    key: const Key('btn-mobile-clear-audio'),
+                    onTap: c.clearTimelineAudio,
+                    child: Icon(Icons.close, size: 12, color: t.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          Row(
+            children: [
           InkWell(
             key: const Key('btn-play-pause'),
             onTap: c.togglePlayback,
@@ -99,6 +145,20 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
                     active: c.showLivePreview,
                     onTap: c.toggleLivePreview,
                   ),
+                  _topIconBtn(
+                    key: const Key('btn-mobile-load-audio'),
+                    icon: Icons.music_note_outlined,
+                    tooltip: c.timelineAudioName != null
+                        ? 'Áudio: ${c.timelineAudioName}'
+                        : 'Sincronizar Áudio (.wav/.mp3)',
+                    active: c.timelineAudioPeaks.isNotEmpty,
+                    onTap: () async {
+                      final picked = await AndroidFileBridge.pickAnyDocument();
+                      if (picked.status == NativeIoStatus.ok && picked.data != null) {
+                        c.loadTimelineAudioBytes(picked.data!.bytes, picked.data!.name);
+                      }
+                    },
+                  ),
                   const SizedBox(width: 8),
                   for (int idx = 0; idx < c.document.frames.length; idx++)
                     Padding(
@@ -109,6 +169,8 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
               ),
             ),
           ),
+        ],
+      ),
         ],
       ),
     );
@@ -195,7 +257,7 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 165),
             child: Text(
-              '${c.document.name}.pxforge (v3.2.0)',
+              '${c.document.name}.pxforge (v3.3.0)',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'monospace',

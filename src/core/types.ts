@@ -54,9 +54,12 @@ export type ToolId =
   | 'curve'
   | 'rectangle'
   | 'ellipse'
+  | 'polygon'
   | 'fill'
   | 'gradient'
+  | 'text'
   | 'select_rect'
+  | 'lasso'
   | 'magic_wand'
   | 'move';
 
@@ -74,6 +77,8 @@ export interface LayerSummary {
   visible: boolean;
   locked: boolean;
   alphaLocked?: boolean;
+  clippingMask?: boolean;
+  groupId?: string | null;
   opacity: number; // 0..100
   blendMode: 'normal' | 'multiply' | 'add' | 'overlay';
   linkedAcrossFrames?: boolean;
@@ -183,11 +188,32 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     description: 'Desenha elipse rasterizada simétrica (RF-027)',
   },
   {
+    id: 'polygon',
+    label: 'Polígono Livre',
+    shortcut: 'Y',
+    category: 'shape',
+    description: 'Desenha polígonos livres (contorno ou preenchido)',
+  },
+  {
+    id: 'text',
+    label: 'Texto Pixel Art',
+    shortcut: 'T',
+    category: 'draw',
+    description: 'Carimba texto em fonte bitmap 3×5 ou 5×7 com contorno/sombra',
+  },
+  {
     id: 'select_rect',
     label: 'Seleção Retangular',
     shortcut: 'M',
     category: 'select',
     description: 'Delimita região retangular para edição isolada ou Carimbo',
+  },
+  {
+    id: 'lasso',
+    label: 'Laço Livre',
+    shortcut: 'Q',
+    category: 'select',
+    description: 'Seleciona área orgânica desenhando um contorno livre',
   },
   {
     id: 'magic_wand',

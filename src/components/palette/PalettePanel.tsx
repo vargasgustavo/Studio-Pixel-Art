@@ -88,11 +88,14 @@ export const PalettePanel: React.FC = () => {
   const activePaletteId = useEditorStore((s) => s.activePaletteId);
   const primaryColor = useEditorStore((s) => s.primaryColor);
   const secondaryColor = useEditorStore((s) => s.secondaryColor);
+  const livePaletteRemap = useEditorStore((s) => s.livePaletteRemap);
 
   const setActivePalette = useEditorStore((s) => s.setActivePalette);
   const setPrimaryColor = useEditorStore((s) => s.setPrimaryColor);
   const setSecondaryColor = useEditorStore((s) => s.setSecondaryColor);
   const addColorToActivePalette = useEditorStore((s) => s.addColorToActivePalette);
+  const toggleLivePaletteRemap = useEditorStore((s) => s.toggleLivePaletteRemap);
+  const remapPaletteColorLive = useEditorStore((s) => s.remapPaletteColorLive);
   const replaceColorGlobal = useEditorStore((s) => s.replaceColorGlobal);
   const adjustHslColors = useEditorStore((s) => s.adjustHslColors);
   const generateColorRampToPalette = useEditorStore((s) => s.generateColorRampToPalette);
@@ -102,6 +105,7 @@ export const PalettePanel: React.FC = () => {
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
   const [customHex, setCustomHex] = useState('#F59E0B');
+  const [liveRemapIndex, setLiveRemapIndex] = useState<number>(0);
   const [exportedText, setExportedText] = useState<string | null>(null);
   const [replaceScope, setReplaceScope] = useState<'cel' | 'frame' | 'document'>('document');
   const [showReplaceCard, setShowReplaceCard] = useState(false);
@@ -315,7 +319,10 @@ export const PalettePanel: React.FC = () => {
                   isSecondary ? 'pf-swatch--secondary' : ''
                 }`}
                 style={{ backgroundColor: rgbaToCss(color) }}
-                onClick={() => setPrimaryColor(color)}
+                onClick={() => {
+                  setPrimaryColor(color);
+                  setLiveRemapIndex(idx);
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setSecondaryColor(color);
@@ -752,6 +759,34 @@ export const PalettePanel: React.FC = () => {
         </button>
       </div>
       )}
+
+      {/* Paleta Viva (Live Palette Remap) */}
+      <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
+        <button
+          type="button"
+          className={`pf-mini-btn ${livePaletteRemap ? 'pf-mini-btn--active' : ''}`}
+          style={{ flex: 1, fontSize: '10px', justifyContent: 'center' }}
+          onClick={toggleLivePaletteRemap}
+          data-testid="toggle-live-palette-btn"
+          title="Paleta Viva: ao editar a cor selecionada abaixo, todos os pixels dessa cor na animação inteira atualizam ao vivo!"
+        >
+          <span>{livePaletteRemap ? 'Paleta Viva: ON' : 'Paleta Viva'}</span>
+        </button>
+        {livePaletteRemap && activePalette && activePalette.colors[liveRemapIndex] && (
+          <input
+            type="color"
+            aria-label="Editar cor da paleta ao vivo"
+            data-testid="live-palette-color-input"
+            value={rgbaToHex(activePalette.colors[liveRemapIndex]!)}
+            onChange={(e) => {
+              const next = hexToRgba(e.target.value, 255);
+              if (next) remapPaletteColorLive(liveRemapIndex, next);
+            }}
+            style={{ width: 28, height: 22, padding: 0, border: '1px solid var(--pf-border-strong)', borderRadius: 4, cursor: 'pointer' }}
+            title="Escolha a nova cor para remapear ao vivo em toda a animação"
+          />
+        )}
+      </div>
 
       {/* Gerador Automático de Rampas (Hue-Shifting) + Skins / Ajuste HSL */}
       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>

@@ -23,6 +23,7 @@ export const App: React.FC = () => {
   const workspaceMode = useEditorStore((s) => s.workspaceMode);
   const theme = useEditorStore((s) => s.theme);
   const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
+  const leftHandedLayout = useEditorStore((s) => s.leftHandedLayout);
   const [isBootScreenOpen, setIsBootScreenOpen] = useState(true);
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export const App: React.FC = () => {
       data-identity="spirit"
       data-workspace-mode={workspaceMode}
       data-right-dock-collapsed={rightDockCollapsed ? 'true' : 'false'}
+      data-left-handed={leftHandedLayout ? 'true' : 'false'}
       data-testid="pixelforge-workspace"
     >
       <TopMenuBar
@@ -63,7 +65,10 @@ export const App: React.FC = () => {
         visualIdentity="spirit"
       />
 
-      <main className="pf-workspace__main">
+      <main
+        className="pf-workspace__main"
+        style={leftHandedLayout ? { flexDirection: 'row-reverse' } : undefined}
+      >
         <ToolBar />
         <CanvasViewport />
         <RightDock />

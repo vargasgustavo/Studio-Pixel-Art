@@ -9,15 +9,18 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   HelpCircle,
+  Hexagon,
   Minus,
   Move,
   PaintBucket,
+  PenTool,
   Pencil,
   Pipette,
   RotateCw,
   Shield,
   Square,
   Stamp,
+  Type,
   Wand2,
 } from 'lucide-react';
 import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
@@ -36,7 +39,10 @@ const TOOL_ICON_MAP: Record<ToolId, React.ReactNode> = {
   curve: <Activity size={17} />,
   rectangle: <Square size={17} />,
   ellipse: <Circle size={17} />,
+  polygon: <Hexagon size={17} />,
+  text: <Type size={17} />,
   select_rect: <BoxSelect size={17} />,
+  lasso: <PenTool size={17} />,
   magic_wand: <Wand2 size={17} />,
   move: <Move size={17} />,
 };
@@ -75,6 +81,10 @@ export const ToolBar: React.FC = () => {
   const gradientDither = useEditorStore((s) => s.gradientDither);
   const curveBendPercent = useEditorStore((s) => s.curveBendPercent);
   const fillTolerance = useEditorStore((s) => s.fillTolerance);
+  const pixelTextValue = useEditorStore((s) => s.pixelTextValue);
+  const pixelTextFont = useEditorStore((s) => s.pixelTextFont);
+  const pixelTextOutline = useEditorStore((s) => s.pixelTextOutline);
+  const pixelTextShadow = useEditorStore((s) => s.pixelTextShadow);
   const selectionRect = useEditorStore((s) => s.selectionRect);
   const selectionInverted = useEditorStore((s) => s.selectionInverted);
   const hasCustomBrush = useEditorStore((s) => s.hasCustomBrush);
@@ -93,6 +103,7 @@ export const ToolBar: React.FC = () => {
   const setGradientDither = useEditorStore((s) => s.setGradientDither);
   const setCurveBendPercent = useEditorStore((s) => s.setCurveBendPercent);
   const setFillTolerance = useEditorStore((s) => s.setFillTolerance);
+  const setPixelTextOptions = useEditorStore((s) => s.setPixelTextOptions);
   const invertSelection = useEditorStore((s) => s.invertSelection);
   const captureSelectionAsCustomBrush = useEditorStore((s) => s.captureSelectionAsCustomBrush);
   const clearCustomBrush = useEditorStore((s) => s.clearCustomBrush);
@@ -280,6 +291,64 @@ export const ToolBar: React.FC = () => {
               data-testid="fill-tolerance-slider"
               style={{ width: '100%' }}
             />
+          </div>
+        )}
+
+        {activeTool === 'text' && (
+          <div
+            style={{
+              marginTop: '4px',
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '3px',
+            }}
+            data-testid="pixel-text-controls"
+          >
+            <input
+              type="text"
+              className="pf-input"
+              value={pixelTextValue}
+              onChange={(e) => setPixelTextOptions({ text: e.target.value })}
+              placeholder="TXT"
+              aria-label="Texto Pixel Art"
+              data-testid="pixel-text-input"
+              style={{ width: '100%', fontSize: '9.5px', padding: '2px 4px' }}
+            />
+            <div className="pf-toolbar__grid-2x2">
+              <button
+                type="button"
+                className={`pf-brush-btn ${pixelTextFont === '3x5' ? 'pf-brush-btn--active' : ''}`}
+                onClick={() => setPixelTextOptions({ font: '3x5' })}
+                title="Fonte Bitmap 3×5"
+              >
+                3×5
+              </button>
+              <button
+                type="button"
+                className={`pf-brush-btn ${pixelTextFont === '5x7' ? 'pf-brush-btn--active' : ''}`}
+                onClick={() => setPixelTextOptions({ font: '5x7' })}
+                title="Fonte Bitmap 5×7"
+              >
+                5×7
+              </button>
+              <button
+                type="button"
+                className={`pf-brush-btn ${pixelTextOutline ? 'pf-brush-btn--active' : ''}`}
+                onClick={() => setPixelTextOptions({ outline: !pixelTextOutline })}
+                title="Contorno 1px (Cor Secundária)"
+              >
+                Bord
+              </button>
+              <button
+                type="button"
+                className={`pf-brush-btn ${pixelTextShadow ? 'pf-brush-btn--active' : ''}`}
+                onClick={() => setPixelTextOptions({ shadow: !pixelTextShadow })}
+                title="Sombra projetada 1px"
+              >
+                Somb
+              </button>
+            </div>
           </div>
         )}
 

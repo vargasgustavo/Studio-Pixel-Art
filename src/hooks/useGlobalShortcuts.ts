@@ -464,8 +464,17 @@ export function useGlobalShortcuts(): void {
         case 'O':
           setActiveTool('ellipse');
           break;
+        case 'Y':
+          setActiveTool('polygon');
+          break;
+        case 'T':
+          setActiveTool('text');
+          break;
         case 'M':
           setActiveTool('select_rect');
+          break;
+        case 'Q':
+          setActiveTool('lasso');
           break;
         case 'W':
           setActiveTool('magic_wand');

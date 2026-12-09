@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixelforge_mobile/core/android_file_bridge.dart';
@@ -6,6 +7,7 @@ import 'package:pixelforge_mobile/core/pixel_buffer.dart';
 import 'package:pixelforge_mobile/core/png_spritesheet_exporter.dart';
 import 'package:pixelforge_mobile/core/pro_tools.dart';
 import 'package:pixelforge_mobile/core/reference_auto_draw.dart';
+import 'package:pixelforge_mobile/core/studio_v33_engines.dart';
 import 'package:pixelforge_mobile/main.dart';
 import 'package:pixelforge_mobile/state/editor_controller.dart';
 import 'package:pixelforge_mobile/theme/studio_theme.dart';
@@ -853,6 +855,140 @@ void main() {
       expect(ctrl.width, equals(32));
       expect(ctrl.height, equals(32));
       expect(ctrl.document.name, equals('Fase_Mobile'));
+    });
+
+    test(
+        'Mega Atualização v3.3.0 Mobile: Texto Pixel, Laço/Polígono, RotSprite/Escala, Filtros, Normal Map 2D + Luz, Paleta Viva, Cleaner, Pastas/Clipping, Áudio Waveform, Game Dev Bundle, Backup .pxbackup e Modo Canhoto',
+        () {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Teste_Mobile_v330', newWidth: 24, newHeight: 24);
+      const red = RGBA(230, 50, 60, 255);
+      const blue = RGBA(40, 130, 240, 255);
+      const green = RGBA(20, 210, 120, 255);
+
+      // 1. Texto Pixel Art (3x5 + contorno + sombra)
+      ctrl.setPrimaryColor(red);
+      ctrl.setSecondaryColor(blue);
+      ctrl.setPixelTextOptions(
+        text: 'HI',
+        font: MobilePixelFontId.f3x5,
+        outline: true,
+        shadow: true,
+      );
+      ctrl.setActiveTool(MobileToolId.text);
+      ctrl.beginStroke(4, 4);
+      expect(ctrl.compositedFrameBuffer.getPixel(4, 4), equals(red));
+
+      // 2. Polígono Livre & Laço Livre
+      ctrl.clearActiveCel();
+      ctrl.toggleShapeFilled(); // filled = true
+      ctrl.setActiveTool(MobileToolId.polygon);
+      ctrl.beginStroke(4, 4);
+      ctrl.updateStroke(14, 4);
+      ctrl.updateStroke(14, 14);
+      ctrl.updateStroke(4, 14);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(9, 9), equals(red));
+
+      ctrl.setActiveTool(MobileToolId.lasso);
+      ctrl.beginStroke(6, 6);
+      ctrl.updateStroke(12, 6);
+      ctrl.updateStroke(12, 12);
+      ctrl.updateStroke(6, 12);
+      ctrl.endStroke();
+      ctrl.deleteSelection();
+      ctrl.clearSelection();
+      expect(ctrl.compositedFrameBuffer.getPixel(9, 9).a, equals(0));
+      expect(ctrl.compositedFrameBuffer.getPixel(4, 4), equals(red));
+
+      // 3. RotSprite, Escala e Filtros Rápidos
+      expect(ctrl.rotateActiveRotSprite(30), isTrue);
+      expect(ctrl.scaleActiveRegion(125), isTrue);
+      expect(ctrl.applyQuickFinishFilter('drop_shadow'), isTrue);
+      expect(ctrl.applyQuickFinishFilter('glow'), isTrue);
+      expect(ctrl.applyQuickFinishFilter('double_outline'), isTrue);
+
+      // 4. Cleaner (Orphans & Jaggies)
+      ctrl.clearActiveCel();
+      ctrl.setActiveTool(MobileToolId.pencil);
+      ctrl.setBrushSize(1);
+      ctrl.paintSinglePixel(1, 1); // órfão isolado
+      ctrl.paintSinglePixel(10, 10);
+      ctrl.paintSinglePixel(11, 10);
+      ctrl.paintSinglePixel(11, 11);
+      ctrl.paintSinglePixel(10, 11);
+      final cleaned = ctrl.cleanActiveOrphansAndJaggies();
+      expect(cleaned.orphansRemoved, greaterThanOrEqualTo(1));
+      expect(ctrl.compositedFrameBuffer.getPixel(1, 1).a, equals(0));
+
+      // 5. Pastas de Camadas & Clipping Mask não-destrutiva
+      final baseLayerId = ctrl.activeLayerId;
+      ctrl.setLayerGroup(baseLayerId, 'Personagem');
+      ctrl.addLayer();
+      final topId = ctrl.activeLayerId;
+      ctrl.setLayerGroup(topId, 'Personagem');
+      ctrl.toggleLayerClippingMask(topId);
+      ctrl.setPrimaryColor(green);
+      ctrl.paintSinglePixel(10, 10); // sobre base opaca -> verde
+      ctrl.paintSinglePixel(2, 2);   // fora da base -> recortado
+      expect(ctrl.compositedFrameBuffer.getPixel(10, 10), equals(green));
+      expect(ctrl.compositedFrameBuffer.getPixel(2, 2).a, equals(0));
+
+      ctrl.toggleGroupVisibility('Personagem');
+      expect(ctrl.document.layers.every((l) => !l.visible), isTrue);
+      ctrl.toggleGroupVisibility('Personagem');
+      expect(ctrl.document.layers.every((l) => l.visible), isTrue);
+
+      // 6. Paleta Viva (Live Palette Remap)
+      final baseSwatch = ctrl.activePalette.colors.first;
+      ctrl.setPrimaryColor(baseSwatch);
+      ctrl.paintSinglePixel(10, 10);
+      ctrl.toggleLivePaletteRemap();
+      expect(ctrl.livePaletteRemap, isTrue);
+      final remapped = ctrl.remapPaletteColorLive(0, const RGBA(255, 0, 255, 255));
+      expect(remapped, greaterThanOrEqualTo(1));
+      expect(
+        ctrl.compositedFrameBuffer.getPixel(10, 10),
+        equals(const RGBA(255, 0, 255, 255)),
+      );
+
+      // 7. Normal Map 2D + Luz Dinâmica + Pacote Game Dev 1-Clique
+      ctrl.setPreviewDynamicLight(true);
+      ctrl.setPreviewLightPosition(0.7, 0.3);
+      expect(ctrl.previewDynamicLight, isTrue);
+      final nmBytes = ctrl.exportNormalMapPngBytes();
+      expect(nmBytes.length, greaterThan(32));
+      final gd = ctrl.buildGameDevExportBundle();
+      expect(gd.spritesheetPng.length, greaterThan(32));
+      expect(gd.normalMapPng.length, greaterThan(32));
+      expect(gd.previewGif.length, greaterThan(32));
+      expect(gd.manifestJson, contains('Studio Pixel Art'));
+
+      // 8. Áudio na Timeline (Waveform)
+      final fakeWav = Uint8List(256);
+      fakeWav[0] = 0x52; fakeWav[1] = 0x49; fakeWav[2] = 0x46; fakeWav[3] = 0x46;
+      fakeWav[22] = 1; fakeWav[24] = 0x40; fakeWav[25] = 0x1f; fakeWav[34] = 16;
+      fakeWav[36] = 0x64; fakeWav[37] = 0x61; fakeWav[38] = 0x74; fakeWav[39] = 0x61;
+      fakeWav[40] = 200;
+      for (int i = 44; i < 244; i += 2) { fakeWav[i] = 0x00; fakeWav[i + 1] = 0x40; }
+      final audioRes = ctrl.loadTimelineAudioBytes(fakeWav, 'fx_jump.wav');
+      expect(audioRes.ok, isTrue);
+      expect(ctrl.timelineAudioPeaks.isNotEmpty, isTrue);
+
+      // 9. Backup Portátil PC ↔ Celular (.pxbackup)
+      ctrl.saveCurrentToGallery();
+      final backup = ctrl.exportStudioBackupJson();
+      expect(backup, contains('STUDIO_PIXEL_ART_BACKUP'));
+      final imp = ctrl.importStudioBackupJson(backup);
+      expect(imp.ok, isTrue);
+
+      // 10. Modo Canhoto & Barra de Polegar Customizável
+      expect(ctrl.leftHandedMode, isFalse);
+      ctrl.toggleLeftHandedMode();
+      expect(ctrl.leftHandedMode, isTrue);
+      ctrl.setThumbQuickActions(['undo', 'clean', 'swapColors']);
+      expect(ctrl.thumbQuickActions.length, equals(3));
+      ctrl.executeThumbQuickAction('swapColors');
     });
   });
 }
