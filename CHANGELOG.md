@@ -2,6 +2,16 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.4.1] - 2026-12-09
+### Redesign da Barra Lateral de Ferramentas Desktop (Grade 2 Colunas `124px`)
+- **Barra Lateral Esquerda Espaçosa & Organizada (`124px` em 2 Colunas):**
+  - Substituída a antiga coluna estreita (`62px` de 1 coluna) por um dock profissional em **grade de 2 colunas (`124px`)** com botões de ferramentas maiores (`34px` de altura), atalhos bem alinhados e barra ativa interna sem cortes na borda.
+  - A 15ª ferramenta (`Mover / V`) agora ocupa a largura dupla na última linha da grade, deixando o bloco 100% simétrico e reduzindo drasticamente a altura vertical para que as cores Primária/Secundária fiquem sempre visíveis sem cortes.
+- **Fim de Cortes e Textos Esmagados:**
+  - Botões de tamanho de pincel (`1px`, `2px`, `4px`), `Linha`/`Cheio`, Simetria, **`Pixel Perfeito`**, seletor de **Modo de Tinta (`Normal`, `Luz +`, `Somb -`, `Pont. 50`)** e **`Carimbo`** (com ícone nítido) agora têm largura confortável e zero truncamento.
+- **Modo Canhoto Desktop Corrigido:**
+  - Ajustada a inversão real das colunas de CSS Grid quando o Modo Canhoto está ativo.
+
 ## [3.4.0] - 2026-12-09
 ### Internacionalização Completa: Português (Brasil) & English (US) (Desktop & Mobile Android)
 - **Seletor Instantâneo de Idioma (`pt-BR` ↔ `en-US`) em 1 Clique:**

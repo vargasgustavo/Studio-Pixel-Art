@@ -1,6 +1,6 @@
 [package]
 name = "pixelforge-studio"
-version = "3.4.0"
+version = "3.4.1"
 description = "Studio Pixel Art — Plataforma desktop inteligente para criação, edição e animação de Pixel Art"
 authors = ["Studio Pixel Art Engineering"]
 edition = "2021"

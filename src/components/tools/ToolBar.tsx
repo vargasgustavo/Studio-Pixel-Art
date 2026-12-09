@@ -127,20 +127,25 @@ export const ToolBar: React.FC = () => {
   return (
     <aside className="pf-toolbar" aria-label={tr('Ferramentas de desenho', 'Drawing tools')}>
       <div className="pf-toolbar__group" role="group" aria-label={tr('Lista de ferramentas', 'Tools list')}>
-        {TOOL_DEFINITIONS.map((tool) => {
+        {TOOL_DEFINITIONS.map((tool, idx) => {
           const isSelected = activeTool === tool.id;
           const meta = TOOL_I18N[locale][tool.id];
+          const isLastOdd =
+            TOOL_DEFINITIONS.length % 2 === 1 && idx === TOOL_DEFINITIONS.length - 1;
           return (
             <button
               key={tool.id}
               type="button"
-              className={`pf-tool-btn ${isSelected ? 'pf-tool-btn--active' : ''}`}
+              className={`pf-tool-btn ${isSelected ? 'pf-tool-btn--active' : ''} ${
+                isLastOdd ? 'pf-tool-btn--wide' : ''
+              }`}
               onClick={() => setActiveTool(tool.id)}
               aria-pressed={isSelected}
               aria-label={`${meta.label} (${tool.shortcut})`}
               title={`${meta.label} [${tool.shortcut}] — ${meta.description}`}
             >
               <span className="pf-tool-btn__icon">{TOOL_ICON_MAP[tool.id]}</span>
+              {isLastOdd && <span className="pf-tool-btn__wide-label">{meta.label}</span>}
               <span className="pf-tool-btn__shortcut">{tool.shortcut}</span>
             </button>
           );
@@ -149,8 +154,8 @@ export const ToolBar: React.FC = () => {
 
       <div className="pf-toolbar__divider" />
 
-      <div className="pf-toolbar__brush" aria-label="Tamanho do pincel">
-        <span className="pf-toolbar__mini-label">Px</span>
+      <div className="pf-toolbar__brush" aria-label={tr('Tamanho do pincel', 'Brush size')}>
+        <span className="pf-toolbar__mini-label">{tr('Pincel', 'Brush')}</span>
         <div className="pf-brush-sizes">
           {[1, 2, 4].map((sz) => (
             <button
@@ -158,9 +163,9 @@ export const ToolBar: React.FC = () => {
               type="button"
               className={`pf-brush-btn ${brushSize === sz ? 'pf-brush-btn--active' : ''}`}
               onClick={() => setBrushSize(sz)}
-              title={`Tamanho de traço: ${sz}px`}
+              title={tr(`Tamanho de traço: ${sz}px`, `Stroke size: ${sz}px`)}
             >
-              {sz}
+              {sz}px
             </button>
           ))}
         </div>
@@ -196,7 +201,6 @@ export const ToolBar: React.FC = () => {
         <button
           type="button"
           className={`pf-brush-btn ${pixelPerfect ? 'pf-brush-btn--active' : ''}`}
-          style={{ width: '100%', marginTop: '4px', fontSize: '9.5px' }}
           onClick={togglePixelPerfect}
           aria-pressed={pixelPerfect}
           aria-label={tr('Alternar traço Pixel Perfeito', 'Toggle Pixel Perfect stroke')}
@@ -206,16 +210,15 @@ export const ToolBar: React.FC = () => {
             'Pixel Perfect Pencil [Alt+P]: automatically removes double L-corners on 1px strokes'
           )}
         >
-          {pixelPerfect ? tr('PP: Sim', 'PP: ON') : tr('P. Perf.', 'Pixel Perf')}
+          {pixelPerfect ? tr('Pixel Perf.: ON', 'Pixel Perf: ON') : tr('Pixel Perfeito', 'Pixel Perfect')}
         </button>
 
         <select
-          className="pf-select"
+          className="pf-select pf-toolbar__select"
           aria-label={tr('Modo de tinta do pincel', 'Brush ink mode')}
           data-testid="brush-ink-mode-select"
           value={brushInkMode}
           onChange={(e) => setBrushInkMode(e.target.value as BrushInkMode)}
-          style={{ width: '100%', marginTop: '4px', fontSize: '9.5px', padding: '2px 3px' }}
           title={tr(
             'Modo de Tinta: Normal, Luz +, Sombra -, Pontilhado 50% / 25% / 75%',
             'Ink Mode: Normal, Light +, Shade -, Dither 50% / 25% / 75%'
@@ -231,7 +234,6 @@ export const ToolBar: React.FC = () => {
         <button
           type="button"
           className={`pf-brush-btn ${hasCustomBrush ? 'pf-brush-btn--active' : ''}`}
-          style={{ width: '100%', marginTop: '4px', fontSize: '9px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}
           onClick={hasCustomBrush ? clearCustomBrush : captureSelectionAsCustomBrush}
           aria-pressed={hasCustomBrush}
           data-testid="custom-brush-btn"
@@ -247,7 +249,7 @@ export const ToolBar: React.FC = () => {
                 )
           }
         >
-          <Stamp size={10} />
+          <Stamp size={12} />
           <span>{hasCustomBrush ? tr('Carimbo ✓', 'Stamp ON') : tr('Carimbo', 'Stamp')}</span>
         </button>
 
@@ -391,78 +393,80 @@ export const ToolBar: React.FC = () => {
             type="button"
             className="pf-brush-btn"
             onClick={() => flipActiveTarget('horizontal')}
-            aria-label="Espelhar Horizontal"
-            title="Espelhar Horizontalmente (RF-034)"
+            aria-label={tr('Espelhar Horizontal', 'Flip Horizontal')}
+            title={tr('Espelhar Horizontalmente', 'Flip Horizontally')}
           >
-            <FlipHorizontal2 size={12} />
+            <FlipHorizontal2 size={14} />
           </button>
           <button
             type="button"
             className="pf-brush-btn"
             onClick={() => flipActiveTarget('vertical')}
-            aria-label="Espelhar Vertical"
-            title="Espelhar Verticalmente (RF-034)"
+            aria-label={tr('Espelhar Vertical', 'Flip Vertical')}
+            title={tr('Espelhar Verticalmente', 'Flip Vertically')}
           >
-            <FlipVertical2 size={12} />
+            <FlipVertical2 size={14} />
           </button>
           <button
             type="button"
             className="pf-brush-btn"
             onClick={() => rotateActiveTarget90('cw')}
-            aria-label="Rotacionar 90 graus"
-            title="Rotacionar 90° Horário (RF-035)"
+            aria-label={tr('Rotacionar 90 graus', 'Rotate 90 degrees')}
+            title={tr('Rotacionar 90° Horário', 'Rotate 90° Clockwise')}
           >
-            <RotateCw size={12} />
+            <RotateCw size={14} />
           </button>
           <button
             type="button"
             className="pf-brush-btn"
             onClick={() => applyAutoOutlineToActive(4)}
-            aria-label="Contorno Automático"
-            title="Aplicar Contorno Automático 1px com Cor Primária (RF-038)"
+            aria-label={tr('Contorno Automático', 'Auto Outline')}
+            title={tr('Aplicar Contorno Automático 1px com Cor Primária', 'Apply 1px Auto Outline with Primary Color')}
           >
-            <Shield size={12} />
+            <Shield size={14} />
           </button>
         </div>
       </div>
 
       <div className="pf-toolbar__divider" />
 
-      <div className="pf-color-wells" aria-label="Cores primária e secundária">
+      <div className="pf-color-wells" aria-label={tr('Cores primária e secundária', 'Primary and secondary colors')}>
         <div className="pf-color-wells__stack">
           <div
             className="pf-color-well pf-color-well--primary"
             style={{ backgroundColor: rgbaToCss(primaryColor) }}
-            title={`Cor Primária: ${rgbaToHex(primaryColor)}`}
-            aria-label={`Cor Primária ${rgbaToHex(primaryColor)}`}
+            title={`${tr('Cor Primária', 'Primary Color')}: ${rgbaToHex(primaryColor)}`}
+            aria-label={`${tr('Cor Primária', 'Primary Color')} ${rgbaToHex(primaryColor)}`}
           />
           <div
             className="pf-color-well pf-color-well--secondary"
             style={{ backgroundColor: rgbaToCss(secondaryColor) }}
-            title={`Cor Secundária: ${rgbaToHex(secondaryColor)}`}
-            aria-label={`Cor Secundária ${rgbaToHex(secondaryColor)}`}
+            title={`${tr('Cor Secundária', 'Secondary Color')}: ${rgbaToHex(secondaryColor)}`}
+            aria-label={`${tr('Cor Secundária', 'Secondary Color')} ${rgbaToHex(secondaryColor)}`}
           />
         </div>
-        <button
-          type="button"
-          className="pf-swap-colors-btn"
-          onClick={swapColors}
-          title="Inverter cor primária e secundária (X)"
-          aria-label="Inverter cores (X)"
-        >
-          <ArrowLeftRight size={13} />
-          <span>X</span>
-        </button>
-        <button
-          type="button"
-          className="pf-swap-colors-btn"
-          onClick={() => openHelpDialog('tools')}
-          title="Tutorial e explicação de todas as Ferramentas (F1)"
-          aria-label="Tutorial do painel lateral esquerdo"
-        >
-          <HelpCircle size={12} />
-          <span>?</span>
-        </button>
+        <div className="pf-color-wells__actions">
+          <button
+            type="button"
+            className="pf-swap-colors-btn"
+            onClick={swapColors}
+            title={tr('Inverter cor primária e secundária (X)', 'Swap primary and secondary colors (X)')}
+            aria-label={tr('Inverter cores (X)', 'Swap colors (X)')}
+          >
+            <ArrowLeftRight size={13} />
+            <span>X</span>
+          </button>
+          <button
+            type="button"
+            className="pf-swap-colors-btn"
+            onClick={() => openHelpDialog('tools')}
+            title={tr('Tutorial e explicação de todas as Ferramentas (F1)', 'Tools guide and tutorial (F1)')}
+            aria-label={tr('Tutorial do painel lateral esquerdo', 'Left toolbar guide')}
+          >
+            <HelpCircle size={13} />
+            <span>?</span>
+          </button>
+        </div>
       </div>
     </aside>
   );

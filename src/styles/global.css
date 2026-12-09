@@ -532,7 +532,7 @@ input[type='checkbox']:checked::before {
    ========================================================================== */
 .pf-workspace__main {
   display: grid;
-  grid-template-columns: 62px minmax(0, 1fr) clamp(268px, 27vw, 340px);
+  grid-template-columns: 124px minmax(0, 1fr) clamp(268px, 27vw, 340px);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -540,26 +540,51 @@ input[type='checkbox']:checked::before {
 }
 
 .pf-workspace[data-workspace-mode='assist'] .pf-workspace__main {
-  grid-template-columns: 62px minmax(0, 1fr) clamp(280px, 29vw, 360px);
+  grid-template-columns: 124px minmax(0, 1fr) clamp(280px, 29vw, 360px);
 }
 
 .pf-workspace[data-right-dock-collapsed='true'] .pf-workspace__main {
-  grid-template-columns: 62px minmax(0, 1fr);
+  grid-template-columns: 124px minmax(0, 1fr);
+}
+
+.pf-workspace[data-left-handed='true'] .pf-workspace__main {
+  grid-template-columns: clamp(268px, 27vw, 340px) minmax(0, 1fr) 124px;
+}
+
+.pf-workspace[data-left-handed='true'][data-right-dock-collapsed='true'] .pf-workspace__main {
+  grid-template-columns: minmax(0, 1fr) 124px;
+}
+
+.pf-workspace[data-left-handed='true'] .pf-toolbar {
+  order: 3;
+  border-right: none;
+  border-left: 1px solid var(--pf-border);
+}
+
+.pf-workspace[data-left-handed='true'] .pf-viewport {
+  order: 2;
+}
+
+.pf-workspace[data-left-handed='true'] .pf-right-dock {
+  order: 1;
+  border-left: none;
+  border-right: 1px solid var(--pf-border);
 }
 
 /* ==========================================================================
-   LEFT STUDIO TOOLBAR
+   LEFT STUDIO TOOLBAR (2-COLUMN PRO DOCK — 116PX)
    ========================================================================== */
 .pf-toolbar {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 5px 4px;
+  align-items: stretch;
+  padding: 8px 7px 10px;
   background: linear-gradient(180deg, var(--pf-bg-panel) 0%, var(--pf-bg-app) 100%);
   border-right: 1px solid var(--pf-border);
-  gap: 3px;
+  gap: 7px;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-width: thin;
   min-height: 0;
   z-index: 10;
 }
@@ -569,65 +594,85 @@ input[type='checkbox']:checked::before {
 }
 
 .pf-toolbar__group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
   width: 100%;
-  align-items: center;
   flex-shrink: 0;
 }
 
 .pf-tool-btn {
   position: relative;
-  width: 44px;
-  height: 27px;
+  width: 100%;
+  height: 34px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
+  gap: 5px;
+  padding: 0 4px;
+  background-color: var(--pf-bg-elevated);
+  border: 1px solid var(--pf-border-subtle);
+  border-radius: 7px;
   color: var(--pf-text-secondary);
   cursor: pointer;
+}
+
+.pf-tool-btn--wide {
+  grid-column: span 2;
+  height: 32px;
+  justify-content: center;
+  padding: 0 10px;
+}
+
+.pf-tool-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pf-tool-btn__wide-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pf-tool-btn:hover {
   background-color: var(--pf-bg-hover);
   color: var(--pf-text-primary);
-  border-color: var(--pf-border);
+  border-color: var(--pf-border-strong);
 }
 
 .pf-tool-btn--active {
-  background: linear-gradient(135deg, var(--pf-accent-soft) 0%, rgba(245, 158, 11, 0.06) 100%);
+  background: linear-gradient(135deg, var(--pf-accent-soft) 0%, rgba(245, 158, 11, 0.08) 100%);
   color: var(--pf-accent);
-  border-color: rgba(245, 158, 11, 0.55);
-  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.15);
-}
-
-.pf-tool-btn--active::before {
-  content: '';
-  position: absolute;
-  left: -4px;
-  top: 5px;
-  bottom: 5px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background-color: var(--pf-accent);
+  border-color: var(--pf-accent);
+  box-shadow:
+    inset 3px 0 0 var(--pf-accent),
+    0 2px 8px rgba(245, 158, 11, 0.16);
 }
 
 .pf-tool-btn__shortcut {
   position: absolute;
-  right: 3px;
-  bottom: 1px;
-  font-size: 8px;
+  right: 4px;
+  bottom: 2px;
+  font-size: 8.5px;
   font-weight: 700;
   font-family: 'JetBrains Mono', 'Consolas', monospace;
-  opacity: 0.78;
+  line-height: 1;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.pf-tool-btn--active .pf-tool-btn__shortcut {
+  opacity: 0.95;
 }
 
 .pf-toolbar__divider {
-  width: 40px;
+  width: 100%;
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--pf-border-strong), transparent);
   margin: 1px 0;
@@ -637,48 +682,57 @@ input[type='checkbox']:checked::before {
 .pf-toolbar__brush {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  align-items: stretch;
+  gap: 4px;
   width: 100%;
 }
 
 .pf-toolbar__mini-label {
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--pf-text-muted);
+  text-align: center;
 }
 
 .pf-brush-sizes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px;
-  width: 54px;
+  gap: 4px;
+  width: 100%;
 }
 
 .pf-toolbar__grid-2x2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  width: 54px;
+  gap: 4px;
+  width: 100%;
 }
 
 .pf-brush-btn {
   min-width: 0;
   width: 100%;
-  height: 20px;
-  padding: 0 2px;
+  height: 26px;
+  padding: 0 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  gap: 4px;
+  font-size: 10px;
   font-weight: 600;
   background-color: var(--pf-bg-elevated);
   border: 1px solid var(--pf-border);
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--pf-text-secondary);
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pf-brush-btn svg {
+  flex-shrink: 0;
 }
 
 .pf-brush-btn:hover {
@@ -694,28 +748,38 @@ input[type='checkbox']:checked::before {
   font-weight: 700;
 }
 
+.pf-toolbar .pf-toolbar__select {
+  width: 100%;
+  height: 26px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+
 .pf-color-wells {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   margin-top: auto;
-  padding-top: 2px;
+  padding-top: 4px;
+  width: 100%;
 }
 
 .pf-color-wells__stack {
   position: relative;
-  width: 38px;
-  height: 36px;
+  width: 48px;
+  height: 44px;
 }
 
 .pf-color-well {
   position: absolute;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   border: 2px solid var(--pf-text-primary);
-  border-radius: 5px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  border-radius: 7px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
 }
 
 .pf-color-well--primary {
@@ -731,18 +795,26 @@ input[type='checkbox']:checked::before {
   border: 2px solid var(--pf-cyan);
 }
 
+.pf-color-wells__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
 .pf-swap-colors-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  width: 46px;
-  padding: 2px 4px;
-  font-size: 9.5px;
-  font-weight: 600;
+  gap: 4px;
+  width: 100%;
+  height: 26px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
   background-color: var(--pf-bg-elevated);
   border: 1px solid var(--pf-border);
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--pf-text-secondary);
   cursor: pointer;
 }

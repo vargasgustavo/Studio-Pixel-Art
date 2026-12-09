@@ -71,10 +71,7 @@ export const App: React.FC = () => {
         visualIdentity="spirit"
       />
 
-      <main
-        className="pf-workspace__main"
-        style={leftHandedLayout ? { flexDirection: 'row-reverse' } : undefined}
-      >
+      <main className="pf-workspace__main">
         <ToolBar />
         <CanvasViewport />
         <RightDock />
