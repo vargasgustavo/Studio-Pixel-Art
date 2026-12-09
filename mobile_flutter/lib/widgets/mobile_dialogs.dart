@@ -235,6 +235,26 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     onTap: c.toggleLeftHandedMode,
                   ),
                   buildOptionTile(
+                    key: const Key('btn-mobile-customize-thumb-bar'),
+                    icon: Icons.tune_rounded,
+                    title: 'Personalizar Barra de Polegar (${c.thumbQuickActions.length})',
+                    subtitle: 'Escolha até 5 atalhos rápidos na lateral da tela',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_showCustomizeThumbBarDialog(context));
+                    },
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-options-open-help'),
+                    icon: Icons.menu_book_rounded,
+                    title: 'Central de Ajuda, Tutoriais & Gestos',
+                    subtitle: 'Manual completo v3.3, laboratório de gestos e novidades',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_showMobileHelpDialog(context));
+                    },
+                  ),
+                  buildOptionTile(
                     key: const Key('btn-mobile-compare-before'),
                     icon: Icons.compare,
                     title: 'Comparar Antes / Depois',
@@ -257,6 +277,81 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _showCustomizeThumbBarDialog(BuildContext context) async {
+    final selected = List<String>.from(c.thumbQuickActions);
+    const catalog = <(String id, String label)>[
+      ('undo', 'Desfazer'),
+      ('redo', 'Refazer'),
+      ('eyedropper', 'Conta-Gotas'),
+      ('eraser', 'Borracha'),
+      ('pencil', 'Lápis'),
+      ('alphaLock', 'Alpha Lock'),
+      ('swapColors', 'Trocar Cores'),
+      ('grid', 'Grade'),
+      ('onion', 'Onion Skin'),
+      ('clean', 'Limpar Jaggies'),
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text(
+            'Personalizar Barra de Polegar',
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Selecione de 1 a 5 atalhos para a barra flutuante (${selected.length}/5):',
+                  style: TextStyle(fontSize: 11, color: t.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final item in catalog)
+                      FilterChip(
+                        key: Key('thumb-opt-${item.$1}'),
+                        label: Text(item.$2, style: const TextStyle(fontSize: 10.5)),
+                        selected: selected.contains(item.$1),
+                        onSelected: (isSel) {
+                          setDialogState(() {
+                            if (isSel) {
+                              if (selected.length < 5) selected.add(item.$1);
+                            } else if (selected.length > 1) {
+                              selected.remove(item.$1);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const Key('btn-save-thumb-bar'),
+              onPressed: () {
+                c.setThumbQuickActions(selected);
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Salvar Barra'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1780,6 +1875,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.all(5),
@@ -1792,32 +1888,40 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: t.accent,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: t.turquoiseSoft,
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                        color: t.turquoise.withValues(alpha: 0.45)),
-                  ),
-                  child: Text(
-                    badge,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.bold,
-                      color: t.turquoise,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: t.accent,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: t.turquoiseSoft,
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                              color: t.turquoise.withValues(alpha: 0.45)),
+                        ),
+                        child: Text(
+                          badge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: t.turquoise,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -1938,6 +2042,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           final showImage = selectedHelpTab == 0 || selectedHelpTab == 3;
           final showTools = selectedHelpTab == 0 || selectedHelpTab == 4;
           final showAnim = selectedHelpTab == 0 || selectedHelpTab == 5;
+          final showProFinish = selectedHelpTab == 0 || selectedHelpTab == 6;
           final screen = MediaQuery.sizeOf(ctx);
           final dialogW = math.min(460.0, screen.width * 0.90);
           final dialogH =
@@ -1953,7 +2058,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Central de Ajuda & Tutoriais — PixelForge',
+                    'Central de Ajuda & Tutoriais — Studio Pixel Art',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.bold,
@@ -1977,9 +2082,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                           (0, 'Manual Completo'),
                           (1, 'Treinar Gestos (Ao Vivo)'),
                           (2, 'Gestos & Teclado'),
-                          (3, 'Imagem → Pixel & Gota'),
-                          (4, 'Pintura & Camadas'),
-                          (5, 'Animação & Arquivos'),
+                          (3, 'Foto → Pixel & #HEX'),
+                          (4, 'Pintura, Camadas & Cores'),
+                          (5, 'Animação, Áudio & Export'),
+                          (6, 'Pro: RotSprite & Luz 2D'),
                         ])
                           Padding(
                             padding: const EdgeInsets.only(right: 5),
@@ -2009,20 +2115,20 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                             if (showGestures)
                               buildTopicCard(
                                 icon: Icons.pinch_outlined,
-                                badge: 'Multi-Toque + Teclado',
+                                badge: 'Multi-Toque + Modo Canhoto',
                                 title:
-                                    '1. Gestos Multi-Toque (Pinça Focal, Pan 2 Dedos, Gota Ao Vivo & Teclado)',
+                                    '1. Gestos Multi-Toque, Barra de Polegar & Teclado Físico',
                                 summary:
                                     'Domine os gestos táteis sem sair do canvas — e pratique todos ao vivo na aba "Treinar Gestos":',
                                 steps: [
-                                  'Pinça com 2 Dedos (Abrir / Fechar): Amplia e reduz o Zoom (15% a 3200%) ancorado exatamente sob seus dedos. Arrastar 2 dedos juntos move o quadro (Pan) suavemente.',
-                                  'Toque Rápido com 2 Dedos: Desfaz a última ação (Undo) com vibração háptica (protegido contra acionamento acidental após pinça).',
-                                  'Toque Rápido com 3 Dedos: Refaz a ação (Redo).',
-                                  'Segurar e Deslizar 1 Dedo (Long-Press): Conta-gotas ao vivo que mostra o quadradinho da cor + #HEX em tempo real (captura do canvas OU da referência por baixo!).',
-                                  'Toque Duplo no Indicador de Zoom (%) ou no Modo Pan: Centraliza e ajusta o quadro inteiro na tela. Em tablets com teclado físico: B/P, E, I, G, M, V, X, K, Shift+G, Ctrl+Z/Y.',
+                                  'Pinça com 2 Dedos: amplia/reduz Zoom (15%–3200%) ancorado sob seus dedos; arrastar 2 dedos move o quadro (Pan).',
+                                  'Toque Rápido 2 Dedos = Desfazer (Undo) | Toque Rápido 3 Dedos = Refazer (Redo) com vibração háptica.',
+                                  'Segurar e Deslizar 1 Dedo (Long-Press): Conta-Gotas ao vivo com Lupa de Dedo 9×9 (captura do canvas ou da referência por baixo).',
+                                  'Barra de Polegar & Modo Canhoto: use os atalhos flutuantes na lateral e personalize até 5 botões ou mova a barra para a direita em Opções do Estúdio (⚙).',
+                                  'Teclado Físico (Tablets): B/P (Lápis), E (Borracha), I (Gota), G (Balde), D (Gradiente), C (Curva), Y (Polígono), T (Texto), Q (Laço), W (Varinha), M (Seleção), V (Mover), Ctrl+Shift+I (Inverter), Alt+I (Iso 2:1), Alt+P (Pixel Perfect), Alt+M (Tilemap 3×3).',
                                 ],
                                 tip:
-                                    'Use os botões de recolher Timeline e Painel Inferior no topo para liberar mais de 70% da tela para desenhar.',
+                                    'Use "Frames" e "Painel ↓" na barra de ferramentas para liberar mais de 70% da tela para desenhar.',
                                 tryLabel: 'Abrir Laboratório de Gestos →',
                                 onTryNow: () =>
                                     setDialogState(() => selectedHelpTab = 1),
@@ -2032,17 +2138,17 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                 icon: Icons.auto_fix_high,
                                 badge: 'Auto-Desenho + Paleta #HEX',
                                 title:
-                                    '2. Imagem → Pixel Art, Desenhar Direto no Quadro & Paleta #HEX',
+                                    '2. Foto → Pixel Art, Carimbo Ajustável, 3 Camadas & Paleta #HEX',
                                 summary:
-                                    'Importe fotos reais, veja todos os códigos #HEX da paleta convertida e desenhe a pixel art direto no quadro sem esforço:',
+                                    'Importe fotos reais, copie códigos #HEX da paleta convertida e desenhe a pixel art direto no quadro:',
                                 steps: [
-                                  'Paleta da Referência (#HEX): assim que importar uma foto, a faixa de cores mostra cada #RRGGBB e porcentagem. Toque para Cor Primária, segure para Cor Secundária (já copia o #HEX!) ou toque em "Copiar #HEX".',
-                                  'Desenhar no Quadro & 3 Camadas: toque em "Desenhar no Quadro" (Nova Camada, Mesclar na Ativa ou Substituir) ou "3 Camadas" para auto-separar em Contorno + Cores Base + Sombras & Luzes!',
-                                  'Auto-Desenhar (Animado) & Auto ao Importar: veja o estúdio pintar pixel por pixel (Traço → Base → Luzes ou Por Cor) com botão "Concluir" e Undo em 1 toque de 2 dedos, ou ative "Auto ao Importar: ON".',
-                                  'Conta-Gotas na Referência: toque na foto "Do Lado" ou use Long-Press sobre a guia "Por Baixo" para copiar cores (mesmo com camada bloqueada).',
+                                  'Paleta da Referência (#HEX): veja cada cor convertida com #RRGGBB e porcentagem. Toque = Primária, Segure = Secundária (e copia o #HEX!) ou toque em "Copiar #HEX".',
+                                  'Desenhar no Quadro & 3 Camadas: aplique em Nova Camada, Mesclar, Substituir ou "3 Camadas" (Contorno + Base + Sombras/Luzes), com Carimbo ajustável (25%–100%).',
+                                  'Auto-Desenhar (Animado) & Auto ao Importar: assista à pintura pixel a pixel (Ordem Artística ou Por Cor) com Undo único, ou ligue "Auto ao Importar: ON".',
+                                  'Conta-Gotas na Referência: toque na foto "Do Lado" ou segure 1 dedo sobre a guia "Por Baixo" para copiar cores (mesmo com camada bloqueada).',
                                 ],
                                 tip:
-                                    'Com "Ocultar Guia: ON", a imagem por baixo é ocultada após desenhar no quadro para a Borracha funcionar perfeitamente!',
+                                    'Com "Ocultar Guia: ON", a imagem por baixo é ocultada após desenhar para a Borracha funcionar perfeitamente!',
                                 tryLabel: 'Carregar Exemplo + Ver Paleta #HEX →',
                                 onTryNow: () {
                                   if (!c.hasReferenceImage) {
@@ -2055,19 +2161,19 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                             if (showTools)
                               buildTopicCard(
                                 icon: Icons.palette_outlined,
-                                badge: 'Seleção + Camadas + HEX',
+                                badge: 'Texto + Laço + Clipping + Paleta Viva',
                                 title:
-                                    '3. Seleção Retangular, Camadas Completas & Círculo Cromático',
+                                    '3. Ferramentas Pro, Camadas (Alpha Lock / Clipping) & 20 Paletas',
                                 summary:
-                                    'Paridade completa com o Desktop: edite regiões isoladas, mescle camadas com Blend Modes e crie harmonias de cor:',
+                                    'Paridade 100% com o Desktop: ferramentas vetoriais/seleção avançadas, máscara não-destrutiva e Paleta Viva:',
                                 steps: [
-                                  'Lupa de Dedo (Topo): mostra automaticamente uma lupa 9×9 ampliada no canto oposto ao dedo enquanto você desenha — nunca mais o dedo tampa o pixel!',
-                                  'Lápis Pixel Perfect & Tilemap 3×3 (Topo): ative Pixel Perfect para eliminar pixels duplos em "L" nas curvas e Tilemap 3×3 para criar pisos e texturas contínuas ao vivo.',
-                                  'Substituir Cor Global (Paleta): escolha o escopo (Camada, Frame ou Animação) e toque em "Trocar #HEX→#HEX" para recolorir tudo em 1 toque.',
-                                  'Exportação 1x–16x (Arquivos): exporte Frame PNG e GIF89a em até 16x Nearest-Neighbor com fundo transparente ou sólido — nítido no WhatsApp, Discord e Instagram!',
+                                  'Novas Ferramentas: Gradiente (Linear/Radial + Dither Bayer), Curva Bézier, Polígono Livre, Texto Pixel Art (fontes 3×5 e 5×7 com Borda/Sombra), Laço Livre e Varinha Mágica (com Tolerância e Inverter Seleção).',
+                                  'Modos de Tinta & Simetria: alterne Tinta (Normal, Luz +, Sombra -, Dither 25/50/75%), Pincel Carimbo, Pixel Perfect (PP) e Simetria até Radial 4× / 8× com eixo ajustável (◀ ▶ Centro).',
+                                  'Camadas Pro: ative Alpha Lock (gota — não borra fora), Clipping Mask (↳ — recorta pela camada abaixo), Pastas/Grupos (📁), Linked Cels (🔗) e Blend Modes (Multiply/Add/Overlay).',
+                                  '20 Paletas + Paleta Viva + Skins HSL: explore PICO-8, Sweetie 16, Endesga 32, Apollo, GameBoy Pocket, Resurrect 32, gere "+ Rampa 5/7", abra "Skins HSL" ou ative "Paleta Viva" para atualizar toda a animação ao vivo!',
                                 ],
                                 tip:
-                                    'Na aba Assistentes, escolha também a Direção da Luz (↖ ↑ ↗ ← →) antes de tocar em "Sombrear".',
+                                    'Na barra superior de Opções (⚙), ative também a Grade Isométrica (2:1) e o Editor de Mapa de Tiles!',
                                 tryLabel: 'Abrir Círculo Cromático →',
                                 onTryNow: () {
                                   Navigator.of(ctx).pop();
@@ -2075,19 +2181,44 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                   unawaited(_showChromaticWheelDialog(context));
                                 },
                               ),
+                            if (showProFinish)
+                              buildTopicCard(
+                                icon: Icons.auto_awesome,
+                                badge: 'RotSprite + Filtros + Normal Map 2D',
+                                title:
+                                    '4. RotSprite, Filtros Rápidos, Cleaner & Luz Dinâmica 2D',
+                                summary:
+                                    'Na aba "Foto & IA" (faixa Acabamento) e no Preview Ao Vivo, finalize sprites com qualidade profissional:',
+                                steps: [
+                                  'RotSprite (+15° / +45°) & Escala (125%): gire e redimensione sprites com upscale EPX preservando diagonais limpas sem borrar.',
+                                  'Filtros em 1 Toque: aplique Sombra Projetada (Drop Shadow), Brilho Externo (Glow) ou Borda Dupla (Sticker) com Undo instantâneo.',
+                                  'Limpar Órfãos/Jaggies: remove pixels isolados e suaviza cantos duplos em "L" automaticamente (mantendo blocos sólidos 2×2).',
+                                  'Luz Dinâmica 2D (Normal Map): ligue em Opções (⚙) → "Luz Dinâmica 2D", abra o Preview Ao Vivo e arraste o dedo sobre o sprite para testar a iluminação 2D!',
+                                ],
+                                tip:
+                                    'Use "Histórico Visual & Antes/Depois" em Opções (⚙) para pular para qualquer passo ou comparar versões.',
+                                tryLabel: 'Abrir Aba Foto & IA (Acabamento) →',
+                                onTryNow: () {
+                                  Navigator.of(ctx).pop();
+                                  _refreshUi(() {
+                                    _inspectorCollapsed = false;
+                                    _bottomInspectorTab = 2;
+                                  });
+                                },
+                              ),
                             if (showAnim)
                               buildTopicCard(
                                 icon: Icons.movie_creation_outlined,
-                                badge: 'Preview Ao Vivo + SAF',
+                                badge: 'Tween + Áudio + Game Dev + .pxbackup',
                                 title:
-                                    '4. Animação 2D, Preview Ao Vivo & Arquivos Reais no Celular',
+                                    '5. Animação, Áudio Waveform, Game Dev 1-Clique & Backup PC ↔ Celular',
                                 summary:
-                                    'Controle cada detalhe do timing da sua animação e salve arquivos reais no armazenamento Android:',
+                                    'Crie animações completas com áudio sincronizado e exporte pacotes prontos para Godot, Unity e Unreal:',
                                 steps: [
-                                  'Na Timeline, toque no ícone de relógio (ou no frame já selecionado) para ajustar a duração em ms, alterne Loop e Direção (→ Avanço, ← Reverso, ⇄ Ping-Pong).',
-                                  'Toque no ícone de vídeo na Timeline para abrir o Mini Painel Flutuante de Preview Ao Vivo (1x, 2x ou 4x) enquanto desenha!',
-                                  'No menu de Arquivos (ícone ⇅ no topo), salve arquivos reais via Android SAF: .pxforge, PNG, GIF89a, Spritesheet (PNG + JSON Godot/Unity) e Aseprite (.ase).',
-                                  'Use "Abrir .pxforge" ou "Importar .aseprite" para continuar projetos vindos do PC com total compatibilidade.',
+                                  'Timeline, Tweening & Áudio: gere 5 presets de Tweening/Partículas (Flutuar, Quicar, Pulso, Brilho, Fumaça), toque no ícone ♪ na Timeline para carregar áudio (.wav/.mp3) com Waveform e ajuste Loop/Ping-Pong.',
+                                  'Preview Ao Vivo com Cenários & CRT: alterne cenários (Grade/Dia/Noite/Caverna), filtro retrô CRT e Luz Dinâmica 2D nas Opções do Estúdio (⚙).',
+                                  'Pacote Game Dev (1 Clique) & Auto-Trim: em Arquivos (⇅), exporte de uma vez Spritesheet empacotado (Auto-Trim) + JSON + Normal Map 2D + GIF 4×, além de PNG 1x–16x, Timelapse GIF e Aseprite (.ase).',
+                                  'Galeria Visual & Backup (.pxbackup): salve projetos com miniatura na Galeria e use "Backup .pxbackup" / "Restaurar .pxbackup" para transferir suas criações e paletas entre PC e Celular!',
                                 ],
                                 tip:
                                     'O Autosave Atômico em Disco (CRC32) protege automaticamente sua sessão quando o app é minimizado.',

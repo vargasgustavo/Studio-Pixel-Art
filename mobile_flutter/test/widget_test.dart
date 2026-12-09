@@ -124,7 +124,7 @@ void main() {
       await tester.tap(find.byKey(const Key('btn-mobile-help')));
       await tester.pumpAndSettle();
       expect(
-        find.text('Central de Ajuda & Tutoriais — PixelForge'),
+        find.text('Central de Ajuda & Tutoriais — Studio Pixel Art'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('btn-close-mobile-help')));

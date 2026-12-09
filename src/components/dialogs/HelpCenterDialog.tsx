@@ -36,12 +36,16 @@ export interface HelpTopicEntry {
     | 'tool_eyedropper_ref'
     | 'tool_symmetry'
     | 'tool_selection'
+    | 'tool_text'
+    | 'tool_gradient'
     | 'sample_ref'
     | 'toggle_grid'
+    | 'open_tilemap_editor'
     | 'layers_tab'
     | 'palette_tab'
     | 'toggle_onion'
-    | 'open_files';
+    | 'open_files'
+    | 'open_history_panel';
   tryActionLabel?: string;
 }
 
@@ -54,49 +58,49 @@ const HELP_CATEGORIES: {
   {
     id: 'overview',
     label: '1. Visão Geral & Modos',
-    shortDesc: 'Fluxo de trabalho nos modos Draw, Animate e Assist, feedback HUD e tela inicial.',
+    shortDesc: 'Modos Desenhar, Animar e Foto → Pixel, Modo Canhoto, feedback HUD e tela inicial.',
     icon: <Sparkles size={14} />,
   },
   {
     id: 'tools',
-    label: '2. Ferramentas de Desenho',
-    shortDesc: 'Lápis, Borracha, Balde, Conta-Gotas, Formas Geométricas, Simetria e Seleção.',
+    label: '2. Ferramentas & Acabamento',
+    shortDesc: 'Lápis, Shading/Dither, Gradiente, Curva, Polígono, Texto Pixel, Laço, Varinha, RotSprite, Filtros e Cleaner.',
     icon: <Paintbrush size={14} />,
   },
   {
     id: 'image_conversion',
     label: '3. Imagem → Pixel Art & PDI',
-    shortDesc: 'Recorte proporcional sem distorção, remoção de fundo, dithering e extração de paleta.',
+    shortDesc: 'Recorte proporcional, remoção de fundo, Auto-Desenho animado, 3 Camadas e Paleta #HEX.',
     icon: <Crop size={14} />,
   },
   {
     id: 'grid_zoom',
-    label: '4. Grade, Alta Resolução & Zoom',
-    shortDesc: 'Grades de 16×16 a 1920×1080 células, Zoom Auto-Fit (10% a 6400%) e Expansão W×H.',
+    label: '4. Grade, Iso 2:1 & Tilemap',
+    shortDesc: 'Grades até 1920×1080, Grade Isométrica 2:1, Tilemap 3×3, Editor de Mapas, Histórico Visual e Antes/Depois.',
     icon: <Grid size={14} />,
   },
   {
     id: 'layers_palette',
-    label: '5. Camadas & Círculo Cromático',
-    shortDesc: 'Pilha de camadas, opacidade, 14 paletas curadas, Círculo Cromático HSV e harmonias.',
+    label: '5. Camadas, Clipping & Paleta Viva',
+    shortDesc: 'Alpha Lock, Clipping Mask, Pastas, Linked Cels, 20 Paletas, Paleta Viva, Skins HSL e Rampas.',
     icon: <Layers size={14} />,
   },
   {
     id: 'animation',
-    label: '6. Animação & Onion Skin',
-    shortDesc: 'Timeline quadro a quadro, Onion Skinning, tags e geradores de ciclos assistidos.',
+    label: '6. Animação, Áudio & Luz 2D',
+    shortDesc: 'Timeline, Onion Skin, Tweening/Partículas, Áudio Waveform, Preview Cenário/CRT e Normal Map com Luz 2D.',
     icon: <Film size={14} />,
   },
   {
     id: 'export_files',
-    label: '7. Arquivos, PNG & Sprite Sheet',
-    shortDesc: 'Formato nativo .pxforge (PC ↔ Mobile), PNG escalonado, GIF e Atlas para Engines.',
+    label: '7. Game Dev, Galeria & Backup',
+    shortDesc: 'Pacote Game Dev 1-Clique, Auto-Trim, GIF/Timelapse, .pxforge, Galeria Visual e Backup .pxbackup PC ↔ Celular.',
     icon: <FolderOpen size={14} />,
   },
   {
     id: 'shortcuts',
     label: '8. Mapa de Atalhos & FAQ',
-    shortDesc: 'Tabela visual completa de teclas de atalho no Desktop, gestos Mobile e solução de dúvidas.',
+    shortDesc: 'Tabela visual completa de teclas ABNT2 no Desktop, gestos Mobile, Barra de Polegar e FAQ.',
     icon: <Keyboard size={14} />,
   },
 ];
@@ -106,21 +110,27 @@ const SHORTCUT_GROUPS: {
   items: { keys: string[]; action: string; matchIds?: string[] }[];
 }[] = [
   {
-    title: 'Ferramentas de Pintura & Cor',
+    title: 'Ferramentas de Pintura, Vetor & Seleção',
     items: [
-      { keys: ['B', 'P'], action: 'Lápis Pixel (Bresenham)', matchIds: ['B', 'P'] },
+      { keys: ['B', 'P'], action: 'Lápis Pixel (Normal, Luz/Sombra, Dither, Carimbo)', matchIds: ['B', 'P'] },
       { keys: ['E'], action: 'Borracha (Transparência)', matchIds: ['E'] },
-      { keys: ['G'], action: 'Balde de Tinta (Flood Fill)', matchIds: ['G'] },
+      { keys: ['G'], action: 'Balde de Tinta (Flood Fill com Tolerância 0–64)', matchIds: ['G'] },
+      { keys: ['D'], action: 'Gradiente Pixel Art (Linear/Radial + Dither Bayer)', matchIds: ['D'] },
       { keys: ['I'], action: 'Conta-Gotas (Canvas + Referência Por Baixo / Do Lado)', matchIds: ['I'] },
       { keys: ['L'], action: 'Linha Reta com Preview', matchIds: ['L'] },
+      { keys: ['C'], action: 'Curva Bézier / Arco Pixelado (-100%..+100%)', matchIds: ['C'] },
       { keys: ['U'], action: 'Retângulo (Contorno / Cheio)', matchIds: ['U'] },
       { keys: ['O'], action: 'Elipse / Círculo', matchIds: ['O'] },
+      { keys: ['Y'], action: 'Polígono Livre (Contorno / Preenchido)', matchIds: ['Y'] },
+      { keys: ['T'], action: 'Texto Pixel Art (Fontes Bitmap 3×5 e 5×7 + Borda/Sombra)', matchIds: ['T'] },
       { keys: ['M'], action: 'Seleção Retangular', matchIds: ['M'] },
+      { keys: ['Q'], action: 'Laço Livre (Seleção Irregular Poligonal)', matchIds: ['Q'] },
+      { keys: ['W'], action: 'Varinha Mágica (Região Conectada + Tolerância)', matchIds: ['W'] },
       { keys: ['V'], action: 'Mover Pixels / Seleção', matchIds: ['V'] },
       { keys: ['X'], action: 'Inverter Cor Primária ↔ Secundária', matchIds: ['X'] },
       { keys: ['[', ']'], action: 'Diminuir / Aumentar Pincel (1px..16px, ABNT2 ok)', matchIds: ['[', ']', 'Ctrl+[', 'Ctrl+]'] },
       { keys: ['F'], action: 'Alternar Forma: Contorno ↔ Preenchida', matchIds: ['F'] },
-      { keys: ['S'], action: 'Ciclar Simetria (Off → H → V → 4x)', matchIds: ['S'] },
+      { keys: ['S'], action: 'Ciclar Simetria (Off → H → V → HV → Radial 4× → Radial 8×)', matchIds: ['S'] },
       { keys: ['Shift', 'O'], action: 'Contorno Automático 1px (Auto-Outline, ou Alt+O)', matchIds: ['Shift+O', 'Alt+O'] },
     ],
   },
@@ -152,6 +162,7 @@ const SHORTCUT_GROUPS: {
       { keys: ['Shift', 'Scroll'], action: 'Deslocar Quadro Horizontalmente (Pan X)' },
       { keys: ['Espaço', 'Arraste'], action: 'Mover o Quadro Livremente (Pan 2D)' },
       { keys: ['Shift', 'G'], action: 'Mostrar / Ocultar Grade de Pixels (ou # / Ctrl+\')', matchIds: ['Shift+G', '#', "'", "Ctrl+'"] },
+      { keys: ['Alt', 'I'], action: 'Ativar / Desativar Grade Isométrica (2:1)', matchIds: ['Alt+I'] },
       { keys: ['K'], action: 'Ativar / Desativar Onion Skinning', matchIds: ['K'] },
       { keys: ['Tab'], action: 'Recolher / Expandir Painel Lateral (ou Ctrl+\\)', matchIds: ['Tab', 'Ctrl+\\'] },
       { keys: ['Shift', 'T'], action: 'Recolher / Expandir Linha do Tempo (ou ~)', matchIds: ['Shift+T', '`', '~'] },
@@ -171,6 +182,7 @@ const SHORTCUT_GROUPS: {
       { keys: ['Ctrl', 'Z'], action: 'Desfazer Última Ação (Undo)', matchIds: ['Ctrl+Z'] },
       { keys: ['Ctrl', 'Y'], action: 'Refazer Ação (ou Ctrl+Shift+Z)', matchIds: ['Ctrl+Y', 'Ctrl+Shift+Z'] },
       { keys: ['Ctrl', 'A'], action: 'Selecionar Todo o Quadro', matchIds: ['Ctrl+A'] },
+      { keys: ['Ctrl', 'Shift', 'I'], action: 'Inverter Seleção Ativa', matchIds: ['Ctrl+Shift+I'] },
       { keys: ['Ctrl', 'D'], action: 'Limpar Seleção Ativa (ou Esc)', matchIds: ['Ctrl+D', 'Escape'] },
       { keys: ['Ctrl', 'C / X / V'], action: 'Copiar / Recortar / Colar Seleção', matchIds: ['Ctrl+C', 'Ctrl+X', 'Ctrl+V'] },
       { keys: ['Enter'], action: 'Reproduzir / Pausar Animação', matchIds: ['Enter'] },
@@ -186,35 +198,36 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
   {
     id: 'topic-modes',
     categoryId: 'overview',
-    title: 'Modos de Trabalho (Draw, Animate e Assist) & Feedbacks HUD',
+    title: 'Modos de Trabalho (Desenhar, Animar e Foto → Pixel), Modo Canhoto & Feedbacks HUD',
     shortcut: '1 / 2 / 3 / Tab',
     summary:
-      'O PixelForge Studio organiza o fluxo criativo em três modos sincronizados que operam sobre o mesmo documento em memória, com notificações visuais em tempo real (Toast HUD) para cada ação.',
+      'O Studio Pixel Art organiza o fluxo criativo em três modos sincronizados sobre o mesmo documento, com layout limpo, menu Visualizar ▾, Modo Canhoto (espelhar barra) e notificações visuais em tempo real (Toast HUD).',
     steps: [
-      'Pressione [1] ou clique em "Draw" no topo para focar na pintura pixel a pixel, camadas e paleta de cores.',
-      'Pressione [2] ou clique em "Animate" para focar na Linha do Tempo (Timeline), duração de frames e Onion Skinning.',
-      'Pressione [3] ou clique em "Assist" para destacar o Conversor de Imagem Real para Pixel Art e os Assistentes Inteligentes.',
-      'Observe o Toast Flutuante na base do canvas e a pílula da ferramenta ativa no topo do quadro: eles confirmam instantaneamente cada atalho, cor capturada ou alerta de camada bloqueada.',
+      'Pressione [1] ou clique em "Desenhar" no topo para focar no quadro, cores e camadas com a Linha do Tempo recolhida para maximizar a área de pintura.',
+      'Pressione [2] ou clique em "Animar" para expandir automaticamente a Linha do Tempo (Timeline), duração de frames, áudio waveform e Onion Skinning.',
+      'Pressione [3] ou clique em "Foto → Pixel" para abrir o Conversor de Imagem Real para Pixel Art e os Assistentes Inteligentes.',
+      'No menu "Visualizar ▾" no topo, ative Grade Isométrica 2:1, Tilemap 3×3, Editor de Mapa de Tiles, Histórico Visual & Antes/Depois ou "Modo Canhoto" (move a barra de ferramentas para o lado direito).',
     ],
     example:
-      'Desenhe seu personagem base no modo Draw [1], gere um ciclo de caminhada no modo Assist [3] e ajuste a duração de cada quadro no modo Animate [2].',
-    tips: 'Pressione [Tab] a qualquer momento para recolher o Painel Lateral direito e desenhar com o canvas ampliado.',
+      'Desenhe no modo Desenhar [1], converta uma foto em Foto → Pixel [3] e ajuste os quadros e áudio no modo Animar [2].',
+    tips: 'Pressione [Tab] para recolher o Painel Lateral direito e [Alt+T] para alternar entre Tema Escuro e Tema Claro.',
     tryActionId: 'mode_assist',
-    tryActionLabel: 'Abrir Modo Assist [3] →',
+    tryActionLabel: 'Abrir Modo Foto → Pixel [3] →',
   },
   {
     id: 'topic-boot-screen',
     categoryId: 'overview',
-    title: 'Tela de Inicialização com Emblema HD Estático e Progresso dos Módulos',
+    title: 'Tela de Inicialização HD, Boas-Vindas e Experiência 100% Local-First',
     summary:
-      'Na abertura do sistema (Desktop e Mobile), o emblema oficial 32×32 em alta definição do PixelForge Studio é exibido com o checklist e a barra contínua de inicialização dos subsistemas gráficos.',
+      'Na abertura do Studio Pixel Art (Desktop e Mobile), o emblema oficial HD em alta definição acompanha a inicialização instantânea dos módulos gráficos locais, sem exigir internet.',
     steps: [
-      'Acompanhe o carregamento dos 4 módulos (Motor Gráfico 2D, Ferramentas & Paletas, Conversor Imagem → Pixel Art e Timeline) ou clique em "Entrar no Estúdio Agora" para acessar imediatamente.',
-      'Para rever a tela de apresentação a qualquer momento, clique no emblema "PixelForge Studio" no canto superior esquerdo da barra superior.',
+      'Acompanhe o carregamento dos módulos ou clique em "Entrar no Estúdio Agora" para começar imediatamente.',
+      'Para rever a abertura a qualquer momento, clique no emblema "Studio Pixel Art" no canto superior esquerdo.',
+      'No canvas em branco, use a barra de boas-vindas com atalhos rápidos para Novo Projeto, Importar Foto ou abrir o Tour Guiado.',
     ],
     example:
-      'Ao iniciar um projeto ou clicar em "Novo" (Ctrl+N), o estúdio entrega um quadro 100% limpo e transparente (1 camada e 1 frame cru), pronto para sua arte.',
-    tips: 'A renderização é 100% local e determinística, sem depender de conexão com a internet.',
+      'Ao clicar em "Novo" (Ctrl+N), o estúdio entrega um quadro 100% limpo e transparente pronto para desenhar.',
+    tips: 'Todos os motores (PDI, RotSprite, Normal Map, GIF, Spritesheet e Backup .pxbackup) rodam localmente com privacidade total.',
   },
   {
     id: 'topic-pencil-eraser-fill',
@@ -272,6 +285,43 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     tips: 'Quando nenhuma seleção está ativa nas outras ferramentas, as Setas Esquerda/Direita navegam pelos frames e Cima/Baixo trocam a camada ativa!',
     tryActionId: 'tool_selection',
     tryActionLabel: 'Ativar Seleção Retangular [M] →',
+  },
+  {
+    id: 'topic-pro-brushes-gradient-text-lasso',
+    categoryId: 'tools',
+    title: 'Pincéis Pro (Shading, Dither, Carimbo), Gradiente, Curva, Polígono, Texto Pixel & Laço',
+    shortcut: 'D / C / Y / T / Q / W / Alt+P',
+    summary:
+      'Conjunto completo de ferramentas profissionais de Pixel Art: tinta inteligente de luz/sombra, dithering Bayer, pincel carimbo, gradientes pixelados, curvas Bézier, polígonos, fontes bitmap 3×5/5×7, laço livre e varinha mágica.',
+    steps: [
+      'Modos de Tinta & Carimbo (Barra Esquerda): troque entre Normal, Luz +, Sombra - (Shading Brush com Hue-Shifting), Dither 25%/50%/75%, ative Pixel Perfect [Alt+P] ou clique em "Carimbo" para transformar qualquer seleção em pincel personalizado.',
+      'Gradiente [D] & Curva Bézier [C]: arraste com preview ao vivo para preencher gradientes Lineares/Radiais (com Dither Bayer 4×4 ou sólido) e arcos Bézier com curvatura ajustável (-100% a +100%).',
+      'Polígono Livre [Y] & Texto Pixel Art [T]: desenhe polígonos irregulares (contorno ou preenchido) e carimbe textos nítidos com fontes bitmap 3×5 ou 5×7 (com Contorno 1px e Sombra opcionais).',
+      'Laço Livre [Q], Varinha Mágica [W] & Inverter Seleção [Ctrl+Shift+I]: selecione contornos irregulares a mão livre ou áreas conectadas (com tolerância 0–64 no Balde/Varinha) e inverta a seleção quando quiser editar o exterior.',
+    ],
+    example:
+      'Use Texto [T] com fonte 5×7 + Borda para criar títulos retrô ("START", "HP 99"), ou Gradiente [D] com Dither Bayer para céus de 16-bit.',
+    tips: 'A Simetria [S] agora também inclui Radial 4× e Radial 8× (Mandala) com eixo de simetria arrastável/customizável!',
+    tryActionId: 'tool_text',
+    tryActionLabel: 'Testar Texto Pixel [T] →',
+  },
+  {
+    id: 'topic-rotsprite-filters-cleaner',
+    categoryId: 'tools',
+    title: 'RotSprite Livre (-180°..+180°), Escala, Filtros Rápidos & Limpeza de Órfãos/Jaggies',
+    summary:
+      'No painel Assistentes → Criação ("RotSprite, Filtros & Limpeza Pro"), gire e redimensione sprites sem borrar pixels, aplique efeitos de acabamento em 1 clique e limpe serrilhados automaticamente.',
+    steps: [
+      'Rotação RotSprite (-180° a +180°): usa upscale EPX 4× + rotação precisa + downsample centralizado para girar espadas, braços e itens mantendo as bordas nítidas.',
+      'Redimensionar Seleção/Camada (25% a 300%): aumenta ou reduz a região selecionada via Nearest-Neighbor puro.',
+      'Filtros Rápidos em 1 Clique: aplique Sombra Projetada (Drop Shadow), Brilho Externo (Glow com a Cor Primária) ou Borda Dupla estilo Sticker (Primária + Secundária).',
+      'Limpar Pixels Órfãos & Serrilhados: remove pixels soltos isolados e suaviza cantos duplos em "L" (jaggies) automaticamente, preservando blocos sólidos 2×2.',
+    ],
+    example:
+      'Selecione uma espada com Laço [Q], gire +30° com RotSprite e aplique o filtro "Borda 2×" para gerar um ícone de inventário pronto para RPG!',
+    tips: 'Todas as operações de RotSprite, Escala, Filtros e Limpeza possuem Undo instantâneo no Ctrl+Z.',
+    tryActionId: 'tool_gradient',
+    tryActionLabel: 'Testar Gradiente [D] →',
   },
   {
     id: 'topic-image-crop-conversion',
@@ -344,96 +394,118 @@ export const HELP_TOPICS: readonly HelpTopicEntry[] = [
     tryActionLabel: 'Alternar Grade [Shift+G] →',
   },
   {
-    id: 'topic-layers-palettes',
-    categoryId: 'layers_palette',
-    title: 'Gestão de Camadas (Layers), Desbloqueio Rápido e Operações de Pilha',
-    shortcut: 'Shift+N / Ctrl+J / Ctrl+E',
+    id: 'topic-iso-tilemap-history',
+    categoryId: 'grid_zoom',
+    title: 'Grade Isométrica 2:1, Tilemap 3×3, Editor de Mapas & Histórico Visual Antes/Depois',
+    shortcut: 'Alt+I / Alt+M',
     summary:
-      'Organize sua arte em múltiplas camadas independentes com controle de opacidade, visibilidade, bloqueio contra edição acidental e mesclagem.',
+      'Recursos avançados de cenário e controle de revisão acessíveis pelo menu "Visualizar ▾" no topo do estúdio.',
     steps: [
-      'No painel "Camadas", use [+] (ou Shift+N) para criar camada, Renomear (duplo clique), Duplicar (Ctrl+J), Mesclar para Baixo (Ctrl+E), Mover Ordem, Ocultar (Olho) ou Bloquear (Cadeado).',
-      'Se tentar desenhar em uma camada bloqueada ou oculta, o sistema exibe um alerta no Toast HUD e um botão vermelho "Camada Bloqueada (Desbloquear)" no topo do canvas para liberá-la em 1 clique.',
-      'Ajuste a Opacidade (0% a 100%) no controle deslizante para criar efeitos de transparência, vidro, sombras ou rascunhos.',
+      'Grade Isométrica (2:1) [Alt+I]: sobrepõe linhas diagonais 2:1 perfeitas para desenhar blocos, casas e cenários de RPG tático.',
+      'Modo Tilemap 3×3 [Alt+M]: replica seu quadro em grade 3×3 em tempo real para conferir emendas de texturas contínuas (grama, água, tijolos).',
+      'Editor de Mapa de Tiles (Tilemap Painter): abra em Visualizar ▾ para pintar um mapa de fase completo usando os frames do seu projeto como tiles e gerar o mapa como novo documento.',
+      'Histórico Visual & Comparar Antes/Depois: abra a linha do tempo de ações para pular para qualquer passo anterior em 1 clique ou comparar o snapshot "Antes" sem perder o estado atual.',
     ],
     example:
-      'Crie uma camada separada acima do personagem com opacidade 65% para testar sombras e detalhes sem alterar os pixels da camada base.',
-    tips: 'Use as Setas para Cima/Baixo para alternar camadas, [Alt+V] para visibilidade e [Alt+L] para bloquear/desbloquear.',
+      'Desenhe 4 tiles (grama, pedra, água, caminho) em 4 frames e monte um mapa 8×8 completo no Editor de Mapa de Tiles em segundos.',
+    tips: 'Você pode salvar um novo snapshot "Antes" a qualquer momento dentro do painel de Histórico Visual.',
+    tryActionId: 'open_tilemap_editor',
+    tryActionLabel: 'Abrir Editor de Mapa de Tiles →',
+  },
+  {
+    id: 'topic-layers-palettes',
+    categoryId: 'layers_palette',
+    title: 'Camadas Pro: Alpha Lock, Clipping Mask (↳), Pastas, Linked Cels & Blend Modes',
+    shortcut: 'Shift+N / Ctrl+J / Ctrl+E',
+    summary:
+      'Organize sprites complexos com Trava de Transparência (Alpha Lock), Máscara de Recorte não-destrutiva (Clipping Mask), Pastas de Camadas, Células Vinculadas entre frames e 4 Blend Modes.',
+    steps: [
+      'No painel "Camadas", use [+] (Shift+N), Renomear (duplo clique), Duplicar (Ctrl+J), Mesclar Abaixo (Ctrl+E), Mover Ordem, Opacidade e Blend Modes (Normal, Multiply, Add, Overlay).',
+      'Alpha Lock (ícone Gota): trava a transparência da camada — pinte sombras, gradientes ou brilhos sem nunca borrar fora da silhueta já desenhada!',
+      'Clipping Mask (ícone ↳): recorta automaticamente uma camada superior pela silhueta opaca da camada base logo abaixo (ideal para sombras não-destrutivas em Multiply!).',
+      'Pastas / Grupos (ícone Pasta) & Linked Cels (ícone Corrente): agrupe camadas (ex.: Personagem, FX) para ocultar/exibir em bloco, ou vincule uma camada de fundo para sincronizar edições em todos os frames.',
+    ],
+    example:
+      'Crie a camada base do personagem, adicione uma camada "Sombras" acima com Blend Mode Multiply + Clipping Mask (↳) e pinte sombras livres sem sair do contorno!',
+    tips: 'Use Setas Cima/Baixo para trocar de camada, [Alt+V] para visibilidade e [Alt+L] para bloquear/desbloquear.',
     tryActionId: 'layers_tab',
     tryActionLabel: 'Abrir Painel de Camadas →',
   },
   {
     id: 'topic-color-wheel-palettes',
     categoryId: 'layers_palette',
-    title: 'Círculo Cromático Interativo (HSV), Harmonias em 1 Clique e 14 Paletas Curadas',
+    title: '20 Paletas Clássicas, Paleta Viva (Live Remap), Skins HSL, Rampas & Círculo HSV',
     shortcut: 'X / Alt+Clique',
     summary:
-      'Escolha entre 14 paletas clássicas de Pixel Art e consoles retrô ou crie qualquer matiz personalizado no Círculo Cromático HSV com sugestões automáticas de harmonia.',
+      'Explore 20 paletas curadas (incluindo PICO-8, Sweetie 16, Endesga 32, Apollo 24, GameBoy Pocket e Resurrect 32), gere rampas Hue-Shifting automáticas e remapeie cores da animação inteira ao vivo.',
     steps: [
-      'No seletor do painel "Paleta de Cores (14)", alterne entre PixelForge Master 16, PICO-8, Sweetie 16, Endesga 32, DawnBringer 16/32, Game Boy DMG, NES Classic, Cyberpunk Neon, Pastel Dreams, Outono Medieval, Oceano Abissal, Inferno Solar e Noir Monocromático.',
-      'No "Círculo Cromático & Cor Personalizada", escolha se deseja editar a Cor Primária ou Secundária e arraste diretamente na roda de matiz/saturação.',
-      'Ajuste os sliders de largura total de "Brilho / Luz (5% a 100%)" e "Saturação (0% a 100%)" abaixo do círculo ou clique no quadrado da cor para abrir o seletor nativo do sistema.',
-      'Clique nos 4 botões de "Harmonias Cromáticas (1 Clique)" (Compl., Anál. -, Anál. +, Luz/Som.) para aplicar cores harmônicas ou clique em "+ Salvar na Paleta".',
+      'No painel "Paleta de Cores", escolha entre 20 paletas profissionais ou importe/exporte arquivos .GPL, .PAL e .HEX.',
+      'Paleta Viva (Live Remap): ative o botão "Paleta Viva", clique em uma cor da paleta e altere o seletor ao lado — todos os pixels daquela cor em TODOS os frames e camadas mudam ao vivo!',
+      'Rampas Hue-Shifting (+ Rampa 5 / + Rampa 7) & Skins HSL: gere automaticamente rampas profissionais com sombras frias e luzes quentes, ou abra "Skins HSL" para recolorir Matiz/Saturação/Brilho de toda a animação.',
+      'No Círculo Cromático HSV, arraste para escolher matizes personalizados, ajuste Brilho/Saturação e use as 4 Harmonias em 1 clique.',
     ],
     example:
-      'Ao escolher um tom de azul para uma armadura no Círculo Cromático, clique na harmonia "Luz/Som." para obter instantaneamente o tom de sombreamento ideal e salve-o na paleta.',
-    tips: 'Você também pode importar e exportar paletas nos formatos padrão .GPL (GIMP/Aseprite), .PAL e .HEX, além de usar "Trocar Cor" e "Reduzir (8)".',
+      'Com a Paleta Viva ligada, mude a cor azul da armadura para vermelho e veja toda a animação de caminhada se transformar em um inimigo raro ao vivo!',
+    tips: 'Você também pode usar "Trocar Cor" (Camada, Frame ou Animação) e "Reduzir (8)" para simplificar paletas.',
     tryActionId: 'palette_tab',
-    tryActionLabel: 'Abrir Paletas & Círculo HSV →',
+    tryActionLabel: 'Abrir Paletas & Paleta Viva →',
   },
   {
     id: 'topic-animation-timeline',
     categoryId: 'animation',
-    title: 'Animação Frame a Frame, Onion Skinning e Ciclos Assistidos',
+    title: 'Animação 2D, Tweening/Partículas, Áudio Waveform & Preview Luz Dinâmica 2D / CRT',
     shortcut: 'Enter / K / , / . / Alt+N',
     summary:
-      'Crie animações 2D fluidas com controle individual de tempo por quadro (ms), visualização fantasma dos quadros vizinhos (Onion Skin) e geradores procedurais.',
+      'Crie animações quadro a quadro com Onion Skinning, gere movimentos automáticos (Tweening & Partículas), sincronize áudio (.wav/.mp3) com forma de onda e teste sprites com Cenários, filtro CRT e Luz Dinâmica 2D.',
     steps: [
-      'Na Linha do Tempo inferior, clique em "+ Novo Frame" (Alt+N) ou "Duplicar" (Alt+D) para adicionar quadros à animação.',
-      'Use [,] e [.] (ou Alt + Setas Esquerda/Direita) para navegar quadro a quadro, e [Enter] para dar Play/Pause.',
-      'Pressione [K] para ativar o Onion Skinning: o quadro anterior aparece em tom avermelhado e o posterior em tom ciano/esverdeado.',
-      'Na aba Assistentes → Animação, gere ciclos prontos (Idle, Walk, Run, Jump, Attack, Hit), crie quadros intermediários (+ In-Between) ou estabilize a linha dos pés.',
+      'Timeline & Áudio Waveform: adicione frames [Alt+N], duplique [Alt+D], ajuste ms por frame, crie Tags, ative Onion Skin [K] e clique em "+ Áudio" para visualizar a forma de onda (.wav/.mp3) sincronizada aos quadros.',
+      'Tweening & Partículas (Assistentes → Animação): gere de 4 a 12 frames automáticos com 5 presets (Flutuar, Quicar, Pulso, Brilho Metálico e Fumaça/Partículas), além de ciclos Idle/Walk/Run/Jump/Attack/Hit.',
+      'Preview em Cenário & Filtro CRT: no painel Preview (1x/2x/4x), teste o sprite sobre Grade, Dia, Noite ou Caverna e ligue o filtro retrô CRT com scanlines.',
+      'Luz Dinâmica 2D (Normal Map): clique em "Luz 2D" no painel Preview e passe o mouse sobre o sprite para iluminar o relevo gerado automaticamente em tempo real!',
     ],
     example:
-      'Desenhe seu personagem parado no Frame 1, selecione o template "Walk Cycle (Caminhada)" no Assistente de Animação e clique em "Gerar Ciclo" para criar os 4 quadros de caminhada automaticamente.',
-    tips: 'Crie Tags na Timeline (ex.: "idle", "run") para organizar e reproduzir sub-ciclos independentes. Use [Shift+T] para recolher/expandir a Timeline.',
+      'Desenhe uma poção mágica, gere 6 frames com o Tween "Flutuar", ative o cenário "Caverna" + "Luz 2D" no Preview e confira como o brilho reage à iluminação!',
+    tips: 'Use [Shift+T] para recolher ou expandir a Linha do Tempo rapidamente.',
     tryActionId: 'toggle_onion',
     tryActionLabel: 'Ativar Onion Skin [K] →',
   },
   {
     id: 'topic-export-persistence',
     categoryId: 'export_files',
-    title: 'Arquivos .pxforge (PC ↔ Mobile), PNG Escalonado, GIF e Sprite Sheets',
+    title: 'Pacote Game Dev 1-Clique, Auto-Trim, Normal Map, Galeria Visual & Backup .pxbackup',
     shortcut: 'Ctrl+S / Ctrl+O',
     summary:
-      'Salve seu projeto completo com todas as camadas e frames no formato nativo .pxforge (com verificação CRC32) ou exporte arte final para redes sociais e motores de jogos.',
+      'Exporte tudo o que uma engine 2D precisa em 1 clique, importe GIFs e Spritesheets fatiados, grave Timelapse GIF do processo criativo e leve seus projetos entre PC e Celular com .pxbackup.',
     steps: [
-      'Clique em "Arquivos" (Ctrl+O) para abrir a Central de Persistência e Exportação.',
-      'Salve em formato nativo (.pxforge) para preservar camadas, frames, tags e paletas, podendo transferir o projeto livremente entre o App Desktop Windows e o App Mobile Android.',
-      'Exporte o frame ativo em PNG com escala inteira perfeita (1x, 2x, 4x, 8x) sem borramento.',
-      'Exporte GIF Animado, Sequência PNG, arquivo compatível com Aseprite (.aseprite) ou Sprite Sheet (Atlas PNG + JSON para Godot 4, Unity 2D e Unreal Paper2D).',
+      'Galeria Visual (Meus Projetos): em "Exportar / Arquivos" (Ctrl+O), salve projetos com miniatura nítida para abrir, duplicar ou gerenciar rapidamente.',
+      'Pacote Game Dev (1 Clique) & Normal Map 2D: gera de uma só vez Spritesheet Empacotado (Auto-Trim sem bordas vazias) + JSON (Godot/Unity/Unreal) + Normal Map 2D (_normal.png) + GIF 4× + Manifesto.',
+      'PNG/GIF 1x–16x, Timelapse GIF & Importação: exporte PNG ou GIF89a com fundo transparente ou sólido, gere Timelapse GIF do seu histórico Undo, ou importe GIFs animados e Spritesheets fatiados (Cols × Linhas).',
+      'Backup Portátil PC ↔ Celular (.pxbackup): exporte sua Galeria Visual e paletas personalizadas em um único arquivo .pxbackup e restaure no aplicativo Android ou vice-versa!',
     ],
     example:
-      'Um sprite 32×32 exportado em PNG com escala 8x gera uma imagem nítida de 256×256px pronta para publicar sem perda de nitidez.',
-    tips: 'Na aba Assistentes → IA & Sistema, você pode acionar snapshots de Autosave instantâneos e medir a taxa de FPS do motor.',
+      'Clique em "Pacote Game Dev" e receba imediatamente o Atlas empacotado, JSON para Godot 4, Normal Map 2D para iluminação dinâmica e GIF 4× para divulgação.',
+    tips: 'O formato nativo .pxforge (Schema 2.0.0 com Zlib + CRC32) preserva camadas, Alpha Lock, Clipping Mask, pastas, frames, tags e imagem de referência.',
     tryActionId: 'open_files',
-    tryActionLabel: 'Abrir Central de Arquivos [Ctrl+O] →',
+    tryActionLabel: 'Abrir Exportar & Backup [Ctrl+O] →',
   },
   {
     id: 'topic-shortcuts-troubleshooting',
     categoryId: 'shortcuts',
-    title: 'Gestos Multi-Toque no Celular & Solução de Problemas Comuns (FAQ)',
+    title: 'Gestos Mobile, Barra de Polegar, Modo Canhoto & Solução de Problemas (FAQ)',
     shortcut: 'F1 / ?',
     summary:
-      'Guia de gestos táteis do aplicativo Android e respostas rápidas para as dúvidas mais frequentes durante a edição.',
+      'Guia de gestos táteis do Studio Pixel Art Mobile (Android) e respostas rápidas para as dúvidas mais comuns.',
     steps: [
-      'No App Mobile (Android): Use o movimento de Pinça com 2 Dedos (abrir/fechar) em qualquer lugar do palco para ampliar ou reduzir o Zoom (15% a 3200%) e mover o quadro simultaneamente.',
-      'No App Mobile (Android): Dê um Toque Rápido com 2 Dedos para Desfazer (Undo), Toque Rápido com 3 Dedos para Refazer (Redo), ou Segure 1 Dedo sobre o pixel (Long-Press) para acionar o Conta-Gotas Rápido.',
-      'FAQ 1 — "Por que não consigo pintar no quadro?": Verifique se a camada ativa está bloqueada ou oculta. Clique no botão vermelho "Camada Bloqueada (Desbloquear)" que aparece no topo do canvas.',
-      'FAQ 2 — "Por que a grade (#) não aparece em um quadro 1920×1080 em zoom baixo?": Por otimização visual (LOD), a grade de 1px aparece automaticamente quando o zoom é >= 400% (aproxime com + ou Scroll).',
+      'Gestos Mobile (Android): Pinça com 2 Dedos para Zoom/Pan focal; Toque Rápido com 2 Dedos = Undo; Toque Rápido com 3 Dedos = Redo; Segurar 1 Dedo = Conta-Gotas ao vivo (com Lupa de Dedo 9×9).',
+      'Barra de Polegar & Modo Canhoto (Mobile): a barra flutuante de acesso rápido (Undo, Conta-Gotas, Alpha Lock, Trocar Cores) pode ser personalizada e movida para o lado direito ativando o "Modo Canhoto" em Opções do Estúdio.',
+      'FAQ 1 — "Por que não consigo pintar?": verifique se a camada está bloqueada/oculta ou se o Alpha Lock / Clipping Mask está ativo impedindo pintura fora da silhueta.',
+      'FAQ 2 — "Por que a grade não aparece em zoom baixo?": por otimização visual (LOD), a grade de 1px ([Shift+G]) aparece automaticamente quando o zoom é >= 400%.',
     ],
     example:
-      'No celular, se você começar a apoiar o 1º dedo e logo em seguida colocar o 2º dedo para fazer pinça de zoom, o sistema cancela automaticamente o ponto inicial para nunca sujar sua arte!',
-    tips: 'Consulte abaixo a Tabela Visual Completa de Atalhos de Teclado do Desktop.',
+      'No celular, se você começar a apoiar o 1º dedo e colocar o 2º para pinça de zoom, o estúdio cancela o ponto inicial automaticamente para nunca sujar sua arte!',
+    tips: 'Use o Testador Interativo Ao Vivo abaixo para experimentar qualquer atalho de teclado (incluindo D, C, Y, T, Q, W e Ctrl+Shift+I).',
+    tryActionId: 'open_history_panel',
+    tryActionLabel: 'Abrir Histórico Visual →',
   },
 ];
 
@@ -446,67 +518,67 @@ const GUIDED_TOUR_STEPS: {
   keys: string[];
 }[] = [
   {
-    title: '1. Barra Superior Compacta e Modos de Trabalho',
+    title: '1. Barra Superior Limpa, Modos e Menu Visualizar',
     badge: 'Passo 1 de 7',
     description:
-      'No topo ficam as ações rápidas de Projeto (Novo, Arquivos, Salvar, Desfazer/Refazer), os 3 modos de fluxo (Draw [1], Animate [2], Assist [3]) e os botões de visualização (Grade [#], Onion Skin [K], Recolher Painéis [Tab] e Ajuda [F1]).',
-    actionHint: 'Dica: Passe o mouse sobre qualquer ícone para ver sua explicação e atalho de teclado.',
+      'No topo ficam Novo/Salvar/Undo, os 3 modos focados (Desenhar [1], Animar [2], Foto → Pixel [3]), o menu Visualizar ▾ (Grade, Iso 2:1, Tilemap, Histórico Visual, Antes/Depois e Modo Canhoto), Tema, Ajuda [F1] e Exportar.',
+    actionHint: 'Dica: Abra "Visualizar ▾" para ativar Grade Isométrica, Editor de Tiles ou Modo Canhoto.',
     highlightArea: 'TopMenuBar (Topo da Tela)',
-    keys: ['1', '2', '3', 'Ctrl+N', 'Ctrl+S'],
+    keys: ['1', '2', '3', 'Alt+I', 'Alt+T'],
   },
   {
-    title: '2. Ferramentas de Desenho, Geometria e Simetria',
+    title: '2. Ferramentas Pro: Gradiente, Curva, Polígono, Texto Pixel, Laço & Varinha',
     badge: 'Passo 2 de 7',
     description:
-      'Na barra vertical à esquerda estão o Lápis [B], Borracha [E], Conta-Gotas [I], Balde [G], Linha [L], Retângulo [U], Elipse [O], Seleção [M] e Mover [V], além do tamanho do pincel ([ e ]), Simetria [S], Forma Cheia [F] e inversão de cores [X].',
-    actionHint: 'Dica: Segure [Alt + Clique] no canvas a qualquer momento para capturar uma cor rapidamente.',
-    highlightArea: 'ToolBar (Coluna Esquerda)',
-    keys: ['B', 'E', 'G', 'I', 'X', '[ / ]', 'S'],
+      'Na barra de ferramentas estão Lápis [B], Borracha [E], Balde [G], Gradiente [D], Curva [C], Polígono [Y], Texto Pixel 3×5/5×7 [T], Laço [Q], Varinha [W], modos de tinta (Luz/Sombra, Dither, Carimbo) e Simetria até Radial 8× [S].',
+    actionHint: 'Dica: Ative Pixel Perfect [Alt+P] ou selecione uma área e clique em "Carimbo" para criar um pincel próprio.',
+    highlightArea: 'ToolBar (Barra de Ferramentas)',
+    keys: ['B', 'D', 'C', 'Y', 'T', 'Q', 'W', 'S'],
   },
   {
-    title: '3. Quadro de Pixel Art (16×16 até 1920×1080), Feedbacks HUD e Expansão W×H',
+    title: '3. Canvas até 1920×1080, RotSprite, Filtros Rápidos & Limpeza Pro',
     badge: 'Passo 3 de 7',
     description:
-      'O Canvas suporta desde micro-sprites 16×16 até grades Full HD 1920×1080 com Zoom Auto-Fit (10% a 6400%), cursor com a pegada real do pincel e Toast HUD flutuante na base confirmando cada ação!',
-    actionHint: 'Dica: Segure [Espaço] e arraste com o mouse para mover o quadro (Pan) ou clique em "Expandir / W×H".',
-    highlightArea: 'CanvasViewport (Centro)',
-    keys: ['+ / -', '0', 'Espaço+Arraste', '#'],
+      'Desenhe em grades de 16×16 até 1920×1080 com Zoom Auto-Fit, Expansão W×H e eixo de simetria arrastável. Nos Assistentes, use RotSprite (-180°..+180°), Escala, Filtros (Sombra, Glow, Borda 2×) e Limpar Órfãos/Jaggies!',
+    actionHint: 'Dica: Segure [Espaço] e arraste para mover o quadro (Pan) ou pressione [0] para centralizar.',
+    highlightArea: 'CanvasViewport & Assistentes',
+    keys: ['+ / -', '0', 'Shift+G', 'Alt+M'],
   },
   {
-    title: '4. Conversor de Imagem Real → Pixel Art com PDI Avançado',
+    title: '4. Foto → Pixel Art, Auto-Desenho Animado, 3 Camadas & Paleta #HEX',
     badge: 'Passo 4 de 7',
     description:
-      'No topo do painel direito, carregue qualquer foto real (PNG/JPG/WebP). Use o Enquadramento Proporcional sem distorção, os 5 Presets de 1 Clique, Remoção de Fundo pelas Bordas, Dithering e "Extrair Paleta"!',
-    actionHint: 'Dica: Posicione a referência "Do Lado", "Por Baixo" (mesa de luz) ou aplique como "+ Camada Editável".',
-    highlightArea: 'Imagem Real → Pixel Art (Destaque)',
-    keys: ['3', 'Ctrl+Z'],
+      'Na aba Foto → Pixel [3], converta qualquer imagem real sem distorção, copie códigos #HEX da paleta convertida e use "Desenhar no Quadro" [Alt+A] ou "Auto-Desenhar Animado" [Alt+Shift+A] com separação automática em 3 camadas!',
+    actionHint: 'Dica: Use o Conta-Gotas [I] clicando direto na imagem de referência ao lado ou por baixo.',
+    highlightArea: 'Foto → Pixel (Referência PDI)',
+    keys: ['3', 'Alt+A', 'Alt+Shift+A', 'I'],
   },
   {
-    title: '5. Camadas, 14 Paletas Curadas e Círculo Cromático HSV',
+    title: '5. Camadas (Alpha Lock, Clipping Mask, Pastas) & 20 Paletas + Paleta Viva',
     badge: 'Passo 5 de 7',
     description:
-      'Gerencie a pilha de Camadas (opacidade, bloqueio, duplicação e mesclagem) e explore as 14 paletas clássicas ou o Círculo Cromático interativo com sliders de Brilho/Saturação em largura total e 4 Harmonias em 1 clique.',
-    actionHint: 'Dica: Pressione [Tab] se quiser recolher o painel lateral e desenhar em tela cheia.',
-    highlightArea: 'RightDock (Camadas & Cores)',
+      'Use Alpha Lock (gota), Clipping Mask não-destrutiva (↳), Pastas de Camadas e Linked Cels. Em Cores, explore 20 paletas (PICO-8, Sweetie 16, Endesga 32...), Paleta Viva (Live Remap), Rampas 5/7 e Skins HSL!',
+    actionHint: 'Dica: Ligue "Paleta Viva" para editar uma cor e atualizar a animação inteira em tempo real.',
+    highlightArea: 'RightDock (Cores & Camadas)',
     keys: ['Tab', 'Shift+N', 'Ctrl+J', 'Ctrl+E'],
   },
   {
-    title: '6. Linha do Tempo (Timeline), Frames e Onion Skinning',
+    title: '6. Timeline, Áudio Waveform, Tweening & Preview com Luz Dinâmica 2D / CRT',
     badge: 'Passo 6 de 7',
     description:
-      'Na parte inferior você adiciona, duplica e reordena quadros de animação, ajusta a duração em milissegundos (ms), cria Tags de ciclo e ativa o Onion Skin [K] para enxergar os quadros anterior e seguinte.',
-    actionHint: 'Dica: Pressione [Enter] para testar a animação em tempo real ou [,] e [.] para avançar quadro a quadro.',
-    highlightArea: 'TimelinePanel (Rodapé)',
-    keys: ['Enter', 'K', ',', '.', 'Alt+N'],
+      'Crie animações com Onion Skin [K], 5 presets de Tweening/Partículas (Flutuar, Quicar, Pulso, Brilho, Fumaça), faixa de Áudio (.wav/.mp3 com Waveform) e teste no Preview com Cenários (Dia/Noite/Caverna), CRT e Luz Dinâmica 2D!',
+    actionHint: 'Dica: No Preview, clique em "Luz 2D" e mova o mouse sobre o sprite para ver o Normal Map reagindo à luz.',
+    highlightArea: 'Timeline & Preview 2D',
+    keys: ['Enter', 'K', ',', '.', 'Alt+N', 'Shift+T'],
   },
   {
-    title: '7. Telemetria em Tempo Real e Central de Ajuda (F1)',
+    title: '7. Pacote Game Dev 1-Clique, Galeria Visual & Backup PC ↔ Celular (.pxbackup)',
     badge: 'Passo 7 de 7',
     description:
-      'A barra de status inferior mostra as coordenadas exatas (X, Y) da célula sob o cursor, a memória de histórico Undo/Redo e o botão rápido "F1: Ajuda" para consultar a documentação e o mapa de atalhos quando precisar.',
-    actionHint: 'Você concluiu o Tour! Clique em "Concluir Tour" ou abra a Central de Ajuda para explorar os tutoriais.',
-    highlightArea: 'StatusBar & Central de Ajuda',
-    keys: ['F1', '?'],
+      'Em Exportar [Ctrl+O], salve na Galeria Visual, exporte o Pacote Game Dev (Sheet Auto-Trim + JSON + Normal Map + GIF 4×), Timelapse GIF ou faça Backup .pxbackup para levar suas artes e paletas entre Windows e Android!',
+    actionHint: 'Você concluiu o Tour do Studio Pixel Art! Pressione F1 sempre que quiser consultar o manual completo.',
+    highlightArea: 'Exportar, Galeria & Ajuda',
+    keys: ['Ctrl+O', 'Ctrl+S', 'F1'],
   },
 ];
 
@@ -529,6 +601,8 @@ export const HelpCenterDialog: React.FC = () => {
   const setRightDockTab = useEditorStore((s) => s.setRightDockTab);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
   const setPersistenceModalOpen = useEditorStore((s) => s.setPersistenceModalOpen);
+  const setTilemapEditorOpen = useEditorStore((s) => s.setTilemapEditorOpen);
+  const setHistoryPanelOpen = useEditorStore((s) => s.setHistoryPanelOpen);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [viewAllCategories, setViewAllCategories] = useState(false);
@@ -553,12 +627,21 @@ export const HelpCenterDialog: React.FC = () => {
       case 'tool_selection':
         setActiveTool('select_rect');
         break;
+      case 'tool_text':
+        setActiveTool('text');
+        break;
+      case 'tool_gradient':
+        setActiveTool('gradient');
+        break;
       case 'sample_ref':
         setWorkspaceMode('assist');
         loadSampleReferenceImage('portrait', 'both');
         break;
       case 'toggle_grid':
         toggleGrid();
+        break;
+      case 'open_tilemap_editor':
+        setTilemapEditorOpen(true);
         break;
       case 'layers_tab':
         setWorkspaceMode('draw');
@@ -574,6 +657,9 @@ export const HelpCenterDialog: React.FC = () => {
         break;
       case 'open_files':
         setPersistenceModalOpen(true);
+        break;
+      case 'open_history_panel':
+        setHistoryPanelOpen(true);
         break;
     }
   };
@@ -700,7 +786,7 @@ export const HelpCenterDialog: React.FC = () => {
                 <BookOpen size={17} />
                 <div>
                   <h2 id="pf-help-center-title" className="pf-modal__title" style={{ fontSize: '14px' }}>
-                    Central de Ajuda, Tutoriais & Manual do PixelForge Studio
+                    Central de Ajuda, Tutoriais & Manual do Studio Pixel Art
                   </h2>
                 </div>
               </div>
@@ -744,7 +830,7 @@ export const HelpCenterDialog: React.FC = () => {
                     type="text"
                     className="pf-input"
                     style={{ width: '100%', paddingLeft: '34px', paddingRight: '70px', height: '32px', fontSize: '12px' }}
-                    placeholder="Pesquisar ferramentas, atalhos, conversão 1920×1080 → 40×56, círculo cromático, pinça, animação..."
+                    placeholder="Pesquisar RotSprite, Normal Map, Paleta Viva, Clipping Mask, Texto Pixel, Laço, 1920×1080, atalhos..."
                     aria-label="Pesquisar funcionalidades, ferramentas ou atalhos"
                     data-testid="help-search-input"
                     value={searchQuery}
@@ -905,7 +991,7 @@ export const HelpCenterDialog: React.FC = () => {
                       ) : viewAllCategories ? (
                         <>
                           <BookOpen size={15} />
-                          <span>Manual Completo do PixelForge Studio ({HELP_TOPICS.length} Tópicos)</span>
+                          <span>Manual Completo do Studio Pixel Art ({HELP_TOPICS.length} Tópicos)</span>
                         </>
                       ) : (
                         <>
@@ -1175,7 +1261,7 @@ export const HelpCenterDialog: React.FC = () => {
                               </>
                             )
                           ) : (
-                            'Ex.: B, P, I, Shift+G (Grade), Shift+T (Timeline), Shift+O (Outline), Alt+R (Referência), Ctrl+Z...'
+                            'Ex.: B, D (Gradiente), C (Curva), Y (Polígono), T (Texto), Q (Laço), W (Varinha), Shift+G, Alt+I, Ctrl+Shift+I...'
                           )}
                         </span>
                       </div>
@@ -1304,7 +1390,7 @@ export const HelpCenterDialog: React.FC = () => {
       {isGuidedTourOpen && (
         <div
           role="region"
-          aria-label="Tour Guiado Interativo do PixelForge Studio"
+          aria-label="Tour Guiado Interativo do Studio Pixel Art"
           data-testid="guided-tour-overlay"
           style={{
             position: 'fixed',

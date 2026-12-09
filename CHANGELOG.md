@@ -2,6 +2,18 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.3.1] - 2026-12-09
+### Atualização Completa da Central de Ajuda, Tutoriais, Tour Guiado, Mapa de Atalhos & Configurações (Desktop & Mobile Android)
+- **Central de Ajuda & Manual Desktop (`HelpCenterDialog.tsx`):**
+  - Marca 100% unificada para **`Studio Pixel Art`** em cabeçalhos, manual e Tour Guiado (7 Passos).
+  - Novos capítulos detalhados e ações interativas ("Testar Agora") cobrindo todas as novidades da série `v3.1–v3.3`: Pincéis Pro (*Shading*, *Dither*, Carimbo), Gradiente (`D`), Curva Bézier (`C`), Polígono (`Y`), Texto Pixel (`T`), Laço (`Q`), Varinha (`W`), RotSprite, Filtros Rápidos, Cleaner, Grade Isométrica 2:1 (`Alt+I`), Editor de Mapa de Tiles, Histórico Visual & Antes/Depois, Alpha Lock, Clipping Mask (`↳`), Pastas, Linked Cels, 20 Paletas, Paleta Viva, Skins HSL, Rampas, Tweening, Áudio Waveform, Luz Dinâmica 2D (Normal Map), Pacote Game Dev 1-Clique, Backup `.pxbackup` e Modo Canhoto.
+  - Testador Interativo de Atalhos atualizado com todos os novos atalhos ABNT2 e acesso direto à Central de Ajuda no menu `Visualizar ▾`.
+- **Central de Ajuda & Configurações Mobile (`mobile_dialogs.dart`):**
+  - Cabeçalho atualizado para **`Central de Ajuda & Tutoriais — Studio Pixel Art`** com 7 abas organizadas (incluindo nova aba dedicada **`Pro: RotSprite & Luz 2D`**).
+  - Novo diálogo **`Personalizar Barra de Polegar`** (1 a 5 atalhos configuráveis) e acesso direto à **Central de Ajuda & Tutoriais** dentro de **Opções do Estúdio (`⚙`)**.
+- **Documentação (`docs/SHORTCUTS.md`):**
+  - Guia de atalhos e gestos multi-toque atualizado para o `Studio Pixel Art v3.3.1`.
+
 ## [3.3.0] - 2026-12-09
 ### Mega Atualização Pro — Texto Pixel, Laço/Polígono, RotSprite, Filtros Rápidos, Normal Map 2D + Luz Dinâmica, Paleta Viva, Cleaner, Pastas & Clipping Mask, Áudio Waveform, Game Dev 1-Clique, Backup PC ↔ Celular & Modo Canhoto (Desktop & Mobile Android)
 - **Ferramenta Texto Pixel Art (`T`) com Fontes *Bitmap* Embutidas:**

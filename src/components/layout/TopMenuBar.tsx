@@ -421,13 +421,28 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 role="menuitem"
                 className="pf-popover-item"
                 onClick={() => {
+                  openHelpDialog('overview');
+                  setViewMenuOpen(false);
+                }}
+                data-testid="topbar-menu-help-btn"
+              >
+                <HelpCircle size={13} />
+                <span>Central de Ajuda & Tutoriais</span>
+                <kbd className="pf-kbd">F1</kbd>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pf-popover-item"
+                onClick={() => {
                   startGuidedTour(0);
                   setViewMenuOpen(false);
                 }}
                 data-testid="start-guided-tour-btn"
               >
                 <Compass size={13} />
-                <span>Tour Guiado (1 min)</span>
+                <span>Tour Guiado (7 Passos)</span>
               </button>
             </div>
           )}

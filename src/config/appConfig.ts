@@ -10,7 +10,7 @@ export interface ApplicationIdentityConfig {
 export const DEFAULT_APP_CONFIG: ApplicationIdentityConfig = {
   appName: 'Studio Pixel Art',
   shortName: 'Studio Pixel Art',
-  version: '3.3.0',
+  version: '3.3.1',
   nativeProjectExtension: '.pxforge',
   schemaVersion: '2.0.0',
   defaultLocale: 'pt-BR',

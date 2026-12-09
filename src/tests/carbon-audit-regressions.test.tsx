@@ -1006,4 +1006,29 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     });
     expect(useEditorStore.getState().leftHandedLayout).toBe(true);
   });
+
+  it('Central de Ajuda, Tutoriais, Atalhos e Configurações v3.3.1 Desktop refletem Studio Pixel Art e todas as novidades', () => {
+    render(<App />);
+    // Abre Central de Ajuda pelo menu Visualizar -> Central de Ajuda & Tutoriais
+    fireEvent.click(screen.getByTestId('topbar-view-menu-btn'));
+    fireEvent.click(screen.getByTestId('topbar-menu-help-btn'));
+    expect(screen.getByTestId('help-center-dialog')).toBeInTheDocument();
+    expect(screen.getByText(/Central de Ajuda, Tutoriais & Manual do Studio Pixel Art/i)).toBeInTheDocument();
+
+    // Pesquisa pelas novas funcionalidades v3.3 (RotSprite, Normal Map, Paleta Viva, Clipping Mask)
+    const searchInput = screen.getByTestId('help-search-input');
+    fireEvent.change(searchInput, { target: { value: 'RotSprite' } });
+    expect(screen.getByTestId('help-topics-container').textContent).toMatch(/RotSprite/i);
+    fireEvent.change(searchInput, { target: { value: 'Paleta Viva' } });
+    expect(screen.getByTestId('help-topics-container').textContent).toMatch(/Paleta Viva/i);
+    fireEvent.change(searchInput, { target: { value: '' } });
+
+    // Testa novos atalhos (T -> Texto Pixel, D -> Gradiente, Q -> Laço) no Testador Ao Vivo
+    fireEvent.click(screen.getByTestId('help-category-tab-shortcuts'));
+    const testerBox = screen.getByTestId('shortcut-live-tester');
+    fireEvent.keyDown(testerBox, { key: 't' });
+    expect(testerBox.textContent).toMatch(/Texto Pixel Art/i);
+    fireEvent.keyDown(testerBox, { key: 'd' });
+    expect(testerBox.textContent).toMatch(/Gradiente Pixel Art/i);
+  });
 });

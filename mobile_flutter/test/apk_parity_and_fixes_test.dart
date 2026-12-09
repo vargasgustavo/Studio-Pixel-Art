@@ -990,5 +990,55 @@ void main() {
       expect(ctrl.thumbQuickActions.length, equals(3));
       ctrl.executeThumbQuickAction('swapColors');
     });
+
+    testWidgets(
+        'Ajuda, Tutoriais & Configurações v3.3.1 Mobile: Opções do Estúdio personaliza Barra de Polegar e abre Manual Studio Pixel Art atualizado',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      // 1. Abre Opções do Estúdio (Configurações) e personaliza a Barra de Polegar
+      final moreBtn = find.byKey(const Key('btn-mobile-more-menu'));
+      await tester.ensureVisible(moreBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(moreBtn);
+      await tester.pumpAndSettle();
+      final thumbCfg = find.byKey(const Key('btn-mobile-customize-thumb-bar'));
+      await tester.ensureVisible(thumbCfg);
+      await tester.pumpAndSettle();
+      await tester.tap(thumbCfg);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('thumb-opt-clean')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn-save-thumb-bar')));
+      await tester.pumpAndSettle();
+      expect(ctrl.thumbQuickActions, contains('clean'));
+
+      // 2. Abre a Central de Ajuda diretamente das Opções do Estúdio e verifica aba Pro v3.3
+      await tester.ensureVisible(moreBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(moreBtn);
+      await tester.pumpAndSettle();
+      final helpFromOptions = find.byKey(const Key('btn-options-open-help'));
+      await tester.ensureVisible(helpFromOptions);
+      await tester.pumpAndSettle();
+      await tester.tap(helpFromOptions);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Central de Ajuda & Tutoriais — Studio Pixel Art'),
+          findsOneWidget);
+      final proTab = find.byKey(const Key('mobile-help-tab-6'));
+      await tester.ensureVisible(proTab);
+      await tester.tap(proTab);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('RotSprite'), findsWidgets);
+
+      await tester.tap(find.byKey(const Key('btn-close-mobile-help')));
+      await tester.pumpAndSettle();
+    });
   });
 }
