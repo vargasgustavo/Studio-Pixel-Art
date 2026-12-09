@@ -26,7 +26,9 @@ import {
 import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
 import type { BrushInkMode } from '../../core/raster/proTools';
 import type { SymmetryMode } from '../../core/raster/transforms';
+import { TOOL_I18N } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS, type ToolId } from '../../core/types';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 
 const TOOL_ICON_MAP: Record<ToolId, React.ReactNode> = {
@@ -64,16 +66,17 @@ const SYMMETRY_LABELS: Record<SymmetryMode, string> = {
   radial8: 'Rad8',
 };
 
-const INK_MODES: { id: BrushInkMode; label: string; title: string }[] = [
-  { id: 'normal', label: 'Normal', title: 'Tinta padrão do Lápis' },
-  { id: 'shade_lighten', label: 'Luz +', title: 'Shading Brush: clareia pela rampa / Hue-Shift quente' },
-  { id: 'shade_darken', label: 'Somb -', title: 'Shading Brush: escurece pela rampa / Hue-Shift frio' },
-  { id: 'dither_50', label: 'Dith 50', title: 'Pincel de Dithering 50% (Xadrez entre Primária e Secundária)' },
-  { id: 'dither_25', label: 'Dith 25', title: 'Pincel de Dithering 25% (Bayer 4×4)' },
-  { id: 'dither_75', label: 'Dith 75', title: 'Pincel de Dithering 75% (Bayer 4×4)' },
+const INK_MODES: { id: BrushInkMode; labelPt: string; labelEn: string }[] = [
+  { id: 'normal', labelPt: 'Normal', labelEn: 'Normal' },
+  { id: 'shade_lighten', labelPt: 'Luz +', labelEn: 'Light +' },
+  { id: 'shade_darken', labelPt: 'Somb -', labelEn: 'Shade -' },
+  { id: 'dither_50', labelPt: 'Pont. 50', labelEn: 'Dith 50' },
+  { id: 'dither_25', labelPt: 'Pont. 25', labelEn: 'Dith 25' },
+  { id: 'dither_75', labelPt: 'Pont. 75', labelEn: 'Dith 75' },
 ];
 
 export const ToolBar: React.FC = () => {
+  const { locale, tr } = useI18n();
   const activeTool = useEditorStore((s) => s.activeTool);
   const brushSize = useEditorStore((s) => s.brushSize);
   const brushInkMode = useEditorStore((s) => s.brushInkMode);
@@ -122,10 +125,11 @@ export const ToolBar: React.FC = () => {
   };
 
   return (
-    <aside className="pf-toolbar" aria-label="Ferramentas de desenho">
-      <div className="pf-toolbar__group" role="group" aria-label="Lista de ferramentas">
+    <aside className="pf-toolbar" aria-label={tr('Ferramentas de desenho', 'Drawing tools')}>
+      <div className="pf-toolbar__group" role="group" aria-label={tr('Lista de ferramentas', 'Tools list')}>
         {TOOL_DEFINITIONS.map((tool) => {
           const isSelected = activeTool === tool.id;
+          const meta = TOOL_I18N[locale][tool.id];
           return (
             <button
               key={tool.id}
@@ -133,8 +137,8 @@ export const ToolBar: React.FC = () => {
               className={`pf-tool-btn ${isSelected ? 'pf-tool-btn--active' : ''}`}
               onClick={() => setActiveTool(tool.id)}
               aria-pressed={isSelected}
-              aria-label={`${tool.label} (${tool.shortcut})`}
-              title={`${tool.label} [${tool.shortcut}] — ${tool.description}`}
+              aria-label={`${meta.label} (${tool.shortcut})`}
+              title={`${meta.label} [${tool.shortcut}] — ${meta.description}`}
             >
               <span className="pf-tool-btn__icon">{TOOL_ICON_MAP[tool.id]}</span>
               <span className="pf-tool-btn__shortcut">{tool.shortcut}</span>
@@ -162,8 +166,8 @@ export const ToolBar: React.FC = () => {
         </div>
       </div>
 
-      <div className="pf-toolbar__brush" aria-label="Opções de forma e simetria">
-        <span className="pf-toolbar__mini-label">Modo</span>
+      <div className="pf-toolbar__brush" aria-label={tr('Opções de forma e simetria', 'Shape and symmetry options')}>
+        <span className="pf-toolbar__mini-label">{tr('Modo', 'Mode')}</span>
         <div className="pf-toolbar__grid-2x2">
           <button
             type="button"
@@ -172,21 +176,21 @@ export const ToolBar: React.FC = () => {
             aria-pressed={shapeFilled}
             title={
               shapeFilled
-                ? 'Formas preenchidas (clique para contorno)'
-                : 'Formas em contorno (clique para preenchido)'
+                ? tr('Formas preenchidas (clique para contorno)', 'Filled shapes (click for outline)')
+                : tr('Formas em contorno (clique para preenchido)', 'Outline shapes (click for filled)')
             }
           >
-            {shapeFilled ? 'Full' : 'Line'}
+            {shapeFilled ? tr('Cheio', 'Full') : tr('Linha', 'Line')}
           </button>
 
           <button
             type="button"
             className={`pf-brush-btn ${symmetryMode !== 'none' ? 'pf-brush-btn--active' : ''}`}
             onClick={handleCycleSymmetry}
-            aria-label="Alternar modo de simetria"
-            title={`Simetria em tempo real (RF-036): ${symmetryMode.toUpperCase()}`}
+            aria-label={tr('Alternar modo de simetria', 'Cycle symmetry mode')}
+            title={`${tr('Simetria em tempo real', 'Real-time symmetry')}: ${symmetryMode.toUpperCase()}`}
           >
-            {SYMMETRY_LABELS[symmetryMode]}
+            {symmetryMode === 'none' ? tr('Desl.', 'Off') : SYMMETRY_LABELS[symmetryMode]}
           </button>
         </div>
         <button
@@ -195,25 +199,31 @@ export const ToolBar: React.FC = () => {
           style={{ width: '100%', marginTop: '4px', fontSize: '9.5px' }}
           onClick={togglePixelPerfect}
           aria-pressed={pixelPerfect}
-          aria-label="Alternar traço Pixel Perfect"
+          aria-label={tr('Alternar traço Pixel Perfeito', 'Toggle Pixel Perfect stroke')}
           data-testid="toggle-pixel-perfect-btn"
-          title="Lápis Pixel Perfect [Alt+P]: remove pixels duplos em L automaticamente em traços 1px"
+          title={tr(
+            'Lápis Pixel Perfeito [Alt+P]: remove pixels duplos em L automaticamente em traços 1px',
+            'Pixel Perfect Pencil [Alt+P]: automatically removes double L-corners on 1px strokes'
+          )}
         >
-          {pixelPerfect ? 'PP: ON' : 'Pixel Perf'}
+          {pixelPerfect ? tr('PP: Sim', 'PP: ON') : tr('P. Perf.', 'Pixel Perf')}
         </button>
 
         <select
           className="pf-select"
-          aria-label="Modo de tinta do pincel (Normal, Luz/Sombra, Dither)"
+          aria-label={tr('Modo de tinta do pincel', 'Brush ink mode')}
           data-testid="brush-ink-mode-select"
           value={brushInkMode}
           onChange={(e) => setBrushInkMode(e.target.value as BrushInkMode)}
           style={{ width: '100%', marginTop: '4px', fontSize: '9.5px', padding: '2px 3px' }}
-          title="Modo de Tinta: Normal, Luz +, Sombra -, Dither 50% / 25% / 75%"
+          title={tr(
+            'Modo de Tinta: Normal, Luz +, Sombra -, Pontilhado 50% / 25% / 75%',
+            'Ink Mode: Normal, Light +, Shade -, Dither 50% / 25% / 75%'
+          )}
         >
           {INK_MODES.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.label}
+              {tr(m.labelPt, m.labelEn)}
             </option>
           ))}
         </select>
@@ -227,12 +237,18 @@ export const ToolBar: React.FC = () => {
           data-testid="custom-brush-btn"
           title={
             hasCustomBrush
-              ? `Carimbo ativo (${customBrushSize?.width ?? 0}×${customBrushSize?.height ?? 0}px) — clique para voltar ao Lápis`
-              : 'Capturar área selecionada (ou camada) como Pincel Carimbo'
+              ? tr(
+                  `Carimbo ativo (${customBrushSize?.width ?? 0}×${customBrushSize?.height ?? 0}px) — clique para voltar ao Lápis`,
+                  `Stamp active (${customBrushSize?.width ?? 0}×${customBrushSize?.height ?? 0}px) — click to return to Pencil`
+                )
+              : tr(
+                  'Capturar área selecionada (ou camada) como Pincel Carimbo',
+                  'Capture selection (or layer) as Custom Stamp Brush'
+                )
           }
         >
           <Stamp size={10} />
-          <span>{hasCustomBrush ? 'Carimbo ON' : 'Carimbo'}</span>
+          <span>{hasCustomBrush ? tr('Carimbo ✓', 'Stamp ON') : tr('Carimbo', 'Stamp')}</span>
         </button>
 
         {activeTool === 'gradient' && (
@@ -241,7 +257,7 @@ export const ToolBar: React.FC = () => {
               type="button"
               className="pf-brush-btn pf-brush-btn--active"
               onClick={() => setGradientMode(gradientMode === 'linear' ? 'radial' : 'linear')}
-              title="Alternar Gradiente Linear / Radial"
+              title={tr('Alternar Gradiente Linear / Radial', 'Toggle Linear / Radial Gradient')}
               data-testid="toggle-gradient-mode-btn"
             >
               {gradientMode === 'linear' ? 'Lin' : 'Rad'}
@@ -250,17 +266,17 @@ export const ToolBar: React.FC = () => {
               type="button"
               className={`pf-brush-btn ${gradientDither ? 'pf-brush-btn--active' : ''}`}
               onClick={() => setGradientDither(!gradientDither)}
-              title="Alternar Gradiente com Dithering Bayer vs Sólido"
+              title={tr('Alternar Gradiente Pontilhado Bayer vs Sólido', 'Toggle Bayer Dither vs Solid Gradient')}
               data-testid="toggle-gradient-dither-btn"
             >
-              {gradientDither ? 'Dith' : 'Sol'}
+              {gradientDither ? tr('Pont.', 'Dith') : tr('Sól.', 'Sol')}
             </button>
           </div>
         )}
 
         {activeTool === 'curve' && (
           <div style={{ marginTop: '4px', width: '100%' }}>
-            <span className="pf-toolbar__mini-label">Arc {curveBendPercent}%</span>
+            <span className="pf-toolbar__mini-label">{tr('Arco', 'Arc')} {curveBendPercent}%</span>
             <input
               type="range"
               min={-100}
@@ -269,7 +285,7 @@ export const ToolBar: React.FC = () => {
               value={curveBendPercent}
               onChange={(e) => setCurveBendPercent(Number(e.target.value))}
               className="pf-slider"
-              aria-label="Curvatura da Curva Bézier"
+              aria-label={tr('Curvatura da Curva Bézier', 'Bézier Curve Bend')}
               data-testid="curve-bend-slider"
               style={{ width: '100%' }}
             />
@@ -287,7 +303,7 @@ export const ToolBar: React.FC = () => {
               value={fillTolerance}
               onChange={(e) => setFillTolerance(Number(e.target.value))}
               className="pf-slider"
-              aria-label="Tolerância de cor do Balde e Varinha"
+              aria-label={tr('Tolerância de cor do Balde e Varinha', 'Bucket & Wand color tolerance')}
               data-testid="fill-tolerance-slider"
               style={{ width: '100%' }}
             />
@@ -311,7 +327,7 @@ export const ToolBar: React.FC = () => {
               value={pixelTextValue}
               onChange={(e) => setPixelTextOptions({ text: e.target.value })}
               placeholder="TXT"
-              aria-label="Texto Pixel Art"
+              aria-label={tr('Texto Pixel Art', 'Pixel Art Text')}
               data-testid="pixel-text-input"
               style={{ width: '100%', fontSize: '9.5px', padding: '2px 4px' }}
             />
@@ -320,7 +336,7 @@ export const ToolBar: React.FC = () => {
                 type="button"
                 className={`pf-brush-btn ${pixelTextFont === '3x5' ? 'pf-brush-btn--active' : ''}`}
                 onClick={() => setPixelTextOptions({ font: '3x5' })}
-                title="Fonte Bitmap 3×5"
+                title={tr('Fonte Bitmap 3×5', '3×5 Bitmap Font')}
               >
                 3×5
               </button>
@@ -328,7 +344,7 @@ export const ToolBar: React.FC = () => {
                 type="button"
                 className={`pf-brush-btn ${pixelTextFont === '5x7' ? 'pf-brush-btn--active' : ''}`}
                 onClick={() => setPixelTextOptions({ font: '5x7' })}
-                title="Fonte Bitmap 5×7"
+                title={tr('Fonte Bitmap 5×7', '5×7 Bitmap Font')}
               >
                 5×7
               </button>
@@ -336,17 +352,17 @@ export const ToolBar: React.FC = () => {
                 type="button"
                 className={`pf-brush-btn ${pixelTextOutline ? 'pf-brush-btn--active' : ''}`}
                 onClick={() => setPixelTextOptions({ outline: !pixelTextOutline })}
-                title="Contorno 1px (Cor Secundária)"
+                title={tr('Contorno 1px (Cor Secundária)', '1px Outline (Secondary Color)')}
               >
-                Bord
+                {tr('Bord', 'Outl')}
               </button>
               <button
                 type="button"
                 className={`pf-brush-btn ${pixelTextShadow ? 'pf-brush-btn--active' : ''}`}
                 onClick={() => setPixelTextOptions({ shadow: !pixelTextShadow })}
-                title="Sombra projetada 1px"
+                title={tr('Sombra projetada 1px', '1px Drop Shadow')}
               >
-                Somb
+                {tr('Somb', 'Shad')}
               </button>
             </div>
           </div>
@@ -359,17 +375,17 @@ export const ToolBar: React.FC = () => {
             style={{ width: '100%', marginTop: '4px', fontSize: '9px' }}
             onClick={invertSelection}
             data-testid="invert-selection-btn"
-            title="Inverter Seleção (Ctrl+Shift+I)"
+            title={tr('Inverter Seleção (Ctrl+Shift+I)', 'Invert Selection (Ctrl+Shift+I)')}
           >
-            {selectionInverted ? 'Sel: Inv' : 'Inv. Sel'}
+            {selectionInverted ? tr('Sel: Inv', 'Inv: ON') : tr('Inv. Sel', 'Inv. Sel')}
           </button>
         )}
       </div>
 
       <div className="pf-toolbar__divider" />
 
-      <div className="pf-toolbar__brush" aria-label="Transformações rápidas e contorno">
-        <span className="pf-toolbar__mini-label">Ações</span>
+      <div className="pf-toolbar__brush" aria-label={tr('Transformações rápidas e contorno', 'Quick transforms and outline')}>
+        <span className="pf-toolbar__mini-label">{tr('Ações', 'Actions')}</span>
         <div className="pf-toolbar__grid-2x2">
           <button
             type="button"

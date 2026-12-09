@@ -1031,4 +1031,37 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     fireEvent.keyDown(testerBox, { key: 'd' });
     expect(testerBox.textContent).toMatch(/Gradiente Pixel Art/i);
   });
+
+  it('Internacionalização v3.4.0 Desktop: alterna PT-BR ↔ EN-US em 1 clique e mantém PT-BR limpo de termos soltos em inglês', () => {
+    act(() => {
+      useEditorStore.getState().setLocale('pt-BR');
+      useEditorStore.setState({ timelineVisible: true });
+    });
+
+    render(<App />);
+
+    // 1. Estado inicial em Português (Brasil) sem termos soltos em inglês
+    expect(useEditorStore.getState().locale).toBe('pt-BR');
+    expect(screen.getByTestId('toggle-locale-btn').textContent).toContain('PT');
+    expect(screen.getByText('Desenhar')).toBeInTheDocument();
+    expect(screen.getByText('Exportar')).toBeInTheDocument();
+    expect(screen.getByText('Reproduzir')).toBeInTheDocument();
+    expect(screen.getByText('Novo Quadro')).toBeInTheDocument();
+
+    // 2. Alterna para English (US) via botão da barra superior
+    fireEvent.click(screen.getByTestId('toggle-locale-btn'));
+    expect(useEditorStore.getState().locale).toBe('en-US');
+    expect(document.documentElement.lang).toBe('en-US');
+    expect(screen.getByTestId('toggle-locale-btn').textContent).toContain('EN');
+    expect(screen.getByText('Draw')).toBeInTheDocument();
+    expect(screen.getByText('Export')).toBeInTheDocument();
+    expect(screen.getByText('Play')).toBeInTheDocument();
+    expect(screen.getByText('New Frame')).toBeInTheDocument();
+
+    // 3. Volta para Português (Brasil)
+    fireEvent.click(screen.getByTestId('toggle-locale-btn'));
+    expect(useEditorStore.getState().locale).toBe('pt-BR');
+    expect(document.documentElement.lang).toBe('pt-BR');
+    expect(screen.getByText('Reproduzir')).toBeInTheDocument();
+  });
 });

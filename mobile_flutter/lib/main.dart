@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/android_file_bridge.dart';
+import 'core/app_i18n.dart';
 import 'core/assistants_engine.dart';
 import 'core/brand_emblem_data.dart';
 import 'core/pixel_buffer.dart';

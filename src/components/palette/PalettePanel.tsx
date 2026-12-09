@@ -20,6 +20,7 @@ import {
 } from '../../core/palettes/defaultPalettes';
 import { detectSimilarColorsInPalette } from '../../core/palettes/paletteFormats';
 import type { RGBA } from '../../core/types';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 
 const WHEEL_SIZE = 116;
@@ -84,6 +85,7 @@ function renderColorWheelToCanvas(
 }
 
 export const PalettePanel: React.FC = () => {
+  const { tr } = useI18n();
   const palettes = useEditorStore((s) => s.palettes);
   const activePaletteId = useEditorStore((s) => s.activePaletteId);
   const primaryColor = useEditorStore((s) => s.primaryColor);
@@ -212,23 +214,23 @@ export const PalettePanel: React.FC = () => {
     const s = Math.max(0.35, activeHsv.s);
     return [
       {
-        label: 'Complementar (+180°)',
-        shortLabel: 'Compl.',
+        label: tr('Complementar (+180°)', 'Complementary (+180°)'),
+        shortLabel: tr('Compl.', 'Compl.'),
         color: hsvToRgba((activeHsv.h + 180) % 360, s, v),
       },
       {
-        label: 'Análoga (-30°)',
-        shortLabel: 'Anál. -',
+        label: tr('Análoga (-30°)', 'Analogous (-30°)'),
+        shortLabel: tr('Anál. -', 'Anal. -'),
         color: hsvToRgba((activeHsv.h + 330) % 360, s, v),
       },
       {
-        label: 'Análoga (+30°)',
-        shortLabel: 'Anál. +',
+        label: tr('Análoga (+30°)', 'Analogous (+30°)'),
+        shortLabel: tr('Anál. +', 'Anal. +'),
         color: hsvToRgba((activeHsv.h + 30) % 360, s, v),
       },
       {
-        label: 'Luz / Sombra',
-        shortLabel: 'Luz/Som.',
+        label: tr('Luz / Sombra', 'Light / Shade'),
+        shortLabel: tr('Luz/Som.', 'Lt/Shd'),
         color: hsvToRgba(
           activeHsv.h,
           s * 0.85,
@@ -236,7 +238,7 @@ export const PalettePanel: React.FC = () => {
         ),
       },
     ];
-  }, [activeHsv]);
+  }, [activeHsv, tr]);
 
   const activePalette = palettes.find((p) => p.id === activePaletteId) ?? palettes[0];
 
@@ -267,13 +269,13 @@ export const PalettePanel: React.FC = () => {
   };
 
   return (
-    <div className="pf-panel" aria-label="Painel de Paletas e Cores">
+    <div className="pf-panel" aria-label={tr('Painel de Paletas e Cores', 'Color Palette Panel')}>
       <div className="pf-panel__header">
-        <span className="pf-panel__title">Paleta de Cores ({palettes.length})</span>
+        <span className="pf-panel__title">{tr('Paleta de Cores', 'Color Palette')} ({palettes.length})</span>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, flex: 1, justifyContent: 'flex-end' }}>
           <select
             className="pf-select"
-            aria-label="Selecionar paleta predefinida"
+            aria-label={tr('Selecionar paleta predefinida', 'Select preset palette')}
             value={activePaletteId}
             onChange={(e) => {
               setActivePalette(e.target.value);
@@ -290,8 +292,8 @@ export const PalettePanel: React.FC = () => {
             type="button"
             className="pf-mini-btn"
             onClick={() => openHelpDialog('layers_palette')}
-            title="Ajuda sobre Paletas de Cores e Círculo Cromático (F1)"
-            aria-label="Ajuda sobre Paleta de Cores"
+            title={tr('Ajuda sobre Paletas de Cores e Círculo Cromático (F1)', 'Help on Color Palettes and Color Wheel (F1)')}
+            aria-label={tr('Ajuda sobre Paleta de Cores', 'Color Palette Help')}
             style={{ padding: '3px 5px', flexShrink: 0 }}
           >
             <HelpCircle size={12} />
@@ -303,7 +305,7 @@ export const PalettePanel: React.FC = () => {
         <div
           className="pf-swatch-grid"
           role="listbox"
-          aria-label={`Cores da paleta ${activePalette.name}`}
+          aria-label={tr(`Cores da paleta ${activePalette.name}`, `Colors in palette ${activePalette.name}`)}
         >
           {activePalette.colors.map((color, idx) => {
             const hex = rgbaToHex(color);
@@ -327,8 +329,8 @@ export const PalettePanel: React.FC = () => {
                   e.preventDefault();
                   setSecondaryColor(color);
                 }}
-                title={`${hex} — Clique Esq: Primária | Clique Dir: Secundária`}
-                aria-label={`Cor ${hex}`}
+                title={tr(`${hex} — Clique Esq: Primária | Clique Dir: Secundária`, `${hex} — Left Click: Primary | Right Click: Secondary`)}
+                aria-label={tr(`Cor ${hex}`, `Color ${hex}`)}
               />
             );
           })}
@@ -346,7 +348,7 @@ export const PalettePanel: React.FC = () => {
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
           <Compass size={12} />
-          <span>Círculo Cromático & Cor Personalizada</span>
+          <span>{tr('Círculo Cromático & Cor Personalizada', 'Color Wheel & Custom Color')}</span>
         </span>
         {isWheelOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
       </button>
@@ -370,7 +372,7 @@ export const PalettePanel: React.FC = () => {
               type="button"
               className={`pf-mini-btn ${wheelTarget === 'primary' ? 'pf-mini-btn--active' : ''}`}
               onClick={() => setWheelTarget('primary')}
-              aria-label="Editar Cor Primária no círculo cromático"
+              aria-label={tr('Editar Cor Primária no círculo cromático', 'Edit Primary Color on color wheel')}
               style={{ minWidth: 0, overflow: 'hidden', padding: '4px 5px', fontSize: '10px' }}
             >
               <span
@@ -385,14 +387,14 @@ export const PalettePanel: React.FC = () => {
                 }}
               />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                Primária ({rgbaToHex(primaryColor)})
+                {tr('Primária', 'Primary')} ({rgbaToHex(primaryColor)})
               </span>
             </button>
             <button
               type="button"
               className={`pf-mini-btn ${wheelTarget === 'secondary' ? 'pf-mini-btn--active' : ''}`}
               onClick={() => setWheelTarget('secondary')}
-              aria-label="Editar Cor Secundária no círculo cromático"
+              aria-label={tr('Editar Cor Secundária no círculo cromático', 'Edit Secondary Color on color wheel')}
               style={{ minWidth: 0, overflow: 'hidden', padding: '4px 5px', fontSize: '10px' }}
             >
               <span
@@ -407,7 +409,7 @@ export const PalettePanel: React.FC = () => {
                 }}
               />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                Secundária ({rgbaToHex(secondaryColor)})
+                {tr('Secundária', 'Secondary')} ({rgbaToHex(secondaryColor)})
               </span>
             </button>
           </div>
@@ -534,10 +536,10 @@ export const PalettePanel: React.FC = () => {
                 style={{ width: '100%', padding: '5px 6px', fontSize: '10.5px' }}
                 onClick={() => addColorToActivePalette(activeTargetColor)}
                 data-testid="add-wheel-color-btn"
-                title="Salvar a cor escolhida no círculo cromático dentro da paleta ativa"
+                title={tr('Salvar a cor escolhida no círculo cromático dentro da paleta ativa', 'Save selected color wheel swatch to active palette')}
               >
                 <Plus size={12} style={{ marginRight: 3, verticalAlign: 'middle' }} />
-                <span>Salvar na Paleta</span>
+                <span>{tr('Salvar na Paleta', 'Save to Palette')}</span>
               </button>
             </div>
           </div>
@@ -546,7 +548,7 @@ export const PalettePanel: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
             <div className="pf-layer-opacity-bar">
               <label htmlFor="pf-wheel-value-slider" style={{ fontSize: '10px', minWidth: '88px' }}>
-                Brilho / Luz: <strong>{Math.round(activeHsv.v * 100)}%</strong>
+                {tr('Brilho / Luz', 'Brightness')}: <strong>{Math.round(activeHsv.v * 100)}%</strong>
               </label>
               <input
                 id="pf-wheel-value-slider"
@@ -555,7 +557,7 @@ export const PalettePanel: React.FC = () => {
                 max={100}
                 value={Math.max(5, Math.round(activeHsv.v * 100))}
                 data-testid="color-wheel-value-slider"
-                aria-label="Brilho da cor no círculo cromático"
+                aria-label={tr('Brilho da cor no círculo cromático', 'Color wheel brightness')}
                 onChange={(e) => {
                   const nextV = Number(e.target.value) / 100;
                   applyWheelTargetColor(hsvToRgba(activeHsv.h, activeHsv.s, nextV, 255));
@@ -566,7 +568,7 @@ export const PalettePanel: React.FC = () => {
 
             <div className="pf-layer-opacity-bar">
               <label htmlFor="pf-wheel-sat-slider" style={{ fontSize: '10px', minWidth: '88px' }}>
-                Saturação: <strong>{Math.round(activeHsv.s * 100)}%</strong>
+                {tr('Saturação', 'Saturation')}: <strong>{Math.round(activeHsv.s * 100)}%</strong>
               </label>
               <input
                 id="pf-wheel-sat-slider"
@@ -574,7 +576,7 @@ export const PalettePanel: React.FC = () => {
                 min={0}
                 max={100}
                 value={Math.round(activeHsv.s * 100)}
-                aria-label="Saturação da cor no círculo cromático"
+                aria-label={tr('Saturação da cor no círculo cromático', 'Color wheel saturation')}
                 onChange={(e) => {
                   const nextS = Number(e.target.value) / 100;
                   applyWheelTargetColor(
@@ -589,7 +591,7 @@ export const PalettePanel: React.FC = () => {
           {/* Sugestões de Harmonia Cromática Automática em Grade 4 Colunas Simétrica */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
             <span style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
-              Harmonias Cromáticas (1 Clique):
+              {tr('Harmonias Cromáticas (1 Clique):', 'Color Harmonies (1 Click):')}
             </span>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '4px' }}>
               {harmonyColors.map((hItem) => {
@@ -666,7 +668,7 @@ export const PalettePanel: React.FC = () => {
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
           <Replace size={12} />
-          <span>Substituir Cor Global</span>
+          <span>{tr('Substituir Cor Global', 'Global Color Replace')}</span>
         </span>
         {showReplaceCard ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
       </button>
@@ -694,7 +696,7 @@ export const PalettePanel: React.FC = () => {
             fontWeight: 700,
           }}
         >
-          <span style={{ color: 'var(--pf-text-secondary)' }}>Primária → Secundária</span>
+          <span style={{ color: 'var(--pf-text-secondary)' }}>{tr('Primária → Secundária', 'Primary → Secondary')}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: 'Consolas, monospace', fontSize: '9.5px' }}>
             <span
               style={{
@@ -705,7 +707,7 @@ export const PalettePanel: React.FC = () => {
                 border: '1px solid var(--pf-border-strong)',
                 display: 'inline-block',
               }}
-              title={`De: ${rgbaToHex(primaryColor)}`}
+              title={tr(`De: ${rgbaToHex(primaryColor)}`, `From: ${rgbaToHex(primaryColor)}`)}
             />
             <span>→</span>
             <span
@@ -717,7 +719,7 @@ export const PalettePanel: React.FC = () => {
                 border: '1px solid var(--pf-border-strong)',
                 display: 'inline-block',
               }}
-              title={`Para: ${rgbaToHex(secondaryColor)}`}
+              title={tr(`Para: ${rgbaToHex(secondaryColor)}`, `To: ${rgbaToHex(secondaryColor)}`)}
             />
           </span>
         </div>
@@ -725,9 +727,9 @@ export const PalettePanel: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '3px' }}>
           {(
             [
-              { id: 'cel', label: 'Camada' },
-              { id: 'frame', label: 'Frame' },
-              { id: 'document', label: 'Animação' },
+              { id: 'cel', label: tr('Camada', 'Layer') },
+              { id: 'frame', label: tr('Quadro', 'Frame') },
+              { id: 'document', label: tr('Animação', 'Animation') },
             ] as const
           ).map((sc) => (
             <button
@@ -747,14 +749,14 @@ export const PalettePanel: React.FC = () => {
           type="button"
           className="pf-btn pf-btn--primary"
           onClick={() => replaceColorGlobal(primaryColor, secondaryColor, replaceScope)}
-          title="Substituir todas as ocorrências da Cor Primária pela Cor Secundária no escopo escolhido"
-          aria-label="Substituir Cor Global"
+          title={tr('Substituir todas as ocorrências da Cor Primária pela Cor Secundária no escopo escolhido', 'Replace all occurrences of Primary Color with Secondary Color in chosen scope')}
+          aria-label={tr('Substituir Cor Global', 'Global Color Replace')}
           data-testid="palette-replace-color-btn"
           style={{ padding: '4px 8px', fontSize: '10px', width: '100%' }}
         >
           <Replace size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
           <span>
-            Trocar {rgbaToHex(primaryColor)} → {rgbaToHex(secondaryColor)}
+            {tr('Trocar', 'Swap')} {rgbaToHex(primaryColor)} → {rgbaToHex(secondaryColor)}
           </span>
         </button>
       </div>
@@ -768,14 +770,14 @@ export const PalettePanel: React.FC = () => {
           style={{ flex: 1, fontSize: '10px', justifyContent: 'center' }}
           onClick={toggleLivePaletteRemap}
           data-testid="toggle-live-palette-btn"
-          title="Paleta Viva: ao editar a cor selecionada abaixo, todos os pixels dessa cor na animação inteira atualizam ao vivo!"
+          title={tr('Paleta Viva: ao editar a cor selecionada abaixo, todos os pixels dessa cor na animação inteira atualizam ao vivo!', 'Live Palette: editing the selected swatch updates every matching pixel across the entire animation live!')}
         >
-          <span>{livePaletteRemap ? 'Paleta Viva: ON' : 'Paleta Viva'}</span>
+          <span>{livePaletteRemap ? tr('Paleta Viva: ATIVA', 'Live Palette: ON') : tr('Paleta Viva', 'Live Palette')}</span>
         </button>
         {livePaletteRemap && activePalette && activePalette.colors[liveRemapIndex] && (
           <input
             type="color"
-            aria-label="Editar cor da paleta ao vivo"
+            aria-label={tr('Editar cor da paleta ao vivo', 'Edit palette color live')}
             data-testid="live-palette-color-input"
             value={rgbaToHex(activePalette.colors[liveRemapIndex]!)}
             onChange={(e) => {
@@ -783,7 +785,7 @@ export const PalettePanel: React.FC = () => {
               if (next) remapPaletteColorLive(liveRemapIndex, next);
             }}
             style={{ width: 28, height: 22, padding: 0, border: '1px solid var(--pf-border-strong)', borderRadius: 4, cursor: 'pointer' }}
-            title="Escolha a nova cor para remapear ao vivo em toda a animação"
+            title={tr('Escolha a nova cor para remapear ao vivo em toda a animação', 'Choose the new color to live-remap across the entire animation')}
           />
         )}
       </div>
@@ -796,10 +798,10 @@ export const PalettePanel: React.FC = () => {
           style={{ flex: 1 }}
           onClick={() => generateColorRampToPalette(5)}
           data-testid="generate-ramp-5-btn"
-          title="Gera uma rampa Hue-Shifting de 5 tons a partir da Cor Primária"
+          title={tr('Gera uma rampa Hue-Shifting de 5 tons a partir da Cor Primária', 'Generate a 5-step hue-shifted ramp from Primary Color')}
         >
           <Plus size={11} />
-          <span>Rampa 5</span>
+          <span>{tr('Rampa 5', 'Ramp 5')}</span>
         </button>
         <button
           type="button"
@@ -807,10 +809,10 @@ export const PalettePanel: React.FC = () => {
           style={{ flex: 1 }}
           onClick={() => generateColorRampToPalette(7)}
           data-testid="generate-ramp-7-btn"
-          title="Gera uma rampa Hue-Shifting de 7 tons a partir da Cor Primária"
+          title={tr('Gera uma rampa Hue-Shifting de 7 tons a partir da Cor Primária', 'Generate a 7-step hue-shifted ramp from Primary Color')}
         >
           <Plus size={11} />
-          <span>Rampa 7</span>
+          <span>{tr('Rampa 7', 'Ramp 7')}</span>
         </button>
         <button
           type="button"
@@ -818,10 +820,10 @@ export const PalettePanel: React.FC = () => {
           style={{ flex: 1 }}
           onClick={() => setShowHslCard((v) => !v)}
           data-testid="toggle-hsl-skins-btn"
-          title="Recolorir camada/animação (Skins & Palette Swap — Matiz/Sat/Luz)"
+          title={tr('Recolorir camada/animação (Cores HSL — Matiz/Sat/Luz)', 'Recolor layer/animation (HSL Skins — Hue/Sat/Light)')}
         >
           <Sliders size={11} />
-          <span>Skins HSL</span>
+          <span>{tr('Cores HSL', 'HSL Skins')}</span>
         </button>
       </div>
 
@@ -832,21 +834,21 @@ export const PalettePanel: React.FC = () => {
           data-testid="hsl-skins-card"
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px' }}>
-            <strong>Skins / Ajuste HSL</strong>
+            <strong>{tr('Ajuste de Cores (HSL)', 'HSL Color Shift')}</strong>
             <select
               className="pf-select"
               value={hslScope}
               onChange={(e) => setHslScope(e.target.value as 'cel' | 'frame' | 'document')}
               style={{ fontSize: '9.5px', padding: '1px 4px' }}
-              aria-label="Escopo do ajuste HSL"
+              aria-label={tr('Escopo do ajuste HSL', 'HSL adjustment scope')}
             >
-              <option value="cel">Camada</option>
-              <option value="frame">Frame</option>
-              <option value="document">Animação</option>
+              <option value="cel">{tr('Camada', 'Layer')}</option>
+              <option value="frame">{tr('Quadro', 'Frame')}</option>
+              <option value="document">{tr('Animação', 'Animation')}</option>
             </select>
           </div>
           <label style={{ fontSize: '9.5px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span>Matiz: {hueShift}°</span>
+            <span>{tr('Matiz', 'Hue')}: {hueShift}°</span>
             <input
               type="range"
               min={-180}
@@ -859,7 +861,7 @@ export const PalettePanel: React.FC = () => {
             />
           </label>
           <label style={{ fontSize: '9.5px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span>Saturação: {satDelta}%</span>
+            <span>{tr('Saturação', 'Saturation')}: {satDelta}%</span>
             <input
               type="range"
               min={-100}
@@ -871,7 +873,7 @@ export const PalettePanel: React.FC = () => {
             />
           </label>
           <label style={{ fontSize: '9.5px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span>Brilho: {lightDelta}%</span>
+            <span>{tr('Brilho', 'Lightness')}: {lightDelta}%</span>
             <input
               type="range"
               min={-100}
@@ -900,7 +902,7 @@ export const PalettePanel: React.FC = () => {
               }}
               data-testid="apply-hsl-skins-btn"
             >
-              Aplicar Skin
+              {tr('Aplicar Cores', 'Apply Shift')}
             </button>
             <button
               type="button"
@@ -911,7 +913,7 @@ export const PalettePanel: React.FC = () => {
                 setLightDelta(0);
               }}
             >
-              Zerar
+              {tr('Zerar', 'Reset')}
             </button>
           </div>
         </div>
@@ -923,37 +925,37 @@ export const PalettePanel: React.FC = () => {
           type="button"
           className="pf-mini-btn"
           onClick={() => quantizeActiveCelColors(8)}
-          title="Reduzir cores da camada ativa para até 8 cores"
-          aria-label="Reduzir Cores"
+          title={tr('Reduzir cores da camada ativa para até 8 cores', 'Reduce active layer colors to at most 8')}
+          aria-label={tr('Reduzir Cores', 'Reduce Colors')}
         >
           <Sliders size={12} />
-          <span>Reduzir (8)</span>
+          <span>{tr('Reduzir (8)', 'Reduce (8)')}</span>
         </button>
 
         <button
           type="button"
           className="pf-mini-btn"
           onClick={handleExportGpl}
-          title="Exportar paleta ativa em formato .gpl"
-          aria-label="Exportar Paleta GPL"
+          title={tr('Exportar paleta ativa em formato .gpl', 'Export active palette as .gpl')}
+          aria-label={tr('Exportar Paleta GPL', 'Export GPL Palette')}
         >
           <Download size={12} />
-          <span>Exportar .GPL</span>
+          <span>{tr('Exportar .GPL', 'Export .GPL')}</span>
         </button>
 
         <label
           className="pf-mini-btn"
           style={{ cursor: 'pointer' }}
-          title="Importar paleta (.gpl, .pal, .hex)"
+          title={tr('Importar paleta (.gpl, .pal, .hex)', 'Import palette (.gpl, .pal, .hex)')}
         >
           <Upload size={12} />
-          <span>Importar</span>
+          <span>{tr('Importar', 'Import')}</span>
           <input
             type="file"
             accept=".gpl,.pal,.hex,text/plain"
             onChange={handleImportPaletteFile}
             style={{ display: 'none' }}
-            aria-label="Importar arquivo de paleta"
+            aria-label={tr('Importar arquivo de paleta', 'Import palette file')}
           />
         </label>
       </div>
@@ -964,17 +966,17 @@ export const PalettePanel: React.FC = () => {
           className="pf-input"
           rows={3}
           value={exportedText}
-          aria-label="Conteúdo exportado da paleta"
+          aria-label={tr('Conteúdo exportado da paleta', 'Exported palette content')}
           style={{ fontFamily: 'Consolas, monospace', fontSize: '10px', resize: 'none' }}
         />
       )}
 
       <div className="pf-color-readout">
         <span>
-          Primária: <strong>{rgbaToHex(primaryColor)}</strong>
+          {tr('Primária', 'Primary')}: <strong>{rgbaToHex(primaryColor)}</strong>
         </span>
         <span>
-          Secundária: <strong>{rgbaToHex(secondaryColor)}</strong>
+          {tr('Secundária', 'Secondary')}: <strong>{rgbaToHex(secondaryColor)}</strong>
         </span>
       </div>
 
@@ -983,7 +985,10 @@ export const PalettePanel: React.FC = () => {
           style={{ fontSize: '10px', color: 'var(--pf-accent)' }}
           data-testid="similar-colors-warning"
         >
-          Dica: {similarPairs.length} par(es) de cores muito semelhantes na paleta.
+          {tr(
+            `Dica: ${similarPairs.length} par(es) de cores muito semelhantes na paleta.`,
+            `Tip: ${similarPairs.length} pair(s) of very similar colors in palette.`
+          )}
         </div>
       )}
     </div>

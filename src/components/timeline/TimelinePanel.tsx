@@ -19,9 +19,11 @@ import {
   X,
 } from 'lucide-react';
 import { hasCelContent, type PlaybackDirection } from '../../core/animation/animationEngine';
+import { useI18n } from '../../hooks/useI18n';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
 
 export const TimelinePanel: React.FC = () => {
+  const { tr } = useI18n();
   const frames = useEditorStore((s) => s.frames);
   const layers = useEditorStore((s) => s.layers);
   const activeFrameId = useEditorStore((s) => s.activeFrameId);
@@ -109,18 +111,21 @@ export const TimelinePanel: React.FC = () => {
     return (
       <section
         className="pf-timeline pf-timeline--collapsed"
-        aria-label="Linha do Tempo e Quadros de Animação"
+        aria-label={tr('Linha do Tempo e Quadros de Animação', 'Animation Timeline & Frames')}
         data-testid="timeline-collapsed-bar"
       >
         <button
           type="button"
           className="pf-timeline-expand-btn"
           onClick={toggleTimeline}
-          title="Abrir Linha do Tempo para criar animações frame a frame (Shift+T)"
+          title={tr('Abrir Linha do Tempo para criar animações quadro a quadro (Shift+T)', 'Open Timeline to create frame-by-frame animations (Shift+T)')}
         >
           <Play size={11} />
           <span>
-            Linha do Tempo ({frames.length} {frames.length === 1 ? 'frame' : 'frames'}) — Clique para animar
+            {tr(
+              `Linha do Tempo (${frames.length} ${frames.length === 1 ? 'quadro' : 'quadros'}) — Clique para animar`,
+              `Timeline (${frames.length} ${frames.length === 1 ? 'frame' : 'frames'}) — Click to animate`
+            )}
           </span>
           <kbd className="pf-kbd">Shift+T</kbd>
         </button>
@@ -131,16 +136,16 @@ export const TimelinePanel: React.FC = () => {
   return (
     <section
       className="pf-timeline"
-      aria-label="Linha do Tempo e Quadros de Animação"
+      aria-label={tr('Linha do Tempo e Quadros de Animação', 'Animation Timeline & Frames')}
     >
       <div className="pf-timeline__controls">
-        <div className="pf-timeline__transport" role="group" aria-label="Controles de reprodução">
+        <div className="pf-timeline__transport" role="group" aria-label={tr('Controles de reprodução', 'Playback controls')}>
           <button
             type="button"
             className="pf-mini-btn"
             onClick={restartPlayback}
-            title="Reiniciar no primeiro frame (Home) — RF-070"
-            aria-label="Reiniciar Reprodução"
+            title={tr('Reiniciar no primeiro quadro (Home)', 'Restart from first frame (Home)')}
+            aria-label={tr('Reiniciar Reprodução', 'Restart Playback')}
           >
             <RotateCcw size={13} />
           </button>
@@ -149,8 +154,8 @@ export const TimelinePanel: React.FC = () => {
             type="button"
             className="pf-mini-btn"
             onClick={() => stepFrame('prev')}
-            title="Frame Anterior (,)"
-            aria-label="Frame Anterior"
+            title={tr('Quadro Anterior (,)', 'Previous Frame (,)')}
+            aria-label={tr('Quadro Anterior', 'Previous Frame')}
           >
             <ChevronLeft size={14} />
           </button>
@@ -159,19 +164,19 @@ export const TimelinePanel: React.FC = () => {
             type="button"
             className={`pf-play-btn ${isPlaying ? 'pf-play-btn--playing' : ''}`}
             onClick={togglePlayback}
-            title={isPlaying ? 'Pausar Animação (Enter)' : 'Reproduzir Animação (Enter)'}
-            aria-label={isPlaying ? 'Pausar Animação' : 'Reproduzir Animação'}
+            title={isPlaying ? tr('Pausar Animação (Enter)', 'Pause Animation (Enter)') : tr('Reproduzir Animação (Enter)', 'Play Animation (Enter)')}
+            aria-label={isPlaying ? tr('Pausar Animação', 'Pause Animation') : tr('Reproduzir Animação', 'Play Animation')}
           >
             {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-            <span>{isPlaying ? 'Pausar' : 'Play'}</span>
+            <span>{isPlaying ? tr('Pausar', 'Pause') : tr('Reproduzir', 'Play')}</span>
           </button>
 
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => stepFrame('next')}
-            title="Próximo Frame (.)"
-            aria-label="Próximo Frame"
+            title={tr('Próximo Quadro (.)', 'Next Frame (.)')}
+            aria-label={tr('Próximo Quadro', 'Next Frame')}
           >
             <ChevronRight size={14} />
           </button>
@@ -181,22 +186,22 @@ export const TimelinePanel: React.FC = () => {
             className={`pf-mini-btn ${loopPlayback ? 'pf-mini-btn--active' : ''}`}
             onClick={toggleLoopPlayback}
             aria-pressed={loopPlayback}
-            title="Reprodução em Loop (RF-071)"
-            aria-label="Reprodução em Loop"
+            title={tr('Reprodução em Repetição Contínua', 'Loop Playback')}
+            aria-label={tr('Reprodução em Loop', 'Loop Playback')}
           >
             <Repeat size={13} />
           </button>
 
           <select
             className="pf-select"
-            aria-label="Direção de reprodução"
+            aria-label={tr('Direção de reprodução', 'Playback direction')}
             value={playbackDirection}
             onChange={(e) => setPlaybackDirection(e.target.value as PlaybackDirection)}
-            title="Modo de direção: Forward, Reverse ou Ping-Pong (RF-075)"
+            title={tr('Direção: Avanço, Reverso ou Vai-e-Volta', 'Direction: Forward, Reverse or Ping-Pong')}
           >
-            <option value="forward">Forward →</option>
-            <option value="reverse">Reverse ←</option>
-            <option value="pingpong">Ping-Pong ↔</option>
+            <option value="forward">{tr('Avanço →', 'Forward →')}</option>
+            <option value="reverse">{tr('Reverso ←', 'Reverse ←')}</option>
+            <option value="pingpong">{tr('Vai-e-Volta ↔', 'Ping-Pong ↔')}</option>
           </select>
 
           <button
@@ -204,8 +209,8 @@ export const TimelinePanel: React.FC = () => {
             className={`pf-mini-btn ${showOnionSkin ? 'pf-mini-btn--active' : ''}`}
             onClick={toggleOnionSkin}
             aria-pressed={showOnionSkin}
-            title="Alternar Onion Skinning (K)"
-            aria-label="Alternar Onion Skinning"
+            title={tr('Alternar Casca de Cebola (K)', 'Toggle Onion Skin (K)')}
+            aria-label={tr('Alternar Casca de Cebola', 'Toggle Onion Skin')}
           >
             <Layers size={13} />
           </button>
@@ -213,13 +218,13 @@ export const TimelinePanel: React.FC = () => {
           {showOnionSkin && (
             <select
               className="pf-select"
-              aria-label="Alcance do Onion Skin"
+              aria-label={tr('Alcance da Casca de Cebola', 'Onion Skin range')}
               value={`${onionSkinConfig.prevFrames}:${onionSkinConfig.nextFrames}`}
               onChange={(e) => {
                 const [p, n] = e.target.value.split(':').map(Number);
                 setOnionSkinConfig({ prevFrames: p ?? 1, nextFrames: n ?? 1 });
               }}
-              title="Alcance de frames anteriores/posteriores do Onion Skin (RF-073)"
+              title={tr('Alcance de quadros anteriores/posteriores da Casca de Cebola', 'Previous/next frames range for Onion Skin')}
             >
               <option value="1:1">-1 / +1</option>
               <option value="2:1">-2 / +1</option>
@@ -234,11 +239,11 @@ export const TimelinePanel: React.FC = () => {
             type="button"
             className="pf-mini-btn"
             onClick={addFrame}
-            title="Adicionar Novo Frame (RF-064)"
-            aria-label="Adicionar Frame"
+            title={tr('Adicionar Novo Quadro', 'Add New Frame')}
+            aria-label={tr('Adicionar Frame', 'Add Frame')}
           >
             <Plus size={14} />
-            <span>Novo Frame</span>
+            <span>{tr('Novo Quadro', 'New Frame')}</span>
           </button>
 
           {activeFrame && (
@@ -247,8 +252,8 @@ export const TimelinePanel: React.FC = () => {
                 type="button"
                 className="pf-mini-btn"
                 onClick={() => duplicateFrame(activeFrame.id)}
-                title="Duplicar Frame Atual (RF-065)"
-                aria-label="Duplicar Frame"
+                title={tr('Duplicar Quadro Atual', 'Duplicate Current Frame')}
+                aria-label={tr('Duplicar Frame', 'Duplicate Frame')}
               >
                 <Copy size={13} />
               </button>
@@ -257,8 +262,8 @@ export const TimelinePanel: React.FC = () => {
                 type="button"
                 className="pf-mini-btn"
                 onClick={() => moveFrameOrder(activeFrame.id, 'left')}
-                title="Mover Frame para a Esquerda (RF-067)"
-                aria-label="Mover Frame para a Esquerda"
+                title={tr('Mover Quadro para a Esquerda', 'Move Frame Left')}
+                aria-label={tr('Mover Frame para a Esquerda', 'Move Frame Left')}
               >
                 <ArrowLeft size={13} />
               </button>
@@ -267,8 +272,8 @@ export const TimelinePanel: React.FC = () => {
                 type="button"
                 className="pf-mini-btn"
                 onClick={() => moveFrameOrder(activeFrame.id, 'right')}
-                title="Mover Frame para a Direita (RF-067)"
-                aria-label="Mover Frame para a Direita"
+                title={tr('Mover Quadro para a Direita', 'Move Frame Right')}
+                aria-label={tr('Mover Frame para a Direita', 'Move Frame Right')}
               >
                 <ArrowRight size={13} />
               </button>
@@ -277,8 +282,8 @@ export const TimelinePanel: React.FC = () => {
                 type="button"
                 className="pf-mini-btn"
                 onClick={copyActiveCel}
-                title="Copiar Cel Ativo (RF-077)"
-                aria-label="Copiar Cel"
+                title={tr('Copiar Célula Ativa', 'Copy Active Cel')}
+                aria-label={tr('Copiar Cel', 'Copy Cel')}
               >
                 <ClipboardCopy size={13} />
               </button>
@@ -288,8 +293,8 @@ export const TimelinePanel: React.FC = () => {
                 className="pf-mini-btn"
                 onClick={pasteToActiveCel}
                 disabled={!hasCelClipboard}
-                title="Colar Cel no Quadro/Camada Ativa (RF-077)"
-                aria-label="Colar Cel"
+                title={tr('Colar Célula no Quadro/Camada Ativa', 'Paste Cel to Active Frame/Layer')}
+                aria-label={tr('Colar Cel', 'Paste Cel')}
               >
                 <ClipboardPaste size={13} />
               </button>
@@ -299,14 +304,14 @@ export const TimelinePanel: React.FC = () => {
                 className="pf-mini-btn pf-mini-btn--danger"
                 onClick={() => removeFrame(activeFrame.id)}
                 disabled={frames.length <= 1}
-                title="Excluir Frame Atual (RF-066)"
-                aria-label="Excluir Frame"
+                title={tr('Excluir Quadro Atual', 'Delete Current Frame')}
+                aria-label={tr('Excluir Frame', 'Delete Frame')}
               >
                 <Trash2 size={13} />
               </button>
 
               <div className="pf-timeline__duration">
-                <label htmlFor="pf-frame-duration">Duração:</label>
+                <label htmlFor="pf-frame-duration">{tr('Duração:', 'Duration:')}</label>
                 <input
                   id="pf-frame-duration"
                   type="number"
@@ -334,11 +339,11 @@ export const TimelinePanel: React.FC = () => {
             <Tag size={12} />
             <select
               className="pf-select"
-              aria-label="Selecionar Tag de Animação"
+              aria-label={tr('Selecionar Etiqueta de Animação', 'Select Animation Tag')}
               value={activeTagId ?? ''}
               onChange={(e) => setActiveAnimationTag(e.target.value || null)}
             >
-              <option value="">Todas ({frames.length}f)</option>
+              <option value="">{tr(`Todas (${frames.length}q)`, `All (${frames.length}f)`)}</option>
               {tags.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} (#{t.fromFrameIndex + 1}-#{t.toFrameIndex + 1})
@@ -350,8 +355,8 @@ export const TimelinePanel: React.FC = () => {
                 type="button"
                 className="pf-mini-btn pf-mini-btn--danger"
                 onClick={() => removeAnimationTag(activeTagId)}
-                title="Remover Tag de Animação ativa"
-                aria-label="Remover Tag de Animação"
+                title={tr('Remover etiqueta ativa', 'Remove active tag')}
+                aria-label={tr('Remover Tag de Animação', 'Remove Animation Tag')}
               >
                 <Trash2 size={11} />
               </button>
@@ -361,16 +366,16 @@ export const TimelinePanel: React.FC = () => {
                 type="text"
                 className="pf-input"
                 style={{ width: '72px' }}
-                placeholder="Nova tag"
-                aria-label="Nome da nova tag de animação"
+                placeholder={tr('Nova etiq.', 'New tag')}
+                aria-label={tr('Nome da nova tag de animação', 'New animation tag name')}
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
               />
               <button
                 type="submit"
                 className="pf-mini-btn"
-                title="Criar Tag para intervalo selecionado"
-                aria-label="Criar Tag"
+                title={tr('Criar Etiqueta para intervalo selecionado', 'Create Tag for selected range')}
+                aria-label={tr('Criar Tag', 'Create Tag')}
               >
                 <Plus size={12} />
               </button>
@@ -379,17 +384,17 @@ export const TimelinePanel: React.FC = () => {
             <label
               className="pf-mini-btn"
               style={{ cursor: 'pointer', marginLeft: '4px' }}
-              title="Carregar faixa de áudio (.wav/.mp3) para sincronizar frames (Waveform)"
+              title={tr('Carregar faixa de áudio (.wav/.mp3) para sincronizar quadros (Forma de Onda)', 'Load audio track (.wav/.mp3) to sync frames (Waveform)')}
               data-testid="timeline-audio-upload-label"
             >
               <Music size={12} />
-              <span>{timelineAudioName ? 'Áudio' : '+ Áudio'}</span>
+              <span>{timelineAudioName ? tr('Áudio', 'Audio') : tr('+ Áudio', '+ Audio')}</span>
               <input
                 type="file"
                 accept="audio/wav,audio/mpeg,.wav,.mp3"
                 onChange={handleAudioUpload}
                 style={{ display: 'none' }}
-                aria-label="Importar áudio para a linha do tempo"
+                aria-label={tr('Importar áudio para a linha do tempo', 'Import audio to timeline')}
                 data-testid="timeline-audio-input"
               />
             </label>
@@ -398,8 +403,8 @@ export const TimelinePanel: React.FC = () => {
                 type="button"
                 className="pf-mini-btn pf-mini-btn--danger"
                 onClick={clearTimelineAudio}
-                title={`Remover áudio "${timelineAudioName}"`}
-                aria-label="Remover áudio da timeline"
+                title={tr(`Remover áudio "${timelineAudioName}"`, `Remove audio "${timelineAudioName}"`)}
+                aria-label={tr('Remover áudio da timeline', 'Remove timeline audio')}
                 data-testid="timeline-audio-clear-btn"
               >
                 <X size={11} />

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import '../core/app_i18n.dart';
 import '../core/aseprite_codec.dart';
 import '../core/assistants_engine.dart';
 import '../core/autosave_service.dart';
@@ -94,7 +95,29 @@ class EditorController extends ChangeNotifier {
       kDefaultPalettes.map((p) => p.clone()).toList();
 
   WorkspaceMode workspaceMode = WorkspaceMode.draw;
+  MobileAppLocale locale = MobileAppLocale.ptBr;
   bool isDarkTheme = true;
+
+  bool get isEnglish => locale == MobileAppLocale.enUs;
+  String tr(String ptBr, String enUs) => trMobile(locale, ptBr, enUs);
+
+  void setLocale(MobileAppLocale next) {
+    if (locale == next) return;
+    locale = next;
+    statusMessage = next == MobileAppLocale.enUs
+        ? 'Language switched to English (US).'
+        : 'Idioma alterado para Português (Brasil).';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void toggleLocale() {
+    setLocale(
+      locale == MobileAppLocale.ptBr
+          ? MobileAppLocale.enUs
+          : MobileAppLocale.ptBr,
+    );
+  }
   MobileToolId activeTool = MobileToolId.pencil;
   int brushSize = 1;
   MobileBrushInkMode brushInkMode = MobileBrushInkMode.normal;

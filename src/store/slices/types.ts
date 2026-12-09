@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../core/i18n/translations';
 import type { StateCreator } from 'zustand';
 import type { AICandidateSprite, AIProviderSettings } from '../../core/ai/aiProvider';
 import type { OnionSkinConfig, PlaybackDirection } from '../../core/animation/animationEngine';
@@ -102,6 +103,7 @@ export interface EditorState {
   // Modos e Interface
   workspaceMode: WorkspaceMode;
   theme: ThemeMode;
+  locale: AppLocale;
   rightDockTab: RightDockTab;
   rightDockCollapsed: boolean;
   timelineVisible: boolean;
@@ -270,6 +272,8 @@ export interface EditorState {
   // Ações de Workspace e Tema
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   toggleTheme: () => void;
+  setLocale: (locale: AppLocale) => void;
+  toggleLocale: () => void;
   setRightDockTab: (tab: RightDockTab) => void;
   toggleRightDock: () => void;
   toggleTimeline: () => void;

@@ -15,6 +15,7 @@ import {
   type ImageDitherMode,
   type ImageDownsampleMethod,
 } from '../../core/raster/imageReference';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 
 function renderPixelBufferToCanvas(
@@ -60,6 +61,7 @@ function renderPixelBufferToCanvas(
 }
 
 export const ImageCropDialog: React.FC = () => {
+  const { tr } = useI18n();
   const width = useEditorStore((s) => s.width);
   const height = useEditorStore((s) => s.height);
   const referenceImage = useEditorStore((s) => s.referenceImage);
@@ -207,14 +209,14 @@ export const ImageCropDialog: React.FC = () => {
           <div className="pf-modal__title-wrap">
             <Crop size={16} />
             <h2 id="pf-image-crop-dialog-title" className="pf-modal__title">
-              Enquadramento e Recorte Proporcional para Pixel Art
+              {tr('Enquadramento e Recorte Proporcional para Pixel Art', 'Proportional Framing & Crop for Pixel Art')}
             </h2>
           </div>
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => setReferenceCropDialogOpen(false)}
-            aria-label="Fechar janela de enquadramento"
+            aria-label={tr('Fechar janela de enquadramento', 'Close framing dialog')}
           >
             <X size={15} />
           </button>
@@ -793,17 +795,17 @@ export const ImageCropDialog: React.FC = () => {
                 aria-label="Resetar enquadramento para o centro"
               >
                 <RotateCcw size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                Resetar Centro (1.0x)
+                {tr('Resetar Centro (1.0x)', 'Reset Center (1.0x)')}
               </button>
               <button
                 type="button"
                 className="pf-btn pf-btn--ghost"
                 onClick={() => extractReferencePaletteToStudio()}
-                title="Extrair cores da imagem convertida para uma nova paleta do estúdio"
-                aria-label="Extrair paleta no modal de recorte"
+                title={tr('Extrair cores da imagem convertida para uma nova paleta do estúdio', 'Extract colors from converted image into a new studio palette')}
+                aria-label={tr('Extrair paleta no modal de recorte', 'Extract palette in crop dialog')}
               >
                 <Palette size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                Extrair Paleta
+                {tr('Extrair Paleta', 'Extract Palette')}
               </button>
             </div>
 
@@ -812,21 +814,21 @@ export const ImageCropDialog: React.FC = () => {
                 type="button"
                 className="pf-btn pf-btn--ghost"
                 onClick={() => setReferenceCropDialogOpen(false)}
-                aria-label="Confirmar enquadramento como referência"
+                aria-label={tr('Confirmar enquadramento como referência', 'Confirm framing as reference')}
                 data-testid="confirm-crop-reference-btn"
               >
                 <Check size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                Confirmar Enquadramento (Referência)
+                {tr('Confirmar Enquadramento (Referência)', 'Confirm Framing (Reference)')}
               </button>
               <button
                 type="button"
                 className="pf-btn pf-btn--primary"
                 onClick={handleApplyDirectlyAsLayer}
-                aria-label="Converter e aplicar recorte como camada editável"
+                aria-label={tr('Converter e aplicar recorte como camada editável', 'Convert and apply crop as editable layer')}
                 data-testid="apply-crop-as-layer-btn"
               >
                 <Layers size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                Aplicar como Camada ({width}×{height})
+                {tr(`Aplicar como Camada (${width}×${height})`, `Apply as Layer (${width}×${height})`)}
               </button>
             </div>
           </div>

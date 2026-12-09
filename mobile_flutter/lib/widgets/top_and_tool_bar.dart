@@ -118,34 +118,43 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                         _topIconBtn(
                           key: const Key('btn-undo'),
                           icon: Icons.undo,
-                          tooltip: 'Desfazer (${c.undoCount})',
+                          tooltip: '${c.tr('Desfazer', 'Undo')} (${c.undoCount})',
                           enabled: c.canUndo,
                           onTap: c.undo,
                         ),
                         _topIconBtn(
                           key: const Key('btn-redo'),
                           icon: Icons.redo,
-                          tooltip: 'Refazer (${c.redoCount})',
+                          tooltip: '${c.tr('Refazer', 'Redo')} (${c.redoCount})',
                           enabled: c.canRedo,
                           onTap: c.redo,
                         ),
                         _topIconBtn(
                           key: const Key('btn-pxforge-io'),
                           icon: Icons.ios_share_rounded,
-                          tooltip: 'Exportar PNG / GIF / Spritesheet / Salvar .pxforge',
+                          tooltip: c.tr(
+                            'Exportar PNG / GIF / Folha de Sprites / Salvar .pxforge',
+                            'Export PNG / GIF / Spritesheet / Save .pxforge',
+                          ),
                           active: true,
                           onTap: () => _showPxForgeDialog(context),
                         ),
                         _topIconBtn(
                           key: const Key('btn-mobile-help'),
                           icon: Icons.help_outline,
-                          tooltip: 'Central de Ajuda & Tutoriais',
+                          tooltip: c.tr(
+                            'Central de Ajuda & Tutoriais',
+                            'Help Center & Tutorials',
+                          ),
                           onTap: () => _showMobileHelpDialog(context),
                         ),
                         _topIconBtn(
                           key: const Key('btn-mobile-more-menu'),
                           icon: Icons.tune_rounded,
-                          tooltip: 'Opções do Estúdio (Novo, Grade, Lupa, Tema...)',
+                          tooltip: c.tr(
+                            'Opções do Estúdio (Novo, Idioma, Grade, Lupa, Tema...)',
+                            'Studio Options (New, Language, Grid, Loupe, Theme...)',
+                          ),
                           onTap: () => _showMobileStudioOptionsSheet(context),
                         ),
                       ],
@@ -217,18 +226,29 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _modeChip('Desenhar', WorkspaceMode.draw, Icons.brush, 1),
+                _modeChip(c.tr('Desenhar', 'Draw'), WorkspaceMode.draw, Icons.brush, 1),
                 const SizedBox(width: 4),
-                _modeChip('Animar', WorkspaceMode.animate,
+                _modeChip(c.tr('Animar', 'Animate'), WorkspaceMode.animate,
                     Icons.movie_outlined, 0),
                 const SizedBox(width: 4),
-                _modeChip('Foto & IA', WorkspaceMode.assist,
+                _modeChip(c.tr('Foto & IA', 'Photo & AI'), WorkspaceMode.assist,
                     Icons.auto_awesome, 2),
                 const SizedBox(width: 8),
                 _quickTogglePill(
+                  key: const Key('btn-mobile-locale-pill'),
+                  label: localeShortCode(c.locale),
+                  tooltip: c.tr(
+                    'Idioma: Português (Brasil) — Toque para mudar para Inglês',
+                    'Language: English (US) — Tap to switch to Portuguese',
+                  ),
+                  active: c.isEnglish,
+                  onTap: c.toggleLocale,
+                ),
+                const SizedBox(width: 4),
+                _quickTogglePill(
                   key: const Key('btn-mobile-pixel-perfect'),
                   label: 'PP',
-                  tooltip: 'Lápis Pixel Perfect',
+                  tooltip: c.tr('Traço Perfeito (Pixel Perfect)', 'Pixel Perfect Stroke'),
                   active: c.pixelPerfect,
                   onTap: c.togglePixelPerfect,
                 ),
@@ -236,17 +256,17 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 _quickTogglePill(
                   key: const Key('btn-mobile-tilemap'),
                   label: '3×3',
-                  tooltip: 'Modo Tilemap 3×3',
+                  tooltip: c.tr('Modo Mosaico 3×3', 'Tilemap 3×3 Mode'),
                   active: c.tilemapMode,
                   onTap: c.toggleTilemapMode,
                 ),
                 const SizedBox(width: 4),
                 _quickTogglePill(
                   key: const Key('btn-toggle-timeline'),
-                  label: 'Frames',
+                  label: c.tr('Quadros', 'Frames'),
                   tooltip: _timelineCollapsed
-                      ? 'Mostrar Timeline'
-                      : 'Ocultar Timeline',
+                      ? c.tr('Mostrar Linha do Tempo', 'Show Timeline')
+                      : c.tr('Ocultar Linha do Tempo', 'Hide Timeline'),
                   active: !_timelineCollapsed,
                   onTap: () =>
                       _refreshUi(() => _timelineCollapsed = !_timelineCollapsed),
@@ -254,10 +274,12 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 const SizedBox(width: 4),
                 _quickTogglePill(
                   key: const Key('btn-toggle-inspector'),
-                  label: _inspectorCollapsed ? 'Painel ↑' : 'Painel ↓',
+                  label: _inspectorCollapsed
+                      ? c.tr('Painel ↑', 'Panel ↑')
+                      : c.tr('Painel ↓', 'Panel ↓'),
                   tooltip: _inspectorCollapsed
-                      ? 'Expandir Painel Inferior'
-                      : 'Recolher Painel Inferior',
+                      ? c.tr('Expandir Painel Inferior', 'Expand Bottom Panel')
+                      : c.tr('Recolher Painel Inferior', 'Collapse Bottom Panel'),
                   active: !_inspectorCollapsed,
                   onTap: () => _refreshUi(
                       () => _inspectorCollapsed = !_inspectorCollapsed),
@@ -343,51 +365,54 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _toolButton(MobileToolId.pencil, Icons.edit, 'Lápis'),
+                _toolButton(MobileToolId.pencil, Icons.edit, c.tr('Lápis', 'Pencil')),
+                _toolButton(MobileToolId.eraser, Icons.cleaning_services,
+                    c.tr('Borracha', 'Eraser')),
+                _toolButton(MobileToolId.eyedropper, Icons.colorize,
+                    c.tr('Conta-gotas', 'Eyedropper')),
+                _toolButton(MobileToolId.fill, Icons.format_color_fill,
+                    c.tr('Balde', 'Bucket')),
+                _toolButton(MobileToolId.gradient, Icons.gradient,
+                    c.tr('Gradiente', 'Gradient')),
+                _toolButton(MobileToolId.line, Icons.horizontal_rule,
+                    c.tr('Linha', 'Line')),
                 _toolButton(
-                    MobileToolId.eraser, Icons.cleaning_services, 'Borracha'),
+                    MobileToolId.curve, Icons.gesture, c.tr('Curva', 'Curve')),
+                _toolButton(MobileToolId.rectangle, Icons.crop_square,
+                    c.tr('Retângulo', 'Rectangle')),
+                _toolButton(MobileToolId.ellipse, Icons.circle_outlined,
+                    c.tr('Elipse', 'Ellipse')),
+                _toolButton(MobileToolId.polygon, Icons.hexagon_outlined,
+                    c.tr('Polígono', 'Polygon')),
                 _toolButton(
-                    MobileToolId.eyedropper, Icons.colorize, 'Conta-gotas'),
+                    MobileToolId.text, Icons.title, c.tr('Texto', 'Text')),
+                _toolButton(MobileToolId.selectRect, Icons.select_all,
+                    c.tr('Seleção', 'Select')),
+                _toolButton(MobileToolId.lasso, Icons.gesture_outlined,
+                    c.tr('Laço', 'Lasso')),
+                _toolButton(MobileToolId.magicWand, Icons.auto_fix_high,
+                    c.tr('Varinha', 'Magic Wand')),
                 _toolButton(
-                    MobileToolId.fill, Icons.format_color_fill, 'Balde'),
-                _toolButton(
-                    MobileToolId.gradient, Icons.gradient, 'Gradiente'),
-                _toolButton(MobileToolId.line, Icons.horizontal_rule, 'Linha'),
-                _toolButton(MobileToolId.curve, Icons.gesture, 'Curva'),
-                _toolButton(
-                    MobileToolId.rectangle, Icons.crop_square, 'Retângulo'),
-                _toolButton(
-                    MobileToolId.ellipse, Icons.circle_outlined, 'Elipse'),
-                _toolButton(
-                    MobileToolId.polygon, Icons.hexagon_outlined, 'Polígono'),
-                _toolButton(
-                    MobileToolId.text, Icons.title, 'Texto'),
-                _toolButton(
-                    MobileToolId.selectRect, Icons.select_all, 'Seleção'),
-                _toolButton(
-                    MobileToolId.lasso, Icons.gesture_outlined, 'Laço'),
-                _toolButton(
-                    MobileToolId.magicWand, Icons.auto_fix_high, 'Varinha'),
-                _toolButton(MobileToolId.move, Icons.open_with, 'Mover'),
+                    MobileToolId.move, Icons.open_with, c.tr('Mover', 'Move')),
                 if (c.hasSelection || c.hasSelectionClipboard) ...[
                   const SizedBox(width: 6),
                   if (c.hasSelection) ...[
                     _actionChip(
                       key: const Key('btn-mobile-sel-copy'),
-                      label: 'Copiar',
+                      label: c.tr('Copiar', 'Copy'),
                       icon: Icons.content_copy,
                       active: true,
                       onTap: c.copySelection,
                     ),
                     _actionChip(
                       key: const Key('btn-mobile-sel-cut'),
-                      label: 'Recortar',
+                      label: c.tr('Recortar', 'Cut'),
                       icon: Icons.content_cut,
                       onTap: c.cutSelection,
                     ),
                     _actionChip(
                       key: const Key('btn-mobile-sel-delete'),
-                      label: 'Apagar Sel.',
+                      label: c.tr('Apagar Sel.', 'Delete Sel.'),
                       icon: Icons.delete_outline,
                       onTap: c.deleteSelection,
                     ),
@@ -395,7 +420,7 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   if (c.hasSelectionClipboard)
                     _actionChip(
                       key: const Key('btn-mobile-sel-paste'),
-                      label: 'Colar',
+                      label: c.tr('Colar', 'Paste'),
                       icon: Icons.content_paste,
                       active: true,
                       onTap: c.pasteSelection,
@@ -403,14 +428,16 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   if (c.hasSelection) ...[
                     _actionChip(
                       key: const Key('btn-mobile-sel-invert'),
-                      label: c.selectionInverted ? 'Inv: ON' : 'Inverter',
+                      label: c.selectionInverted
+                          ? c.tr('Inv: ATIVO', 'Inv: ON')
+                          : c.tr('Inverter', 'Invert'),
                       icon: Icons.flip_to_front,
                       active: c.selectionInverted,
                       onTap: c.invertSelection,
                     ),
                     _actionChip(
                       key: const Key('btn-mobile-sel-clear'),
-                      label: 'Desmarcar',
+                      label: c.tr('Desmarcar', 'Deselect'),
                       icon: Icons.deselect,
                       onTap: c.clearSelection,
                     ),
@@ -428,8 +455,8 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   _actionChip(
                     key: const Key('btn-mobile-text-font'),
                     label: c.pixelTextFont == MobilePixelFontId.f3x5
-                        ? 'Fonte 3×5'
-                        : 'Fonte 5×7',
+                        ? c.tr('Fonte 3×5', 'Font 3×5')
+                        : c.tr('Fonte 5×7', 'Font 5×7'),
                     icon: Icons.font_download_outlined,
                     onTap: () => c.setPixelTextOptions(
                       font: c.pixelTextFont == MobilePixelFontId.f3x5
@@ -439,7 +466,9 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   ),
                   _actionChip(
                     key: const Key('btn-mobile-text-outline'),
-                    label: c.pixelTextOutline ? 'Borda: ON' : 'Borda',
+                    label: c.pixelTextOutline
+                        ? c.tr('Borda: ON', 'Outline: ON')
+                        : c.tr('Borda', 'Outline'),
                     icon: Icons.border_outer,
                     active: c.pixelTextOutline,
                     onTap: () => c.setPixelTextOptions(
@@ -447,7 +476,9 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   ),
                   _actionChip(
                     key: const Key('btn-mobile-text-shadow'),
-                    label: c.pixelTextShadow ? 'Sombra: ON' : 'Sombra',
+                    label: c.pixelTextShadow
+                        ? c.tr('Sombra: ON', 'Shadow: ON')
+                        : c.tr('Sombra', 'Shadow'),
                     icon: Icons.blur_on,
                     active: c.pixelTextShadow,
                     onTap: () => c.setPixelTextOptions(
@@ -471,7 +502,9 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   ),
                   _actionChip(
                     key: const Key('btn-mobile-gradient-dither'),
-                    label: c.gradientDither ? 'Dither: ON' : 'Sólido',
+                    label: c.gradientDither
+                        ? c.tr('Pontilhado', 'Dither: ON')
+                        : c.tr('Sólido', 'Solid'),
                     icon: Icons.grid_4x4,
                     active: c.gradientDither,
                     onTap: c.toggleGradientDither,
@@ -481,7 +514,7 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   const SizedBox(width: 4),
                   _actionChip(
                     key: const Key('btn-mobile-curve-bend'),
-                    label: 'Arco ${c.curveBendPercent}%',
+                    label: '${c.tr('Arco', 'Arc')} ${c.curveBendPercent}%',
                     icon: Icons.gesture,
                     active: true,
                     onTap: () {
@@ -508,13 +541,17 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 ],
                 const SizedBox(width: 6),
                 _actionChip(
-                  label: c.panGestureMode ? 'Pan: ON' : 'Pan (Mão)',
+                  label: c.panGestureMode
+                      ? c.tr('Mão: ATIVA', 'Pan: ON')
+                      : c.tr('Mover Tela', 'Pan'),
                   icon: Icons.pan_tool_outlined,
                   active: c.panGestureMode,
                   onTap: c.togglePanMode,
                 ),
                 _actionChip(
-                  label: c.shapeFilled ? 'Full' : 'Line',
+                  label: c.shapeFilled
+                      ? c.tr('Cheio', 'Full')
+                      : c.tr('Linha', 'Line'),
                   icon: Icons.format_shapes,
                   active: c.shapeFilled,
                   onTap: c.toggleShapeFilled,
@@ -522,12 +559,12 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 _actionChip(
                   key: const Key('btn-mobile-ink-mode'),
                   label: switch (c.brushInkMode) {
-                    MobileBrushInkMode.normal => 'Tinta: Normal',
-                    MobileBrushInkMode.shadeLighten => 'Luz +',
-                    MobileBrushInkMode.shadeDarken => 'Sombra -',
-                    MobileBrushInkMode.dither50 => 'Dith 50%',
-                    MobileBrushInkMode.dither25 => 'Dith 25%',
-                    MobileBrushInkMode.dither75 => 'Dith 75%',
+                    MobileBrushInkMode.normal => c.tr('Tinta: Normal', 'Ink: Normal'),
+                    MobileBrushInkMode.shadeLighten => c.tr('Luz +', 'Lighten +'),
+                    MobileBrushInkMode.shadeDarken => c.tr('Sombra -', 'Darken -'),
+                    MobileBrushInkMode.dither50 => c.tr('Pont. 50%', 'Dith 50%'),
+                    MobileBrushInkMode.dither25 => c.tr('Pont. 25%', 'Dith 25%'),
+                    MobileBrushInkMode.dither75 => c.tr('Pont. 75%', 'Dith 75%'),
                   },
                   icon: Icons.gradient,
                   active: c.brushInkMode != MobileBrushInkMode.normal,
@@ -539,7 +576,9 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-custom-brush'),
-                  label: c.hasCustomBrush ? 'Carimbo: ON' : 'Carimbo',
+                  label: c.hasCustomBrush
+                      ? c.tr('Carimbo: ATIVO', 'Stamp: ON')
+                      : c.tr('Carimbo', 'Stamp'),
                   icon: Icons.approval_outlined,
                   active: c.hasCustomBrush,
                   onTap: c.hasCustomBrush
@@ -548,12 +587,12 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 ),
                 _actionChip(
                   label: switch (c.symmetryMode) {
-                    SymmetryMode.none => 'Sim: OFF',
-                    SymmetryMode.horizontal => 'Sim: H',
-                    SymmetryMode.vertical => 'Sim: V',
-                    SymmetryMode.both => 'Sim: HV',
-                    SymmetryMode.radial4 => 'Sim: Rad4',
-                    SymmetryMode.radial8 => 'Sim: Rad8',
+                    SymmetryMode.none => c.tr('Sim: Desl.', 'Sym: Off'),
+                    SymmetryMode.horizontal => c.tr('Sim: H', 'Sym: H'),
+                    SymmetryMode.vertical => c.tr('Sim: V', 'Sym: V'),
+                    SymmetryMode.both => c.tr('Sim: HV', 'Sym: HV'),
+                    SymmetryMode.radial4 => c.tr('Sim: Rad4', 'Sym: Rad4'),
+                    SymmetryMode.radial8 => c.tr('Sim: Rad8', 'Sym: Rad8'),
                   },
                   icon: Icons.compare,
                   active: c.symmetryMode != SymmetryMode.none,
@@ -562,7 +601,7 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                 if (c.symmetryMode != SymmetryMode.none) ...[
                   _actionChip(
                     key: const Key('btn-mobile-sym-left'),
-                    label: 'Eixo ◀',
+                    label: c.tr('Eixo ◀', 'Axis ◀'),
                     icon: Icons.chevron_left,
                     onTap: () => c.setSymmetryAxis(
                       (c.symmetryAxisX ?? (c.width - 1) / 2.0) - 1,
@@ -571,7 +610,7 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   ),
                   _actionChip(
                     key: const Key('btn-mobile-sym-right'),
-                    label: 'Eixo ▶',
+                    label: c.tr('Eixo ▶', 'Axis ▶'),
                     icon: Icons.chevron_right,
                     onTap: () => c.setSymmetryAxis(
                       (c.symmetryAxisX ?? (c.width - 1) / 2.0) + 1,
@@ -580,12 +619,12 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   ),
                 ],
                 _actionChip(
-                  label: 'Flip H',
+                  label: c.tr('Espelhar H', 'Flip H'),
                   icon: Icons.flip,
                   onTap: c.flipHorizontal,
                 ),
                 _actionChip(
-                  label: 'Flip V',
+                  label: c.tr('Espelhar V', 'Flip V'),
                   icon: Icons.flip_camera_android,
                   onTap: c.flipVertical,
                 ),
@@ -595,7 +634,7 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   onTap: c.rotate90CW,
                 ),
                 _actionChip(
-                  label: 'Outline',
+                  label: c.tr('Contorno', 'Outline'),
                   icon: Icons.shield_outlined,
                   onTap: c.applyAutoOutline,
                 ),

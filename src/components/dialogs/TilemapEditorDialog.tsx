@@ -4,6 +4,7 @@ import { compositeFrameLayers } from '../../core/document/spriteDocument';
 import { createPixelBuffer, type PixelBuffer } from '../../core/raster/pixelBuffer';
 import { renderTilemapGridToBuffer } from '../../core/raster/proTools';
 import { encodePng } from '../../core/io/pngCodec';
+import { useI18n } from '../../hooks/useI18n';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
 
 function bufferToDataUrl(buf: PixelBuffer): string {
@@ -20,6 +21,7 @@ function bufferToDataUrl(buf: PixelBuffer): string {
 }
 
 export const TilemapEditorDialog: React.FC = () => {
+  const { tr } = useI18n();
   const isOpen = useEditorStore((s) => s.isTilemapEditorOpen);
   const setTilemapEditorOpen = useEditorStore((s) => s.setTilemapEditorOpen);
   const applyTilemapMapAsProject = useEditorStore((s) => s.applyTilemapMapAsProject);
@@ -83,20 +85,20 @@ export const TilemapEditorDialog: React.FC = () => {
       className="pf-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Editor de Mapa de Tiles (Tilemap Painter)"
+      aria-label={tr('Editor de Mapa de Blocos', 'Tilemap Painter Editor')}
       data-testid="tilemap-editor-dialog"
     >
       <div className="pf-modal" style={{ width: '640px' }}>
         <div className="pf-modal__header">
           <div className="pf-modal__title-wrap">
             <Grid size={16} />
-            <h2 className="pf-modal__title">Editor de Mapa de Tiles (Tilemap Painter)</h2>
+            <h2 className="pf-modal__title">{tr('Editor de Mapa de Blocos (Mosaico)', 'Tilemap Painter Editor')}</h2>
           </div>
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => setTilemapEditorOpen(false)}
-            aria-label="Fechar Editor de Mapa de Tiles"
+            aria-label={tr('Fechar Editor de Mapa de Tiles', 'Close Tilemap Editor')}
           >
             <X size={15} />
           </button>
@@ -105,7 +107,7 @@ export const TilemapEditorDialog: React.FC = () => {
         <div className="pf-modal__body">
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', fontSize: '11px' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <span>Colunas:</span>
+              <span>{tr('Colunas:', 'Columns:')}</span>
               <input
                 type="number"
                 min={2}
@@ -117,7 +119,7 @@ export const TilemapEditorDialog: React.FC = () => {
               />
             </label>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <span>Linhas:</span>
+              <span>{tr('Linhas:', 'Rows:')}</span>
               <input
                 type="number"
                 min={2}
@@ -134,7 +136,7 @@ export const TilemapEditorDialog: React.FC = () => {
               onClick={() => setEraseMode((v) => !v)}
             >
               <Eraser size={12} />
-              <span>{eraseMode ? 'Apagar: ON' : 'Apagar'}</span>
+              <span>{eraseMode ? tr('Apagar: ATIVO', 'Erase: ON') : tr('Apagar', 'Erase')}</span>
             </button>
             <button
               type="button"
@@ -142,13 +144,13 @@ export const TilemapEditorDialog: React.FC = () => {
               onClick={() => setGridCells(new Array(mapCols * mapRows).fill(-1))}
             >
               <Trash2 size={12} />
-              <span>Limpar Mapa</span>
+              <span>{tr('Limpar Mapa', 'Clear Map')}</span>
             </button>
           </div>
 
           <div className="pf-assistant-card">
             <div className="pf-assistant-card__title">
-              <span>Paleta de Tiles (Frames do Projeto — {tiles.length})</span>
+              <span>{tr(`Paleta de Blocos (Quadros do Projeto — ${tiles.length})`, `Tile Palette (Project Frames — ${tiles.length})`)}</span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {tiles.map((t) => (
@@ -232,7 +234,7 @@ export const TilemapEditorDialog: React.FC = () => {
               className="pf-btn pf-btn--ghost"
               onClick={() => setTilemapEditorOpen(false)}
             >
-              Cancelar
+              {tr('Cancelar', 'Cancel')}
             </button>
             <button
               type="button"
@@ -241,7 +243,7 @@ export const TilemapEditorDialog: React.FC = () => {
               data-testid="apply-tilemap-map-btn"
             >
               <Check size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-              Criar Projeto a partir do Mapa
+              {tr('Criar Projeto a partir do Mapa', 'Create Project from Map')}
             </button>
           </div>
         </div>

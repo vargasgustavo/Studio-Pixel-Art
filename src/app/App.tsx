@@ -22,6 +22,7 @@ export const App: React.FC = () => {
   const initializeNativeContext = useEditorStore((s) => s.initializeNativeContext);
   const workspaceMode = useEditorStore((s) => s.workspaceMode);
   const theme = useEditorStore((s) => s.theme);
+  const locale = useEditorStore((s) => s.locale);
   const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
   const leftHandedLayout = useEditorStore((s) => s.leftHandedLayout);
   const [isBootScreenOpen, setIsBootScreenOpen] = useState(true);
@@ -33,6 +34,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -54,6 +59,7 @@ export const App: React.FC = () => {
     <div
       className="pf-workspace"
       data-theme={theme}
+      data-locale={locale}
       data-identity="spirit"
       data-workspace-mode={workspaceMode}
       data-right-dock-collapsed={rightDockCollapsed ? 'true' : 'false'}

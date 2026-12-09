@@ -1,8 +1,10 @@
 import React from 'react';
 import { Camera, Eye, History, X } from 'lucide-react';
+import { useI18n } from '../../hooks/useI18n';
 import { getCommandHistory, useEditorStore } from '../../store/editorStore';
 
 export const HistoryDialog: React.FC = () => {
+  const { tr } = useI18n();
   const isOpen = useEditorStore((s) => s.isHistoryPanelOpen);
   const setHistoryPanelOpen = useEditorStore((s) => s.setHistoryPanelOpen);
   const historyStats = useEditorStore((s) => s.historyStats);
@@ -21,7 +23,7 @@ export const HistoryDialog: React.FC = () => {
       className="pf-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Histórico Visual e Comparador Antes/Depois"
+      aria-label={tr('Histórico Visual e Comparador Antes/Depois', 'Visual History & Before/After Comparator')}
       data-testid="history-visual-dialog"
     >
       <div className="pf-modal" style={{ width: '440px' }}>
@@ -29,14 +31,14 @@ export const HistoryDialog: React.FC = () => {
           <div className="pf-modal__title-wrap">
             <History size={16} />
             <h2 className="pf-modal__title">
-              Histórico Visual ({timeline.entries.length} passos)
+              {tr(`Histórico Visual (${timeline.entries.length} passos)`, `Visual History (${timeline.entries.length} steps)`)}
             </h2>
           </div>
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => setHistoryPanelOpen(false)}
-            aria-label="Fechar Histórico Visual"
+            aria-label={tr('Fechar Histórico Visual', 'Close Visual History')}
           >
             <X size={15} />
           </button>
@@ -47,7 +49,7 @@ export const HistoryDialog: React.FC = () => {
           <div className="pf-assistant-card">
             <div className="pf-assistant-card__title">
               <Eye size={14} />
-              <span>Comparador Antes / Depois (Snapshot A/B)</span>
+              <span>{tr('Comparador Antes / Depois (Foto A/B)', 'Before / After Comparator (A/B Snapshot)')}</span>
             </div>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
@@ -58,7 +60,7 @@ export const HistoryDialog: React.FC = () => {
                 data-testid="capture-before-snapshot-btn"
               >
                 <Camera size={13} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                Marcar Estado &quot;Antes&quot;
+                {tr('Marcar Estado "Antes"', 'Save "Before" State')}
               </button>
               <button
                 type="button"
@@ -67,7 +69,7 @@ export const HistoryDialog: React.FC = () => {
                 onClick={() => setComparingBefore(!isComparingBefore)}
                 data-testid="toggle-compare-before-btn"
               >
-                {isComparingBefore ? 'Vendo: ANTES' : 'Comparar Antes'}
+                {isComparingBefore ? tr('Vendo: ANTES', 'Viewing: BEFORE') : tr('Comparar Antes', 'Compare Before')}
               </button>
             </div>
           </div>
@@ -88,8 +90,8 @@ export const HistoryDialog: React.FC = () => {
               style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
               data-testid="history-jump-initial"
             >
-              <span className="pf-layer-item__name">0. Estado Inicial</span>
-              <span className="pf-layer-item__meta">Base</span>
+              <span className="pf-layer-item__name">{tr('0. Estado Inicial', '0. Initial State')}</span>
+              <span className="pf-layer-item__meta">{tr('Base', 'Base')}</span>
             </button>
             {timeline.entries.map((entry) => {
               const isCurrent = entry.index === timeline.activeIndex;
@@ -111,7 +113,7 @@ export const HistoryDialog: React.FC = () => {
                     {entry.index + 1}. {entry.label}
                   </span>
                   <span className="pf-layer-item__meta">
-                    {isCurrent ? 'Atual' : entry.applied ? 'Aplicado' : 'Refazer'}
+                    {isCurrent ? tr('Atual', 'Current') : entry.applied ? tr('Aplicado', 'Applied') : tr('Refazer', 'Redo')}
                   </span>
                 </button>
               );
@@ -124,7 +126,7 @@ export const HistoryDialog: React.FC = () => {
               className="pf-btn pf-btn--ghost"
               onClick={() => setHistoryPanelOpen(false)}
             >
-              Fechar
+              {tr('Fechar', 'Close')}
             </button>
           </div>
         </div>

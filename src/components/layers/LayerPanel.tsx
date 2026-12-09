@@ -17,9 +17,12 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react';
+import { blendModeLabel } from '../../core/i18n/translations';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 
 export const LayerPanel: React.FC = () => {
+  const { locale, tr } = useI18n();
   const layers = useEditorStore((s) => s.layers);
   const activeLayerId = useEditorStore((s) => s.activeLayerId);
 
@@ -58,9 +61,9 @@ export const LayerPanel: React.FC = () => {
   };
 
   return (
-    <div className="pf-panel" aria-label="Painel de Camadas">
+    <div className="pf-panel" aria-label={tr('Painel de Camadas', 'Layers Panel')}>
       <div className="pf-panel__header">
-        <span className="pf-panel__title">Camadas ({layers.length})</span>
+        <span className="pf-panel__title">{tr('Camadas', 'Layers')} ({layers.length})</span>
         <div className="pf-panel__actions">
           <button
             type="button"
@@ -137,7 +140,7 @@ export const LayerPanel: React.FC = () => {
       {activeLayer && (
         <div className="pf-layer-opacity-bar" style={{ gap: '6px', flexWrap: 'wrap' }}>
           <label htmlFor="pf-layer-opacity" className="pf-layer-opacity-bar__label">
-            Opacidade: <strong>{activeLayer.opacity}%</strong>
+            {tr('Opacidade', 'Opacity')}: <strong>{activeLayer.opacity}%</strong>
           </label>
           <input
             id="pf-layer-opacity"
@@ -151,8 +154,8 @@ export const LayerPanel: React.FC = () => {
           />
           <select
             className="pf-select"
-            aria-label="Modo de mesclagem da camada"
-            title="Modo de mesclagem (Blend Mode)"
+            aria-label={tr('Modo de mesclagem da camada', 'Layer blend mode')}
+            title={tr('Modo de mesclagem', 'Blend Mode')}
             value={activeLayer.blendMode}
             onChange={(e) =>
               setLayerBlendMode(
@@ -161,10 +164,10 @@ export const LayerPanel: React.FC = () => {
               )
             }
           >
-            <option value="normal">Normal</option>
-            <option value="multiply">Multiply</option>
-            <option value="add">Add</option>
-            <option value="overlay">Overlay</option>
+            <option value="normal">{blendModeLabel(locale, 'normal')}</option>
+            <option value="multiply">{blendModeLabel(locale, 'multiply')}</option>
+            <option value="add">{blendModeLabel(locale, 'add')}</option>
+            <option value="overlay">{blendModeLabel(locale, 'overlay')}</option>
           </select>
         </div>
       )}
@@ -384,7 +387,9 @@ export const LayerPanel: React.FC = () => {
                     {layer.groupId ? ` [${layer.groupId}]` : ''}
                   </span>
                   <span className="pf-layer-item__meta">
-                    {layer.blendMode !== 'normal' ? `${layer.blendMode.slice(0, 4)} · ` : ''}
+                    {layer.blendMode !== 'normal'
+                      ? `${blendModeLabel(locale, layer.blendMode).slice(0, 4)} · `
+                      : ''}
                     {layer.opacity}%
                   </span>
                 </>

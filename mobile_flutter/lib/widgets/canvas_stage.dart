@@ -301,7 +301,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                                       constraints:
                                           const BoxConstraints(maxWidth: 168),
                                       child: Text(
-                                        'Ref: ${c.referenceImageName} • Toque = Gota',
+                                        'Ref: ${c.referenceImageName} • ${c.tr('Toque = Gota', 'Tap = Pick')}',
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           fontSize: 9.5,
@@ -618,7 +618,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          'Concluir',
+                          c.tr('Concluir', 'Finish'),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -640,7 +640,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                           border: Border.all(color: t.border),
                         ),
                         child: Text(
-                          'Cancelar',
+                          c.tr('Cancelar', 'Cancel'),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -694,8 +694,8 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                       Flexible(
                         child: Text(
                           activeLayer.locked
-                              ? 'Camada Bloqueada (Liberar)'
-                              : 'Camada Oculta (Exibir)',
+                              ? c.tr('Camada Bloqueada (Liberar)', 'Layer Locked (Unlock)')
+                              : c.tr('Camada Oculta (Exibir)', 'Layer Hidden (Show)'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -739,7 +739,10 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        'Toque para desenhar · 2 dedos: Zoom / Desfazer',
+                        c.tr(
+                          'Toque para desenhar · 2 dedos: Zoom / Desfazer',
+                          'Tap to draw · 2 fingers: Zoom / Undo',
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1029,7 +1032,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
               Icon(Icons.visibility_outlined, size: 12, color: t.accent),
               const SizedBox(width: 4),
               Text(
-                'Preview ${c.livePreviewScale}x',
+                '${c.tr('Prévia', 'Preview')} ${c.livePreviewScale}x',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w800,

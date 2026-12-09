@@ -20,7 +20,9 @@ import {
 } from '../../core/geometry/coordinates';
 import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
 import { extractCroppedReferenceBuffer } from '../../core/raster/imageReference';
+import { TOOL_I18N } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS } from '../../core/types';
+import { useI18n } from '../../hooks/useI18n';
 import {
   getActiveCelBuffer,
   getCompareBaselineBuffer,
@@ -72,6 +74,7 @@ function renderBufferToCanvas(
 }
 
 export const CanvasViewport: React.FC = () => {
+  const { locale, tr } = useI18n();
   const underlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sideRefCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const onionCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -603,24 +606,24 @@ export const CanvasViewport: React.FC = () => {
   return (
     <section
       className="pf-viewport"
-      aria-label="Viewport do Canvas de Pixel Art"
+      aria-label={tr('Viewport do Canvas de Pixel Art', 'Pixel Art Canvas Viewport')}
       onWheel={handleWheel}
     >
       <div className="pf-viewport__hud">
         <div className="pf-viewport__pill">
           <span>
-            Canvas: <strong>{width}×{height}</strong>
+            {tr('Quadro', 'Canvas')}: <strong>{width}×{height}</strong>
           </span>
           <button
             type="button"
             className={`pf-mini-btn ${isResizeOpen ? 'pf-mini-btn--active' : ''}`}
             onClick={() => setIsResizeOpen(!isResizeOpen)}
-            title="Expandir ou redimensionar o tamanho do quadro (ex.: 50×50 para 75×75) preservando a arte"
-            aria-label="Redimensionar Canvas"
+            title={tr('Expandir ou redimensionar o tamanho do quadro preservando a arte', 'Expand or resize canvas dimensions while preserving artwork')}
+            aria-label={tr('Redimensionar Canvas', 'Resize Canvas')}
             data-testid="toggle-resize-canvas-btn"
           >
             <Expand size={11} />
-            <span>Expandir / W×H</span>
+            <span>{tr('Expandir / W×H', 'Resize W×H')}</span>
           </button>
 
           {isResizeOpen && (
@@ -634,7 +637,7 @@ export const CanvasViewport: React.FC = () => {
                 min={1}
                 max={2048}
                 className="pf-input pf-input--compact"
-                aria-label="Nova largura do canvas"
+                aria-label={tr('Nova largura do canvas', 'New canvas width')}
                 value={draftWidth}
                 onChange={(e) => setDraftWidth(Number(e.target.value))}
               />
@@ -644,33 +647,33 @@ export const CanvasViewport: React.FC = () => {
                 min={1}
                 max={2048}
                 className="pf-input pf-input--compact"
-                aria-label="Nova altura do canvas"
+                aria-label={tr('Nova altura do canvas', 'New canvas height')}
                 value={draftHeight}
                 onChange={(e) => setDraftHeight(Number(e.target.value))}
               />
               <select
                 className="pf-select"
-                aria-label="Âncora de redimensionamento"
+                aria-label={tr('Âncora de redimensionamento', 'Resize anchor')}
                 value={resizeAnchor}
                 onChange={(e) => setResizeAnchor(e.target.value as 'top-left' | 'center')}
               >
-                <option value="top-left">Topo-Esq (0,0)</option>
-                <option value="center">Centralizar</option>
+                <option value="top-left">{tr('Topo-Esq (0,0)', 'Top-Left (0,0)')}</option>
+                <option value="center">{tr('Centralizar', 'Center')}</option>
               </select>
               <button
                 type="submit"
                 className="pf-mini-btn pf-mini-btn--active"
-                aria-label="Confirmar novo tamanho do canvas"
-                title="Aplicar novo tamanho de canvas (reversível com Ctrl+Z)"
+                aria-label={tr('Confirmar novo tamanho do canvas', 'Confirm new canvas size')}
+                title={tr('Aplicar novo tamanho de canvas (reversível com Ctrl+Z)', 'Apply new canvas size (undoable with Ctrl+Z)')}
               >
                 <Check size={12} />
-                <span>Aplicar</span>
+                <span>{tr('Aplicar', 'Apply')}</span>
               </button>
               <button
                 type="button"
                 className="pf-mini-btn"
                 onClick={() => setIsResizeOpen(false)}
-                aria-label="Cancelar redimensionamento"
+                aria-label={tr('Cancelar redimensionamento', 'Cancel resize')}
               >
                 <X size={12} />
               </button>
@@ -683,14 +686,17 @@ export const CanvasViewport: React.FC = () => {
           </span>
           <span className="pf-viewport__sep">•</span>
           <span>
-            Pan: <strong>{pan.x},{pan.y}</strong>
+            {tr('Posição', 'Pan')}: <strong>{pan.x},{pan.y}</strong>
           </span>
           {activeToolDef && (
             <>
               <span className="pf-viewport__sep">•</span>
               <span
                 className="pf-viewport__tag"
-                title={`Ferramenta ativa: ${activeToolDef.label} [${activeToolDef.shortcut}] — Tamanho: ${brushSize}px (Atalhos: [ e ])`}
+                title={tr(
+                  `Ferramenta ativa: ${TOOL_I18N[locale][activeToolDef.id]?.label ?? activeToolDef.label} [${activeToolDef.shortcut}] — Tamanho: ${brushSize}px (Atalhos: [ e ])`,
+                  `Active tool: ${TOOL_I18N[locale][activeToolDef.id]?.label ?? activeToolDef.label} [${activeToolDef.shortcut}] — Size: ${brushSize}px (Keys: [ and ])`
+                )}
                 data-testid="hud-active-tool-pill"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
@@ -705,7 +711,7 @@ export const CanvasViewport: React.FC = () => {
                   }}
                 />
                 <span>
-                  {activeToolDef.label} [{activeToolDef.shortcut}] • {brushSize}px
+                  {TOOL_I18N[locale][activeToolDef.id]?.label ?? activeToolDef.label} [{activeToolDef.shortcut}] • {brushSize}px
                 </span>
               </span>
             </>
@@ -738,7 +744,7 @@ export const CanvasViewport: React.FC = () => {
                   }}
                 />
                 <span>
-                  Auto-Desenho: {referenceAutoDrawProgress.currentStageLabel} (
+                  {tr('Auto-Desenho', 'Auto-Draw')}: {referenceAutoDrawProgress.currentStageLabel} (
                   {Math.round(
                     (referenceAutoDrawProgress.drawnPixels /
                       Math.max(1, referenceAutoDrawProgress.totalPixels)) *
@@ -752,7 +758,7 @@ export const CanvasViewport: React.FC = () => {
                   onClick={() => finishAnimatedReferenceAutoDraw()}
                   style={{ padding: '1px 6px', fontSize: '9.5px' }}
                 >
-                  Concluir
+                  {tr('Concluir', 'Finish')}
                 </button>
                 <button
                   type="button"
@@ -760,7 +766,7 @@ export const CanvasViewport: React.FC = () => {
                   onClick={() => cancelAnimatedReferenceAutoDraw()}
                   style={{ padding: '1px 6px', fontSize: '9.5px' }}
                 >
-                  Cancelar
+                  {tr('Cancelar', 'Cancel')}
                 </button>
               </span>
             </>
@@ -773,7 +779,7 @@ export const CanvasViewport: React.FC = () => {
                 className="pf-mini-btn pf-mini-btn--active"
                 onClick={() => toggleLayerLock(activeLayer.id)}
                 data-testid="hud-unlock-layer-btn"
-                title={`A camada "${activeLayer.name}" está bloqueada. Clique aqui para desbloquear e voltar a desenhar.`}
+                title={tr(`A camada "${activeLayer.name}" está bloqueada. Clique aqui para desbloquear e voltar a desenhar.`, `Layer "${activeLayer.name}" is locked. Click to unlock and resume drawing.`)}
                 style={{
                   borderColor: 'var(--pf-danger)',
                   color: 'var(--pf-danger)',
@@ -783,7 +789,7 @@ export const CanvasViewport: React.FC = () => {
                 }}
               >
                 <LockOpen size={11} />
-                <span>Camada Bloqueada (Desbloquear)</span>
+                <span>{tr('Camada Bloqueada (Desbloquear)', 'Layer Locked (Unlock)')}</span>
               </button>
             </>
           )}
@@ -795,7 +801,7 @@ export const CanvasViewport: React.FC = () => {
                 className="pf-mini-btn pf-mini-btn--active"
                 onClick={() => toggleLayerVisibility(activeLayer.id)}
                 data-testid="hud-show-layer-btn"
-                title={`A camada "${activeLayer.name}" está oculta. Clique aqui para exibi-la.`}
+                title={tr(`A camada "${activeLayer.name}" está oculta. Clique aqui para exibi-la.`, `Layer "${activeLayer.name}" is hidden. Click to show it.`)}
                 style={{
                   borderColor: 'var(--pf-accent)',
                   color: 'var(--pf-accent)',
@@ -805,7 +811,7 @@ export const CanvasViewport: React.FC = () => {
                 }}
               >
                 <Eye size={11} />
-                <span>Camada Oculta (Exibir)</span>
+                <span>{tr('Camada Oculta (Exibir)', 'Layer Hidden (Show)')}</span>
               </button>
             </>
           )}
@@ -813,7 +819,7 @@ export const CanvasViewport: React.FC = () => {
             <>
               <span className="pf-viewport__sep">•</span>
               <span className="pf-viewport__tag">
-                Onion Skin (-{onionSkinConfig.prevFrames}/+{onionSkinConfig.nextFrames})
+                {tr('Casca de Cebola', 'Onion Skin')} (-{onionSkinConfig.prevFrames}/+{onionSkinConfig.nextFrames})
               </span>
             </>
           )}
@@ -824,7 +830,7 @@ export const CanvasViewport: React.FC = () => {
                 className="pf-viewport__tag"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <span>Simetria: {symmetryMode.toUpperCase()}</span>
+                <span>{tr('Simetria', 'Symmetry')}: {symmetryMode.toUpperCase()}</span>
                 <button
                   type="button"
                   className="pf-mini-btn"
@@ -835,7 +841,7 @@ export const CanvasViewport: React.FC = () => {
                       symmetryAxisY
                     )
                   }
-                  title="Mover eixo X de simetria para a esquerda"
+                  title={tr('Mover eixo X de simetria para a esquerda', 'Move symmetry X axis left')}
                 >
                   ◀
                 </button>
@@ -849,7 +855,7 @@ export const CanvasViewport: React.FC = () => {
                       symmetryAxisY
                     )
                   }
-                  title="Mover eixo X de simetria para a direita"
+                  title={tr('Mover eixo X de simetria para a direita', 'Move symmetry X axis right')}
                 >
                   ▶
                 </button>
@@ -859,9 +865,9 @@ export const CanvasViewport: React.FC = () => {
                     className="pf-mini-btn"
                     style={{ padding: '0 4px', fontSize: '9px' }}
                     onClick={resetSymmetryAxis}
-                    title="Centralizar eixo de simetria"
+                    title={tr('Centralizar eixo de simetria', 'Center symmetry axis')}
                   >
-                    Centro
+                    {tr('Centro', 'Center')}
                   </button>
                 )}
               </span>
@@ -877,7 +883,7 @@ export const CanvasViewport: React.FC = () => {
                 data-testid="viewport-comparing-before-badge"
                 style={{ padding: '1px 7px', fontSize: '10px' }}
               >
-                Vendo: ANTES (Voltar)
+                {tr('Vendo: ANTES (Voltar)', 'Viewing: BEFORE (Back)')}
               </button>
             </>
           )}
@@ -885,7 +891,7 @@ export const CanvasViewport: React.FC = () => {
             <>
               <span className="pf-viewport__sep">•</span>
               <span className="pf-viewport__tag" data-testid="pixel-perfect-badge">
-                Pixel Perfect
+                {tr('Traço Perfeito', 'Pixel Perfect')}
               </span>
             </>
           )}
@@ -893,7 +899,7 @@ export const CanvasViewport: React.FC = () => {
             <>
               <span className="pf-viewport__sep">•</span>
               <span className="pf-viewport__tag" data-testid="tilemap-active-badge">
-                Tilemap 3×3
+                {tr('Mosaico 3×3', 'Tilemap 3×3')}
               </span>
             </>
           )}
@@ -909,20 +915,20 @@ export const CanvasViewport: React.FC = () => {
             <>
               <span className="pf-viewport__sep">•</span>
               <span className="pf-viewport__tag" data-testid="selection-rect-readout">
-                Seleção: {selectionRect.x},{selectionRect.y} ({selectionRect.width}×
+                {tr('Seleção', 'Selection')}: {selectionRect.x},{selectionRect.y} ({selectionRect.width}×
                 {selectionRect.height})
               </span>
             </>
           )}
         </div>
 
-        <div className="pf-viewport__zoom-controls" role="group" aria-label="Controles de zoom">
+        <div className="pf-viewport__zoom-controls" role="group" aria-label={tr('Controles de zoom', 'Zoom controls')}>
           <button
             type="button"
             className={`pf-hud-btn ${tilemapMode ? 'pf-mini-btn--active' : ''}`}
             onClick={toggleTilemapMode}
-            title="Alternar Modo Tilemap 3×3 ao vivo [Alt+M] para texturas contínuas (seamless)"
-            aria-label="Alternar Modo Tilemap 3×3"
+            title={tr('Alternar Modo Mosaico 3×3 ao vivo [Alt+M] para texturas contínuas', 'Toggle Live Tilemap 3×3 Mode [Alt+M] for seamless textures')}
+            aria-label={tr('Alternar Modo Tilemap 3×3', 'Toggle Tilemap 3×3 Mode')}
             data-testid="toggle-tilemap-btn"
             style={{
               padding: '0 7px',
@@ -932,14 +938,14 @@ export const CanvasViewport: React.FC = () => {
               borderColor: tilemapMode ? 'var(--pf-accent)' : undefined,
             }}
           >
-            Tile 3×3
+            {tr('Mosaico 3×3', 'Tile 3×3')}
           </button>
           <button
             type="button"
             className="pf-hud-btn"
             onClick={zoomOut}
-            title="Reduzir Zoom (-)"
-            aria-label="Reduzir Zoom"
+            title={tr('Reduzir Zoom (-)', 'Zoom Out (-)')}
+            aria-label={tr('Reduzir Zoom', 'Zoom Out')}
           >
             <ZoomOut size={14} />
           </button>
@@ -948,8 +954,8 @@ export const CanvasViewport: React.FC = () => {
             type="button"
             className="pf-hud-btn"
             onClick={zoomIn}
-            title="Aumentar Zoom (+)"
-            aria-label="Aumentar Zoom"
+            title={tr('Aumentar Zoom (+)', 'Zoom In (+)')}
+            aria-label={tr('Aumentar Zoom', 'Zoom In')}
           >
             <ZoomIn size={14} />
           </button>
@@ -957,8 +963,8 @@ export const CanvasViewport: React.FC = () => {
             type="button"
             className="pf-hud-btn"
             onClick={resetViewport}
-            title="Ajustar / Centralizar Canvas (0)"
-            aria-label="Centralizar Canvas"
+            title={tr('Ajustar / Centralizar Canvas (0)', 'Fit / Center Canvas (0)')}
+            aria-label={tr('Centralizar Canvas', 'Center Canvas')}
           >
             <Maximize2 size={14} />
           </button>
@@ -1012,10 +1018,10 @@ export const CanvasViewport: React.FC = () => {
                     type="button"
                     className="pf-mini-btn"
                     onClick={() => setReferenceCropDialogOpen(true)}
-                    title="Ajustar enquadramento e recorte da imagem de referência"
+                    title={tr('Ajustar enquadramento e recorte da imagem de referência', 'Adjust reference image framing and crop')}
                   >
                     <Crop size={11} />
-                    <span>Enquadrar</span>
+                    <span>{tr('Enquadrar', 'Crop')}</span>
                   </button>
                   <button
                     type="button"
@@ -1025,40 +1031,40 @@ export const CanvasViewport: React.FC = () => {
                         referenceImage.sourceMode === 'pixelated' ? 'original' : 'pixelated'
                       )
                     }
-                    title="Alternar entre imagem transformada em Pixel Art e Imagem Original"
+                    title={tr('Alternar entre imagem transformada em Pixel Art e Imagem Original', 'Switch between Pixel Art and Original Image')}
                   >
-                    {referenceImage.sourceMode === 'pixelated' ? 'Ver Original' : 'Ver Pixel Art'}
+                    {referenceImage.sourceMode === 'pixelated' ? tr('Ver Original', 'View Original') : tr('Ver Pixel Art', 'View Pixel Art')}
                   </button>
                   <button
                     type="button"
                     className="pf-mini-btn"
                     onClick={() => setReferenceDisplayMode('underlay')}
-                    title="Colocar referência POR BAIXO do quadro para desenhar por cima"
+                    title={tr('Colocar referência POR BAIXO do quadro para desenhar por cima', 'Place reference UNDER the canvas for tracing')}
                   >
-                    Por Baixo
+                    {tr('Por Baixo', 'Underlay')}
                   </button>
                   <button
                     type="button"
                     className="pf-mini-btn pf-mini-btn--active"
                     onClick={() => drawReferenceToCanvas()}
-                    title="Desenhar a imagem pixelizada direto no quadro (Alt+A)"
+                    title={tr('Desenhar a imagem pixelizada direto no quadro (Alt+A)', 'Draw pixelated image directly onto canvas (Alt+A)')}
                   >
-                    Desenhar
+                    {tr('Desenhar', 'Draw')}
                   </button>
                   <button
                     type="button"
                     className="pf-mini-btn"
                     onClick={() => startAnimatedReferenceAutoDraw()}
-                    title="Animar o auto-desenho pixel a pixel no quadro (Alt+Shift+A)"
+                    title={tr('Animar o auto-desenho pixel a pixel no quadro (Alt+Shift+A)', 'Animate pixel-by-pixel auto-draw on canvas (Alt+Shift+A)')}
                   >
-                    Auto
+                    {tr('Auto', 'Auto')}
                   </button>
                   <button
                     type="button"
                     className="pf-mini-btn"
                     onClick={clearReferenceImage}
-                    title="Fechar referência"
-                    aria-label="Fechar referência lateral"
+                    title={tr('Fechar referência', 'Close reference')}
+                    aria-label={tr('Fechar referência lateral', 'Close side reference')}
                   >
                     <X size={11} />
                   </button>
@@ -1362,7 +1368,7 @@ export const CanvasViewport: React.FC = () => {
             aria-label="Dicas rápidas para começar"
           >
             <span className="pf-welcome-bar__hint">
-              Clique no quadro para começar a desenhar
+              {tr('Clique no quadro para começar a desenhar', 'Click the canvas to start drawing')}
             </span>
             <span className="pf-viewport__sep">•</span>
             <button
@@ -1370,20 +1376,20 @@ export const CanvasViewport: React.FC = () => {
               className="pf-mini-btn pf-mini-btn--active"
               onClick={() => setWorkspaceMode('assist')}
             >
-              Transformar Foto em Pixel Art
+              {tr('Transformar Foto em Pixel Art', 'Convert Photo to Pixel Art')}
             </button>
             <button
               type="button"
               className="pf-mini-btn"
               onClick={() => startGuidedTour(0)}
             >
-              Tour Rápido (1 min)
+              {tr('Tour Rápido (1 min)', 'Quick Tour (1 min)')}
             </button>
             <button
               type="button"
               className="pf-mini-btn"
               onClick={() => setWelcomeDismissed(true)}
-              aria-label="Ocultar dica de boas-vindas"
+              aria-label={tr('Ocultar dica de boas-vindas', 'Dismiss welcome hint')}
               style={{ padding: '2px 5px' }}
             >
               <X size={11} />

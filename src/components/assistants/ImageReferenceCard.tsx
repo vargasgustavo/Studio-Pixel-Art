@@ -29,9 +29,11 @@ import {
   type ReferenceDrawTarget,
 } from '../../core/raster/referenceAutoDraw';
 import { createPixelBuffer } from '../../core/raster/pixelBuffer';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 
 export const ImageReferenceCard: React.FC = () => {
+  const { tr } = useI18n();
   const width = useEditorStore((s) => s.width);
   const height = useEditorStore((s) => s.height);
   const referenceImage = useEditorStore((s) => s.referenceImage);
@@ -148,7 +150,7 @@ export const ImageReferenceCard: React.FC = () => {
           >
             <ImagePlus size={14} style={{ flexShrink: 0, color: 'var(--pf-accent)' }} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Foto Real → Pixel Art
+              {tr('Foto Real → Pixel Art', 'Real Photo → Pixel Art')}
             </span>
           </span>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
@@ -158,15 +160,15 @@ export const ImageReferenceCard: React.FC = () => {
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
               >
                 <Sparkles size={10} />
-                <span>Ativa</span>
+                <span>{tr('Ativa', 'Active')}</span>
               </span>
             )}
             <button
               type="button"
               className="pf-mini-btn"
               onClick={() => openHelpDialog('image_conversion')}
-              title="Como converter imagens para Pixel Art sem distorção (F1)"
-              aria-label="Tutorial de conversão de imagem para pixel art"
+              title={tr('Como converter imagens para Pixel Art sem distorção (F1)', 'How to convert images to Pixel Art without distortion (F1)')}
+              aria-label={tr('Tutorial de conversão de imagem para pixel art', 'Image to pixel art tutorial')}
               style={{ padding: '1px 4px' }}
             >
               <HelpCircle size={11} />
@@ -176,8 +178,8 @@ export const ImageReferenceCard: React.FC = () => {
                 type="button"
                 className="pf-mini-btn pf-mini-btn--danger"
                 onClick={clearReferenceImage}
-                title="Remover imagem de referência"
-                aria-label="Remover imagem de referência"
+                title={tr('Remover imagem de referência', 'Remove reference image')}
+                aria-label={tr('Remover imagem de referência', 'Remove reference image')}
               >
                 <X size={11} />
               </button>
@@ -195,11 +197,11 @@ export const ImageReferenceCard: React.FC = () => {
           }}
         >
           <ImagePlus size={13} style={{ color: 'var(--pf-accent)' }} />
-          <span>Escolher Imagem Real (PNG / JPG / WebP)...</span>
+          <span>{tr('Escolher Imagem Real (PNG / JPG / WebP)...', 'Choose Real Image (PNG / JPG / WebP)...')}</span>
           <input
             type="file"
             accept="image/*"
-            aria-label="Carregar imagem real para transformar em pixel art"
+            aria-label={tr('Carregar imagem real para transformar em pixel art', 'Upload real image to convert to pixel art')}
             onChange={handleUploadRealImageFile}
             style={{ display: 'none' }}
           />
@@ -215,7 +217,7 @@ export const ImageReferenceCard: React.FC = () => {
             color: 'var(--pf-text-secondary)',
             cursor: 'pointer',
           }}
-          title="Quando ativo, qualquer imagem importada já é desenhada automaticamente no quadro em pixel art"
+          title={tr('Quando ativo, qualquer imagem importada já é desenhada automaticamente no quadro em pixel art', 'When enabled, any imported image is automatically drawn onto the canvas as pixel art')}
         >
           <input
             type="checkbox"
@@ -225,7 +227,7 @@ export const ImageReferenceCard: React.FC = () => {
             }
             data-testid="toggle-autodraw-on-import"
           />
-          <span>Desenhar automaticamente no quadro ao importar</span>
+          <span>{tr('Desenhar automaticamente no quadro ao importar', 'Auto-draw to canvas on import')}</span>
         </label>
 
         {!referenceImage.hasReference && (
@@ -236,7 +238,10 @@ export const ImageReferenceCard: React.FC = () => {
               lineHeight: 1.35,
             }}
           >
-            Importe uma imagem do seu dispositivo para converter em Pixel Art ou posicionar como referência Do Lado / Por Baixo.
+            {tr(
+              'Importe uma imagem do seu dispositivo para converter em Pixel Art ou posicionar como referência Do Lado / Por Baixo.',
+              'Import an image from your device to convert into Pixel Art or place Side-by-Side / Underlay as reference.'
+            )}
           </span>
         )}
 
@@ -244,8 +249,8 @@ export const ImageReferenceCard: React.FC = () => {
           <>
             {/* 1. Perfis Rápidos de Estilo em 1 Clique (PDI Presets) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <span style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
-                Perfis Rápidos de Pixelização (1 Clique):
+                <span style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
+                {tr('Perfis Rápidos de Pixelização (1 Clique):', 'Quick Pixelization Presets (1 Click):')}
               </span>
               <div
                 style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}
@@ -295,7 +300,7 @@ export const ImageReferenceCard: React.FC = () => {
                 }}
               >
                 <span style={{ color: 'var(--pf-text-secondary)' }}>
-                  Origem:{' '}
+                  {tr('Origem:', 'Source:')}{' '}
                   <strong>
                     {referenceImage.originalBuffer?.width}×{referenceImage.originalBuffer?.height}px
                   </strong>
@@ -305,16 +310,16 @@ export const ImageReferenceCard: React.FC = () => {
                     referenceImage.hasAspectMismatch ? 'pf-badge--warn' : 'pf-badge--ok'
                   }`}
                 >
-                  {referenceImage.hasAspectMismatch ? 'Proporção Ajustada' : 'Proporção 1:1'}
+                  {referenceImage.hasAspectMismatch ? tr('Proporção Ajustada', 'Aspect Fitted') : tr('Proporção 1:1', '1:1 Aspect')}
                 </span>
               </div>
               <div style={{ fontSize: '10.5px', color: 'var(--pf-text-primary)' }}>
-                Recorte:{' '}
+                {tr('Recorte:', 'Crop:')}{' '}
                 <strong data-testid="crop-rect-dimensions">
                   {referenceImage.effectiveCropRect?.width}×
                   {referenceImage.effectiveCropRect?.height}px
                 </strong>{' '}
-                → Grade:{' '}
+                → {tr('Grade:', 'Grid:')}{' '}
                 <strong>
                   {width}×{height}
                 </strong>
@@ -324,18 +329,18 @@ export const ImageReferenceCard: React.FC = () => {
                 className="pf-btn pf-btn--ghost"
                 style={{ width: '100%', padding: '4px 8px', fontSize: '11px' }}
                 onClick={() => setReferenceCropDialogOpen(true)}
-                aria-label="Ajustar enquadramento e recorte da imagem"
+                aria-label={tr('Ajustar enquadramento e recorte da imagem', 'Adjust image framing and crop')}
                 data-testid="open-image-crop-btn"
               >
                 <Crop size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                <span>Ajustar Enquadramento / Recorte</span>
+                <span>{tr('Ajustar Enquadramento / Recorte', 'Adjust Framing / Crop')}</span>
               </button>
             </div>
 
             {/* 3. Posição da Referência: Do Lado, Por Baixo ou Ambos */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <span style={{ fontSize: '10px', color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
-                Posição da Referência para Desenhar:
+                {tr('Posição da Referência para Desenhar:', 'Reference Position:')}
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px' }}>
                 <button
@@ -344,9 +349,9 @@ export const ImageReferenceCard: React.FC = () => {
                     referenceImage.displayMode === 'side_by_side' ? 'pf-mini-btn--active' : ''
                   }`}
                   onClick={() => setReferenceDisplayMode('side_by_side')}
-                  aria-label="Posicionar referência Do Lado"
+                  aria-label={tr('Posicionar referência Do Lado', 'Place reference Side-by-Side')}
                 >
-                  <span>Do Lado</span>
+                  <span>{tr('Do Lado', 'Side')}</span>
                 </button>
                 <button
                   type="button"
@@ -354,9 +359,9 @@ export const ImageReferenceCard: React.FC = () => {
                     referenceImage.displayMode === 'underlay' ? 'pf-mini-btn--active' : ''
                   }`}
                   onClick={() => setReferenceDisplayMode('underlay')}
-                  aria-label="Posicionar referência Por Baixo"
+                  aria-label={tr('Posicionar referência Por Baixo', 'Place reference Underlay')}
                 >
-                  <span>Por Baixo</span>
+                  <span>{tr('Por Baixo', 'Underlay')}</span>
                 </button>
                 <button
                   type="button"
@@ -364,9 +369,9 @@ export const ImageReferenceCard: React.FC = () => {
                     referenceImage.displayMode === 'both' ? 'pf-mini-btn--active' : ''
                   }`}
                   onClick={() => setReferenceDisplayMode('both')}
-                  aria-label="Posicionar referência Do Lado e Por Baixo"
+                  aria-label={tr('Posicionar referência Do Lado e Por Baixo', 'Place reference Side-by-Side and Underlay')}
                 >
-                  <span>Ambos</span>
+                  <span>{tr('Ambos', 'Both')}</span>
                 </button>
               </div>
             </div>
@@ -379,9 +384,9 @@ export const ImageReferenceCard: React.FC = () => {
                   referenceImage.sourceMode === 'pixelated' ? 'pf-mini-btn--active' : ''
                 }`}
                 onClick={() => setReferenceSourceMode('pixelated')}
-                aria-label="Exibir imagem transformada em Pixel Art"
+                aria-label={tr('Exibir imagem transformada em Pixel Art', 'Show Pixel Art version')}
               >
-                <span>Em Pixel Art</span>
+                <span>{tr('Em Pixel Art', 'Pixel Art')}</span>
               </button>
               <button
                 type="button"
@@ -389,9 +394,9 @@ export const ImageReferenceCard: React.FC = () => {
                   referenceImage.sourceMode === 'original' ? 'pf-mini-btn--active' : ''
                 }`}
                 onClick={() => setReferenceSourceMode('original')}
-                aria-label="Exibir imagem de referência original"
+                aria-label={tr('Exibir imagem de referência original', 'Show original reference image')}
               >
-                <span>Imagem Original</span>
+                <span>{tr('Imagem Original', 'Original Image')}</span>
               </button>
             </div>
 
@@ -668,7 +673,7 @@ export const ImageReferenceCard: React.FC = () => {
                   >
                     <Palette size={11} style={{ color: 'var(--pf-accent)' }} />
                     <span>
-                      Paleta da Referência ({referencePaletteBreakdown.length} cores)
+                      {tr(`Paleta da Referência (${referencePaletteBreakdown.length} cores)`, `Reference Palette (${referencePaletteBreakdown.length} colors)`)}
                     </span>
                   </span>
                   <div style={{ display: 'inline-flex', gap: '3px' }}>
@@ -681,23 +686,23 @@ export const ImageReferenceCard: React.FC = () => {
                           '__ALL__'
                         )
                       }
-                      title="Copiar todos os códigos #HEX desta imagem"
+                      title={tr('Copiar todos os códigos #HEX desta imagem', 'Copy all #HEX codes from this image')}
                       data-testid="copy-all-ref-hex-btn"
                       style={{ fontSize: '9.5px', padding: '1px 5px' }}
                     >
                       {copiedHex === '__ALL__' ? <Check size={10} /> : <Copy size={10} />}
-                      <span>{copiedHex === '__ALL__' ? 'Copiado' : 'Copiar #HEX'}</span>
+                      <span>{copiedHex === '__ALL__' ? tr('Copiado', 'Copied') : tr('Copiar #HEX', 'Copy #HEX')}</span>
                     </button>
                     <button
                       type="button"
                       className="pf-mini-btn pf-mini-btn--active"
                       onClick={() => extractReferencePaletteToStudio()}
-                      title="Salvar estas cores como uma paleta ativa no estúdio"
-                      aria-label="Extrair paleta de cores da imagem"
+                      title={tr('Salvar estas cores como uma paleta ativa no estúdio', 'Save these colors as an active studio palette')}
+                      aria-label={tr('Extrair paleta de cores da imagem', 'Extract image color palette')}
                       data-testid="extract-reference-palette-btn"
                       style={{ fontSize: '9.5px', padding: '1px 5px' }}
                     >
-                      <span>+ Salvar</span>
+                      <span>{tr('+ Salvar', '+ Save')}</span>
                     </button>
                   </div>
                 </div>
@@ -848,7 +853,7 @@ export const ImageReferenceCard: React.FC = () => {
                   }}
                 >
                   <Paintbrush size={11} />
-                  <span>Desenhar Referência no Quadro</span>
+                  <span>{tr('Desenhar Referência no Quadro', 'Draw Reference to Canvas')}</span>
                 </span>
                 <span
                   style={{
@@ -867,23 +872,23 @@ export const ImageReferenceCard: React.FC = () => {
                   [
                     {
                       id: 'new_layer',
-                      label: '+ Nova Camada',
-                      hint: 'Cria uma nova camada com a pixel art',
+                      label: tr('+ Nova Camada', '+ New Layer'),
+                      hint: tr('Cria uma nova camada com a pixel art', 'Creates a new layer with the pixel art'),
                     },
                     {
                       id: 'active_layer_merge',
-                      label: 'Mesclar na Ativa',
-                      hint: 'Pinta por cima da camada atual preservando áreas transparentes',
+                      label: tr('Mesclar na Ativa', 'Merge Active'),
+                      hint: tr('Pinta por cima da camada atual preservando áreas transparentes', 'Paints over active layer preserving transparency'),
                     },
                     {
                       id: 'active_layer_replace',
-                      label: 'Substituir Ativa',
-                      hint: 'Limpa a camada atual e desenha a referência nela',
+                      label: tr('Substituir Ativa', 'Replace Active'),
+                      hint: tr('Limpa a camada atual e desenha a referência nela', 'Clears active layer and draws reference onto it'),
                     },
                     {
                       id: 'separated_layers',
-                      label: 'Separar 3 Camadas',
-                      hint: 'Auto-separa em Contorno + Cores Base + Sombras & Luzes',
+                      label: tr('Separar 3 Camadas', 'Split 3 Layers'),
+                      hint: tr('Auto-separa em Contorno + Cores Base + Sombras & Luzes', 'Auto-splits into Outline + Base Colors + Shade & Light'),
                     },
                   ] as { id: ReferenceDrawTarget; label: string; hint: string }[]
                 ).map((item) => (
@@ -918,7 +923,7 @@ export const ImageReferenceCard: React.FC = () => {
                       updateReferenceDrawSettings({ hideUnderlayAfterDraw: e.target.checked })
                     }
                   />
-                  <span>Ocultar fundo guia</span>
+                  <span>{tr('Ocultar fundo guia', 'Hide guide underlay')}</span>
                 </label>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
                   <input
@@ -928,7 +933,7 @@ export const ImageReferenceCard: React.FC = () => {
                       updateReferenceDrawSettings({ applyToAllFrames: e.target.checked })
                     }
                   />
-                  <span>Todos os frames</span>
+                  <span>{tr('Todos os quadros', 'All frames')}</span>
                 </label>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
                   <input
@@ -938,7 +943,7 @@ export const ImageReferenceCard: React.FC = () => {
                       updateReferenceDrawSettings({ extractPaletteOnDraw: e.target.checked })
                     }
                   />
-                  <span>+ Paleta</span>
+                  <span>{tr('+ Paleta', '+ Palette')}</span>
                 </label>
               </div>
 
@@ -1145,7 +1150,7 @@ export const ImageReferenceCard: React.FC = () => {
                     title="Desenha a imagem de referência pixelizada direto no quadro (Alt+A)"
                   >
                     <Wand2 size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                    <span>Desenhar no Quadro</span>
+                    <span>{tr('Desenhar no Quadro', 'Draw to Canvas')}</span>
                   </button>
 
                   <button
@@ -1159,12 +1164,12 @@ export const ImageReferenceCard: React.FC = () => {
                       color: 'var(--pf-accent)',
                     }}
                     onClick={() => startAnimatedReferenceAutoDraw()}
-                    aria-label="Auto-desenhar imagem pixel a pixel no quadro"
+                    aria-label={tr('Auto-desenhar imagem pixel a pixel no quadro', 'Animated pixel-by-pixel auto-draw to canvas')}
                     data-testid="start-animated-autodraw-btn"
-                    title="Anima o desenho automático pixel por pixel (Alt+Shift+A)"
+                    title={tr('Anima o desenho automático pixel por pixel (Alt+Shift+A)', 'Animate automatic pixel-by-pixel drawing (Alt+Shift+A)')}
                   >
                     <Play size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                    <span>Auto-Desenhar</span>
+                    <span>{tr('Auto-Desenhar', 'Auto-Draw')}</span>
                   </button>
                 </div>
               )}

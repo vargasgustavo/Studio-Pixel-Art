@@ -6,6 +6,7 @@ import {
   generateNormalMapBuffer,
   renderDynamicLitPreview,
 } from '../../core/raster/studioV33Engines';
+import { useI18n } from '../../hooks/useI18n';
 import { getActiveCelBuffer, useEditorStore } from '../../store/editorStore';
 
 const BACKDROP_STYLES: Record<PreviewBackdropMode, React.CSSProperties> = {
@@ -23,6 +24,7 @@ const BACKDROP_STYLES: Record<PreviewBackdropMode, React.CSSProperties> = {
 };
 
 export const AnimationPreviewPanel: React.FC = () => {
+  const { tr } = useI18n();
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const width = useEditorStore((s) => s.width);
@@ -98,11 +100,11 @@ export const AnimationPreviewPanel: React.FC = () => {
   const displayH = Math.min(240, height * previewScale);
 
   return (
-    <div className="pf-panel" aria-label="Painel de Preview em Escala Real">
+    <div className="pf-panel" aria-label={tr('Painel de Prévia em Escala Real', 'Real-Scale Preview Panel')}>
       <div className="pf-panel__header">
         <span className="pf-panel__title">
           <Eye size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-          Preview ({previewScale}x)
+          {tr('Prévia', 'Preview')} ({previewScale}x)
         </span>
 
         <div className="pf-panel__actions">
@@ -112,7 +114,7 @@ export const AnimationPreviewPanel: React.FC = () => {
               type="button"
               className={`pf-mini-btn ${previewScale === sc ? 'pf-mini-btn--active' : ''}`}
               onClick={() => setPreviewScale(sc)}
-              title={`Escala do Preview: ${sc}x`}
+              title={tr(`Escala da Prévia: ${sc}x`, `Preview Scale: ${sc}x`)}
             >
               {sc}x
             </button>
@@ -121,8 +123,8 @@ export const AnimationPreviewPanel: React.FC = () => {
             type="button"
             className="pf-mini-btn"
             onClick={togglePlayback}
-            aria-label={isPlaying ? 'Pausar no Preview' : 'Reproduzir no Preview'}
-            title={isPlaying ? 'Pausar' : 'Reproduzir'}
+            aria-label={isPlaying ? tr('Pausar na Prévia', 'Pause Preview') : tr('Reproduzir na Prévia', 'Play Preview')}
+            title={isPlaying ? tr('Pausar', 'Pause') : tr('Reproduzir', 'Play')}
           >
             {isPlaying ? <Pause size={12} /> : <Play size={12} />}
           </button>
@@ -130,8 +132,8 @@ export const AnimationPreviewPanel: React.FC = () => {
             type="button"
             className="pf-mini-btn"
             onClick={restartPlayback}
-            aria-label="Reiniciar Animação"
-            title="Reiniciar no primeiro frame (Home)"
+            aria-label={tr('Reiniciar Animação', 'Restart Animation')}
+            title={tr('Reiniciar no primeiro quadro (Home)', 'Restart from first frame (Home)')}
           >
             <RotateCcw size={12} />
           </button>
@@ -228,10 +230,10 @@ export const AnimationPreviewPanel: React.FC = () => {
         <div style={{ display: 'inline-flex', gap: '3px' }}>
           {(
             [
-              ['checker', 'Grade'],
-              ['day', 'Dia'],
-              ['night', 'Noite'],
-              ['dungeon', 'Caverna'],
+              ['checker', tr('Grade', 'Grid')],
+              ['day', tr('Dia', 'Day')],
+              ['night', tr('Noite', 'Night')],
+              ['dungeon', tr('Caverna', 'Dungeon')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -253,10 +255,10 @@ export const AnimationPreviewPanel: React.FC = () => {
             onClick={() => setPreviewDynamicLight(!previewDynamicLight)}
             style={{ fontSize: '9px', padding: '1px 6px' }}
             data-testid="toggle-preview-light-btn"
-            title="Preview com Luz Dinâmica 2D (Normal Map) — passe o mouse para mover a luz"
+            title={tr('Prévia com Luz Dinâmica 2D (Mapa de Normais) — passe o mouse para mover a luz', '2D Dynamic Light Preview (Normal Map) — hover mouse to move light')}
           >
             <Sun size={10} />
-            <span>Luz 2D</span>
+            <span>{tr('Luz 2D', '2D Light')}</span>
           </button>
           <button
             type="button"
@@ -264,7 +266,7 @@ export const AnimationPreviewPanel: React.FC = () => {
             onClick={togglePreviewCrtFilter}
             style={{ fontSize: '9px', padding: '1px 6px' }}
             data-testid="toggle-preview-crt-btn"
-            title="Simular tela retrô CRT (scanlines)"
+            title={tr('Simular tela retrô CRT (scanlines)', 'Simulate retro CRT screen (scanlines)')}
           >
             <Monitor size={10} />
             <span>CRT</span>
@@ -274,13 +276,13 @@ export const AnimationPreviewPanel: React.FC = () => {
 
       <div className="pf-color-readout">
         <span>
-          Frame:{' '}
+          {tr('Quadro', 'Frame')}:{' '}
           <strong>
             #{activeFrameIdx + 1}/{frames.length}
           </strong>
         </span>
         <span>
-          Timing: <strong>{activeFrame?.durationMs ?? 100}ms</strong>
+          {tr('Tempo', 'Timing')}: <strong>{activeFrame?.durationMs ?? 100}ms</strong>
         </span>
       </div>
     </div>

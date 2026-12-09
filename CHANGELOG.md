@@ -2,6 +2,16 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.4.0] - 2026-12-09
+### Internacionalização Completa: Português (Brasil) & English (US) (Desktop & Mobile Android)
+- **Seletor Instantâneo de Idioma (`pt-BR` ↔ `en-US`) em 1 Clique:**
+  - **Desktop (Windows/Tauri):** Novo botão `PT`/`EN` direto na barra superior (`TopMenuBar`) e opção **Idioma / Language** dentro do menu `Visualizar ▾`, com persistência em `localStorage` (`studio_pixel_art_locale`) e sincronia automática de `<html lang="...">`.
+  - **Mobile (Android/Flutter):** Novo botão rápido `PT`/`EN` na barra de modos e item **Idioma: Português (Brasil) / Language: English (US)** nas **Opções do Estúdio (`⚙`)**.
+- **Limpeza Completa de Termos em Inglês Soltos no Modo Português (Brasil):**
+  - Termos que antes apareciam em inglês no modo PT-BR agora estão 100% traduzidos: `Cheio`/`Linha` (antes `Full`/`Line`), `Reproduzir` (antes `Play`), `Avanço`/`Reverso`/`Vai-e-Volta` (antes `Forward`/`Reverse`/`Ping-Pong`), `Multiplicar`/`Adicionar`/`Sobrepor` (antes `Multiply`/`Add`/`Overlay`), `Desl.` (antes `Off`), `100% Offline` (antes `Local-First`), `Recorte Auto` (antes `Auto-Trim`), `Brilho` (antes `Glow`), `Mosaico 3×3` (antes `Tilemap 3×3`), `Casca de Cebola` (antes `Onion Skin`), `Caminhada/Parado/Corrida/Pulo/Ataque/Dano` (antes `Walk/Idle/Run/Jump/Attack/Hit`) e `Quadro Interm.` (antes `In-Between`).
+- **Interface 100% Traduzida para English (US):**
+  - Todas as 15 ferramentas, barras, painéis laterais (Cores, Camadas, Foto → Pixel, Assistentes, Prévia), Linha do Tempo, diálogos (Novo Projeto, Arquivos/Galeria/Exportação, Recorte, Mapa de Blocos, Histórico Visual, Central de Ajuda) e opções do app Desktop e Mobile alternam instantaneamente entre **Português (Brasil)** e **English (US)**.
+
 ## [3.3.2] - 2026-12-09
 ### Instalador Windows Personalizado (Setup NSIS & MSI) — Ícone Exclusivo, Arte Espírito do Pixel e Idioma PT-BR
 - **Ícones Exclusivos de Instalação & Desinstalação (`setup-icon.ico` / `uninstall-icon.ico`):**

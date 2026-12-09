@@ -1,3 +1,4 @@
+import { loadSavedLocale } from '../core/i18n/translations';
 import { create } from 'zustand';
 import { getAppConfig } from '../config/appConfig';
 import { DEFAULT_AI_PROVIDER_SETTINGS } from '../core/ai/aiProvider';
@@ -80,6 +81,7 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
 
   workspaceMode: 'draw',
   theme: 'dark',
+  locale: loadSavedLocale(),
   rightDockTab: 'palettes',
   rightDockCollapsed: false,
   timelineVisible: false,

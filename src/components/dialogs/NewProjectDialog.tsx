@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, FilePlus2, X } from 'lucide-react';
 import { CANVAS_PRESETS } from '../../core/types';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 
 export const NewProjectDialog: React.FC = () => {
+  const { tr } = useI18n();
   const isOpen = useEditorStore((s) => s.isNewProjectDialogOpen);
   const isDirty = useEditorStore((s) => s.isDirty);
   const palettes = useEditorStore((s) => s.palettes);
@@ -53,14 +55,14 @@ export const NewProjectDialog: React.FC = () => {
           <div className="pf-modal__title-wrap">
             <FilePlus2 size={16} />
             <h2 id="pf-new-project-title" className="pf-modal__title">
-              Novo Projeto de Pixel Art (Em Branco)
+              {tr('Novo Projeto de Pixel Art (Em Branco)', 'New Pixel Art Project (Blank)')}
             </h2>
           </div>
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => setNewProjectDialogOpen(false)}
-            aria-label="Fechar diálogo"
+            aria-label={tr('Fechar diálogo', 'Close dialog')}
           >
             <X size={15} />
           </button>
@@ -71,14 +73,16 @@ export const NewProjectDialog: React.FC = () => {
             <div className="pf-alert pf-alert--error" role="alert" data-testid="unsaved-warning">
               <AlertTriangle size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
               <span>
-                O documento atual possui alterações não salvas. Criar um novo projeto descartará as
-                alterações não salvas.
+                {tr(
+                  'O documento atual possui alterações não salvas. Criar um novo projeto descartará as alterações não salvas.',
+                  'The current document has unsaved changes. Creating a new project will discard them.'
+                )}
               </span>
             </div>
           )}
 
           <div className="pf-form-group">
-            <label htmlFor="pf-proj-name">Nome do Projeto</label>
+            <label htmlFor="pf-proj-name">{tr('Nome do Projeto', 'Project Name')}</label>
             <input
               id="pf-proj-name"
               type="text"
@@ -90,7 +94,7 @@ export const NewProjectDialog: React.FC = () => {
           </div>
 
           <div className="pf-form-group">
-            <span className="pf-form-label">Tamanho da Grade (Presets Rápidos)</span>
+            <span className="pf-form-label">{tr('Tamanho da Grade (Modelos Rápidos)', 'Grid Size (Quick Presets)')}</span>
             <div className="pf-preset-grid">
               {CANVAS_PRESETS.map((preset) => {
                 const selected = width === preset.width && height === preset.height;
@@ -114,7 +118,7 @@ export const NewProjectDialog: React.FC = () => {
 
           <div className="pf-form-row">
             <div className="pf-form-group">
-              <label htmlFor="pf-proj-width">Largura (células)</label>
+              <label htmlFor="pf-proj-width">{tr('Largura (células)', 'Width (pixels)')}</label>
               <input
                 id="pf-proj-width"
                 type="number"
@@ -128,7 +132,7 @@ export const NewProjectDialog: React.FC = () => {
             </div>
 
             <div className="pf-form-group">
-              <label htmlFor="pf-proj-height">Altura (células)</label>
+              <label htmlFor="pf-proj-height">{tr('Altura (células)', 'Height (pixels)')}</label>
               <input
                 id="pf-proj-height"
                 type="number"
@@ -143,7 +147,7 @@ export const NewProjectDialog: React.FC = () => {
           </div>
 
           <div className="pf-form-group">
-            <label htmlFor="pf-proj-palette">Paleta de Cores Inicial</label>
+            <label htmlFor="pf-proj-palette">{tr('Paleta de Cores Inicial', 'Initial Color Palette')}</label>
             <select
               id="pf-proj-palette"
               className="pf-select"
@@ -152,7 +156,7 @@ export const NewProjectDialog: React.FC = () => {
             >
               {palettes.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} ({p.colors.length} cores)
+                  {p.name} ({p.colors.length} {tr('cores', 'colors')})
                 </option>
               ))}
             </select>
@@ -170,10 +174,10 @@ export const NewProjectDialog: React.FC = () => {
               className="pf-btn pf-btn--ghost"
               onClick={() => setNewProjectDialogOpen(false)}
             >
-              Cancelar
+              {tr('Cancelar', 'Cancel')}
             </button>
             <button type="submit" className="pf-btn pf-btn--primary">
-              Criar Projeto
+              {tr('Criar Projeto', 'Create Project')}
             </button>
           </div>
         </form>

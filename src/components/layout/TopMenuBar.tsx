@@ -7,6 +7,7 @@ import {
   Eye,
   FilePlus2,
   Film,
+  Globe,
   Grid,
   HelpCircle,
   History,
@@ -27,17 +28,19 @@ import {
 } from 'lucide-react';
 import { getAppConfig } from '../../config/appConfig';
 import type { WorkspaceMode } from '../../core/types';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 
 const WORKSPACE_MODES: {
   id: WorkspaceMode;
-  label: string;
+  labelPt: string;
+  labelEn: string;
   shortcut: string;
   icon: React.ReactNode;
 }[] = [
-  { id: 'draw', label: 'Desenhar', shortcut: '1', icon: <Paintbrush size={13} /> },
-  { id: 'animate', label: 'Animar', shortcut: '2', icon: <Film size={13} /> },
-  { id: 'assist', label: 'Foto → Pixel', shortcut: '3', icon: <ImagePlus size={13} /> },
+  { id: 'draw', labelPt: 'Desenhar', labelEn: 'Draw', shortcut: '1', icon: <Paintbrush size={13} /> },
+  { id: 'animate', labelPt: 'Animar', labelEn: 'Animate', shortcut: '2', icon: <Film size={13} /> },
+  { id: 'assist', labelPt: 'Foto → Pixel', labelEn: 'Photo → Pixel', shortcut: '3', icon: <ImagePlus size={13} /> },
 ];
 
 export type VisualIdentityId = 'default' | 'prismatic' | 'cyber' | 'spirit';
@@ -51,6 +54,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   onReplayBoot,
   visualIdentity = 'default',
 }) => {
+  const { locale, tr, toggleLocale } = useI18n();
   const appConfig = getAppConfig();
   const projectName = useEditorStore((s) => s.projectName);
   const width = useEditorStore((s) => s.width);
@@ -140,10 +144,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             type="button"
             className="pf-menu-btn"
             onClick={() => setNewProjectDialogOpen(true)}
-            title="Novo projeto em branco (Ctrl+N)"
+            title={tr('Novo projeto em branco (Ctrl+N)', 'New blank project (Ctrl+N)')}
           >
             <FilePlus2 size={14} />
-            <span>Novo</span>
+            <span>{tr('Novo', 'New')}</span>
           </button>
 
           <button
@@ -152,8 +156,8 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             onClick={() => {
               void saveProject();
             }}
-            aria-label="Salvar projeto (Ctrl+S)"
-            title="Salvar projeto .pxforge (Ctrl+S)"
+            aria-label={tr('Salvar projeto (Ctrl+S)', 'Save project (Ctrl+S)')}
+            title={tr('Salvar projeto .pxforge (Ctrl+S)', 'Save .pxforge project (Ctrl+S)')}
           >
             <Save size={14} />
           </button>
@@ -165,11 +169,11 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             className="pf-menu-btn"
             onClick={undo}
             disabled={!historyStats.canUndo}
-            aria-label="Desfazer"
+            aria-label={tr('Desfazer', 'Undo')}
             title={
               historyStats.canUndo
-                ? `Desfazer: ${historyStats.lastUndoLabel ?? ''} (Ctrl+Z)`
-                : 'Nada para desfazer (Ctrl+Z)'
+                ? `${tr('Desfazer', 'Undo')}: ${historyStats.lastUndoLabel ?? ''} (Ctrl+Z)`
+                : tr('Nada para desfazer (Ctrl+Z)', 'Nothing to undo (Ctrl+Z)')
             }
           >
             <Undo2 size={14} />
@@ -183,11 +187,11 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             className="pf-menu-btn"
             onClick={redo}
             disabled={!historyStats.canRedo}
-            aria-label="Refazer"
+            aria-label={tr('Refazer', 'Redo')}
             title={
               historyStats.canRedo
-                ? `Refazer: ${historyStats.lastRedoLabel ?? ''} (Ctrl+Y)`
-                : 'Nada para refazer (Ctrl+Y)'
+                ? `${tr('Refazer', 'Redo')}: ${historyStats.lastRedoLabel ?? ''} (Ctrl+Y)`
+                : tr('Nada para refazer (Ctrl+Y)', 'Nothing to redo (Ctrl+Y)')
             }
           >
             <Redo2 size={14} />
@@ -217,6 +221,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
       >
         {WORKSPACE_MODES.map((mode) => {
           const active = workspaceMode === mode.id;
+          const modeLabel = tr(mode.labelPt, mode.labelEn);
           return (
             <button
               key={mode.id}
@@ -225,10 +230,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
               aria-selected={active}
               className={`pf-mode-tab ${active ? 'pf-mode-tab--active' : ''}`}
               onClick={() => setWorkspaceMode(mode.id)}
-              title={`Modo ${mode.label} (Atalho: ${mode.shortcut})`}
+              title={`${tr('Modo', 'Mode')} ${modeLabel} (${tr('Atalho', 'Shortcut')}: ${mode.shortcut})`}
             >
               {mode.icon}
-              <span>{mode.label}</span>
+              <span>{modeLabel}</span>
             </button>
           );
         })}
@@ -244,10 +249,13 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             aria-expanded={viewMenuOpen}
             aria-label="Opções de visualização e quadro"
             data-testid="topbar-view-menu-btn"
-            title="Grade, Onion Skin, Tilemap 3×3, Pixel Perfect, Timeline e Quadro"
+            title={tr(
+              'Grade, Casca de Cebola, Mosaico 3×3, Pixel Perfeito, Linha do Tempo e Idioma',
+              'Grid, Onion Skin, 3×3 Tilemap, Pixel Perfect, Timeline and Language'
+            )}
           >
             <Eye size={14} />
-            <span>Visualizar</span>
+            <span>{tr('Visualizar', 'View')}</span>
             <ChevronDown size={12} />
           </button>
 
@@ -261,7 +269,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 onClick={toggleGrid}
               >
                 <Grid size={13} />
-                <span>Grade de Pixels</span>
+                <span>{tr('Grade de Pixels', 'Pixel Grid')}</span>
                 <kbd className="pf-kbd">Shift+G</kbd>
                 {showGrid && <Check size={12} className="pf-popover-check" />}
               </button>
@@ -275,7 +283,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="toggle-isometric-grid-btn"
               >
                 <Grid size={13} />
-                <span>Grade Isométrica (2:1)</span>
+                <span>{tr('Grade Isométrica (2:1)', 'Isometric Grid (2:1)')}</span>
                 <kbd className="pf-kbd">Alt+I</kbd>
                 {showIsometricGrid && <Check size={12} className="pf-popover-check" />}
               </button>
@@ -288,7 +296,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 onClick={togglePixelPerfect}
               >
                 <Sparkles size={13} />
-                <span>Lápis Pixel Perfect</span>
+                <span>{tr('Lápis Pixel Perfeito', 'Pixel Perfect Pencil')}</span>
                 <kbd className="pf-kbd">Alt+P</kbd>
                 {pixelPerfect && <Check size={12} className="pf-popover-check" />}
               </button>
@@ -301,7 +309,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 onClick={toggleTilemapMode}
               >
                 <LayoutGrid size={13} />
-                <span>Modo Tilemap 3×3</span>
+                <span>{tr('Modo Mosaico 3×3 (Contínuo)', '3×3 Tilemap Mode')}</span>
                 <kbd className="pf-kbd">Alt+M</kbd>
                 {tilemapMode && <Check size={12} className="pf-popover-check" />}
               </button>
@@ -314,7 +322,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 onClick={toggleOnionSkin}
               >
                 <Layers size={13} />
-                <span>Onion Skinning</span>
+                <span>{tr('Casca de Cebola (Quadros Vizinhos)', 'Onion Skinning')}</span>
                 <kbd className="pf-kbd">K</kbd>
                 {showOnionSkin && <Check size={12} className="pf-popover-check" />}
               </button>
@@ -328,7 +336,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="toggle-timeline-btn"
               >
                 <PanelBottom size={13} />
-                <span>Linha do Tempo</span>
+                <span>{tr('Linha do Tempo', 'Timeline')}</span>
                 <kbd className="pf-kbd">Shift+T</kbd>
                 {timelineVisible && <Check size={12} className="pf-popover-check" />}
               </button>
@@ -344,7 +352,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="open-tilemap-editor-btn"
               >
                 <LayoutGrid size={13} />
-                <span>Editor de Mapa de Tiles</span>
+                <span>{tr('Editor de Mapa de Blocos', 'Tilemap Painter Editor')}</span>
               </button>
 
               <button
@@ -358,7 +366,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="open-history-panel-btn"
               >
                 <History size={13} />
-                <span>Histórico Visual & Antes/Depois</span>
+                <span>{tr('Histórico Visual & Antes/Depois', 'Visual History & Before/After')}</span>
               </button>
 
               <button
@@ -370,7 +378,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="topbar-compare-before-btn"
               >
                 <Eye size={13} />
-                <span>Comparar Antes / Depois</span>
+                <span>{tr('Comparar Antes / Depois', 'Compare Before / After')}</span>
                 {isComparingBefore && <Check size={12} className="pf-popover-check" />}
               </button>
 
@@ -383,8 +391,22 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="topbar-left-handed-btn"
               >
                 <PanelRight size={13} />
-                <span>Modo Canhoto (Espelhar Barra)</span>
+                <span>{tr('Modo Canhoto (Espelhar Barra)', 'Left-Handed Mode (Mirror Bar)')}</span>
                 {leftHandedLayout && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pf-popover-item"
+                onClick={toggleLocale}
+                data-testid="topbar-menu-locale-btn"
+              >
+                <Globe size={13} />
+                <span>
+                  {tr('Idioma: Português (BR) → English', 'Language: English (US) → Português')}
+                </span>
+                <kbd className="pf-kbd">{locale === 'en-US' ? 'EN' : 'PT'}</kbd>
               </button>
 
               <div className="pf-popover-sep" />
@@ -399,7 +421,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 }}
               >
                 <RotateCcw size={13} />
-                <span>Centralizar Zoom</span>
+                <span>{tr('Centralizar Zoom', 'Center & Fit Zoom')}</span>
                 <kbd className="pf-kbd">0</kbd>
               </button>
 
@@ -413,7 +435,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 }}
               >
                 <Trash2 size={13} />
-                <span>Limpar Camada Ativa</span>
+                <span>{tr('Limpar Camada Ativa', 'Clear Active Layer')}</span>
               </button>
 
               <button
@@ -427,7 +449,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="topbar-menu-help-btn"
               >
                 <HelpCircle size={13} />
-                <span>Central de Ajuda & Tutoriais</span>
+                <span>{tr('Central de Ajuda & Tutoriais', 'Help Center & Tutorials')}</span>
                 <kbd className="pf-kbd">F1</kbd>
               </button>
 
@@ -442,7 +464,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 data-testid="start-guided-tour-btn"
               >
                 <Compass size={13} />
-                <span>Tour Guiado (7 Passos)</span>
+                <span>{tr('Tour Guiado (7 Passos)', 'Guided Tour (7 Steps)')}</span>
               </button>
             </div>
           )}
@@ -450,11 +472,24 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
 
         <button
           type="button"
+          className="pf-icon-action"
+          onClick={toggleLocale}
+          aria-label={tr('Alternar idioma para Inglês', 'Switch language to Portuguese')}
+          title={tr('Idioma: Português (BR) — Clique para mudar para English', 'Language: English (US) — Click to switch to Português (BR)')}
+          data-testid="toggle-locale-btn"
+          style={{ fontSize: '10.5px', fontWeight: 700, gap: '3px', padding: '4px 7px' }}
+        >
+          <Globe size={13} />
+          <span>{locale === 'en-US' ? 'EN' : 'PT'}</span>
+        </button>
+
+        <button
+          type="button"
           className={`pf-icon-action ${!rightDockCollapsed ? 'pf-icon-action--active' : ''}`}
           onClick={toggleRightDock}
           aria-pressed={!rightDockCollapsed}
-          aria-label="Mostrar ou recolher Painel Lateral"
-          title="Recolher ou expandir painel lateral (Tab)"
+          aria-label={tr('Mostrar ou recolher Painel Lateral', 'Toggle Right Panel')}
+          title={tr('Recolher ou expandir painel lateral (Tab)', 'Collapse or expand side panel (Tab)')}
           data-testid="toggle-right-dock-btn"
         >
           <PanelRight size={14} />
@@ -464,8 +499,16 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           type="button"
           className="pf-icon-action"
           onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-          title={`Mudar para Tema ${theme === 'dark' ? 'Claro' : 'Escuro'} (Alt+T)`}
+          aria-label={
+            theme === 'dark'
+              ? tr('Ativar tema claro', 'Switch to light theme')
+              : tr('Ativar tema escuro', 'Switch to dark theme')
+          }
+          title={
+            theme === 'dark'
+              ? tr('Mudar para Tema Claro (Alt+T)', 'Switch to Light Theme (Alt+T)')
+              : tr('Mudar para Tema Escuro (Alt+T)', 'Switch to Dark Theme (Alt+T)')
+          }
         >
           {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>
@@ -474,8 +517,8 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           type="button"
           className="pf-icon-action"
           onClick={() => openHelpDialog('overview')}
-          aria-label="Abrir Central de Ajuda e Tutoriais (F1)"
-          title="Central de Ajuda e Tutoriais (F1)"
+          aria-label={tr('Abrir Central de Ajuda e Tutoriais (F1)', 'Open Help Center & Tutorials (F1)')}
+          title={tr('Central de Ajuda e Tutoriais (F1)', 'Help Center & Tutorials (F1)')}
           data-testid="open-help-center-btn"
         >
           <HelpCircle size={14} />
@@ -485,7 +528,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           type="button"
           className="pf-btn pf-btn--primary"
           onClick={() => setPersistenceModalOpen(true)}
-          title="Abrir, Salvar Como e Exportar PNG, GIF, Spritesheet ou Aseprite (Ctrl+O)"
+          title={tr(
+            'Abrir, Salvar Como e Exportar PNG, GIF, Folha de Sprites ou Backup (Ctrl+O)',
+            'Open, Save As and Export PNG, GIF, Spritesheet or Backup (Ctrl+O)'
+          )}
           data-testid="topbar-export-btn"
           style={{
             padding: '5px 11px',
@@ -496,7 +542,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           }}
         >
           <Download size={13} />
-          <span>Exportar</span>
+          <span>{tr('Exportar', 'Export')}</span>
         </button>
       </div>
     </header>

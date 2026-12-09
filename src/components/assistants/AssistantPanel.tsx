@@ -22,9 +22,11 @@ import type {
   SilhouetteCategory,
   SilhouettePoseVariant,
 } from '../../core/assistants/creationAssistant';
+import { useI18n } from '../../hooks/useI18n';
 import { getActiveCelBuffer, useEditorStore } from '../../store/editorStore';
 
 export const AssistantPanel: React.FC = () => {
+  const { tr } = useI18n();
   const width = useEditorStore((s) => s.width);
   const height = useEditorStore((s) => s.height);
   const canvasRevision = useEditorStore((s) => s.canvasRevision);
@@ -125,21 +127,40 @@ export const AssistantPanel: React.FC = () => {
     };
   }, [width, height, canvasRevision, rightDockCollapsed, showSystem]);
 
+  const animTemplateLabel = (id: AnimationTemplateId, fallback: string) => {
+    switch (id) {
+      case 'idle':
+        return tr('Parado / Respiração', 'Idle / Breathing');
+      case 'walk':
+        return tr('Caminhada', 'Walk Cycle');
+      case 'run':
+        return tr('Corrida', 'Run Cycle');
+      case 'jump':
+        return tr('Pulo', 'Jump');
+      case 'attack':
+        return tr('Ataque', 'Attack');
+      case 'hit':
+        return tr('Dano / Impacto', 'Hit / Damage');
+      default:
+        return fallback;
+    }
+  };
+
   return (
-    <div className="pf-panel" aria-label="Painel do Assistente Inteligente">
+    <div className="pf-panel" aria-label={tr('Painel do Assistente Inteligente', 'Smart Assistant Panel')}>
       <div className="pf-panel__header">
         <span className="pf-panel__title">
           <Sparkles size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-          Assistentes Inteligentes
+          {tr('Assistentes Inteligentes', 'Smart Assistants')}
         </span>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-          <span className="pf-badge pf-badge--ok">Local-First</span>
+          <span className="pf-badge pf-badge--ok">{tr('100% Offline', 'Local-First')}</span>
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => openHelpDialog('image_conversion')}
-            title="Abrir tutorial de Conversão de Imagem e Assistentes (F1)"
-            aria-label="Ajuda sobre Conversão de Imagem e Assistentes"
+            title={tr('Abrir tutorial de Conversão de Imagem e Assistentes (F1)', 'Open Image Conversion & Assistants tutorial (F1)')}
+            aria-label={tr('Ajuda sobre Conversão de Imagem e Assistentes', 'Help on Image Conversion & Assistants')}
             style={{ padding: '1px 4px' }}
           >
             <HelpCircle size={11} />
@@ -147,34 +168,34 @@ export const AssistantPanel: React.FC = () => {
         </div>
       </div>
 
-      <div className="pf-assistant-subtabs" role="group" aria-label="Categorias do assistente">
+      <div className="pf-assistant-subtabs" role="group" aria-label={tr('Categorias do assistente', 'Assistant categories')}>
         <button
           type="button"
           className={`pf-assistant-subtab ${subTab === 'all' ? 'pf-assistant-subtab--active' : ''}`}
           onClick={() => setSubTab('all')}
         >
-          Todos
+          {tr('Todos', 'All')}
         </button>
         <button
           type="button"
           className={`pf-assistant-subtab ${subTab === 'create' ? 'pf-assistant-subtab--active' : ''}`}
           onClick={() => setSubTab('create')}
         >
-          Criação
+          {tr('Criação', 'Create')}
         </button>
         <button
           type="button"
           className={`pf-assistant-subtab ${subTab === 'animate' ? 'pf-assistant-subtab--active' : ''}`}
           onClick={() => setSubTab('animate')}
         >
-          Animação
+          {tr('Animação', 'Animate')}
         </button>
         <button
           type="button"
           className={`pf-assistant-subtab ${subTab === 'system' ? 'pf-assistant-subtab--active' : ''}`}
           onClick={() => setSubTab('system')}
         >
-          IA & Sistema
+          {tr('IA & Sistema', 'AI & System')}
         </button>
       </div>
 
@@ -187,7 +208,7 @@ export const AssistantPanel: React.FC = () => {
         >
           <div className="pf-assistant-card__title">
             <Wand2 size={13} />
-            <span>Preview: {assistantProposalLabel}</span>
+            <span>{tr('Prévia', 'Preview')}: {assistantProposalLabel}</span>
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
             {!isDiffViewOnly && (
@@ -196,10 +217,10 @@ export const AssistantPanel: React.FC = () => {
                 className="pf-btn pf-btn--primary"
                 style={{ flex: 1, padding: '4px 8px' }}
                 onClick={acceptAssistantProposal}
-                aria-label="Aceitar proposta do assistente"
+                aria-label={tr('Aceitar proposta do assistente', 'Accept assistant proposal')}
               >
                 <Check size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                Aceitar
+                {tr('Aceitar', 'Accept')}
               </button>
             )}
             <button
@@ -207,10 +228,10 @@ export const AssistantPanel: React.FC = () => {
               className="pf-btn pf-btn--ghost"
               style={{ flex: 1, padding: '4px 8px' }}
               onClick={rejectAssistantProposal}
-              aria-label="Rejeitar proposta do assistente"
+              aria-label={tr('Rejeitar proposta do assistente', 'Reject assistant proposal')}
             >
               <X size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-              Fechar Preview
+              {tr('Fechar Prévia', 'Close Preview')}
             </button>
           </div>
         </div>
@@ -220,32 +241,32 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-assistant-card" style={{ display: showCreate ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title">
           <UserSquare2 size={14} />
-          <span>1. Gerador de Silhueta & Blocagem</span>
+          <span>{tr('1. Gerador de Silhueta & Blocagem', '1. Silhouette & Blocking Generator')}</span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
           <select
             className="pf-select"
-            aria-label="Categoria de silhueta"
+            aria-label={tr('Categoria de silhueta', 'Silhouette category')}
             value={category}
             onChange={(e) => setCategory(e.target.value as SilhouetteCategory)}
           >
-            <option value="humanoid">Humanoide</option>
-            <option value="creature">Criatura</option>
-            <option value="weapon">Arma / Espada</option>
-            <option value="tree">Árvore</option>
-            <option value="item">Item / Poção</option>
+            <option value="humanoid">{tr('Humanoide', 'Humanoid')}</option>
+            <option value="creature">{tr('Criatura', 'Creature')}</option>
+            <option value="weapon">{tr('Arma / Espada', 'Weapon / Sword')}</option>
+            <option value="tree">{tr('Árvore', 'Tree')}</option>
+            <option value="item">{tr('Item / Poção', 'Item / Potion')}</option>
           </select>
 
           <select
             className="pf-select"
-            aria-label="Variação de pose da silhueta"
+            aria-label={tr('Variação de pose da silhueta', 'Silhouette pose variant')}
             value={poseVariant}
             onChange={(e) => setPoseVariant(e.target.value as SilhouettePoseVariant)}
           >
-            <option value="heroic">Heroica</option>
-            <option value="standard">Padrão</option>
-            <option value="compact">Compacta (Chibi)</option>
+            <option value="heroic">{tr('Heroica', 'Heroic')}</option>
+            <option value="standard">{tr('Padrão', 'Standard')}</option>
+            <option value="compact">{tr('Compacta (Chibi)', 'Compact (Chibi)')}</option>
           </select>
         </div>
 
@@ -256,7 +277,7 @@ export const AssistantPanel: React.FC = () => {
               checked={colorRegions}
               onChange={(e) => setColorRegions(e.target.checked)}
             />
-            <span>Separar regiões por cor</span>
+            <span>{tr('Separar regiões por cor', 'Separate color regions')}</span>
           </label>
 
           <button
@@ -269,9 +290,9 @@ export const AssistantPanel: React.FC = () => {
                 colorRegions,
               })
             }
-            aria-label="Gerar Preview de Silhueta"
+            aria-label={tr('Gerar Preview de Silhueta', 'Generate Silhouette Preview')}
           >
-            <span>Gerar Silhueta</span>
+            <span>{tr('Gerar Silhueta', 'Generate Silhouette')}</span>
           </button>
         </div>
       </div>
@@ -280,7 +301,7 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-assistant-card" style={{ display: showCreate ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title">
           <ScanSearch size={14} />
-          <span>2. Diagnóstico de Contorno & Pixel Art</span>
+          <span>{tr('2. Diagnóstico de Contorno & Pixel Art', '2. Outline & Pixel Art Diagnostics')}</span>
         </div>
 
         <div style={{ display: 'flex', gap: '4px' }}>
@@ -289,18 +310,18 @@ export const AssistantPanel: React.FC = () => {
             className="pf-mini-btn"
             style={{ flex: 1 }}
             onClick={runPixelArtDiagnostics}
-            aria-label="Analisar Pixel Art"
+            aria-label={tr('Analisar Pixel Art', 'Analyze Pixel Art')}
           >
-            <span>Analisar Sprite</span>
+            <span>{tr('Analisar Sprite', 'Analyze Sprite')}</span>
           </button>
           <button
             type="button"
             className="pf-mini-btn"
             style={{ flex: 1 }}
             onClick={() => previewAutoFixIssues()}
-            aria-label="Propor Correção Automática"
+            aria-label={tr('Propor Correção Automática', 'Propose Auto-Fix')}
           >
-            <span>Propor Correção</span>
+            <span>{tr('Propor Correção', 'Propose Fix')}</span>
           </button>
         </div>
 
@@ -308,7 +329,7 @@ export const AssistantPanel: React.FC = () => {
           <div style={{ fontSize: '11px', color: 'var(--pf-text-secondary)' }}>
             {assistantAnalysisReport.issues.length === 0 ? (
               <span style={{ color: 'var(--pf-success)' }}>
-                Nenhum problema de contorno/ruído detectado!
+                {tr('Nenhum problema de contorno/ruído detectado!', 'No outline/noise issues detected!')}
               </span>
             ) : (
               <ul className="pf-assistant-checklist" data-testid="assistant-issues-list">
@@ -331,7 +352,7 @@ export const AssistantPanel: React.FC = () => {
       >
         <div className="pf-assistant-card__title">
           <Sparkles size={14} />
-          <span>RotSprite, Filtros & Limpeza Pro</span>
+          <span>{tr('RotSprite, Filtros & Limpeza Pro', 'RotSprite, Filters & Pro Cleanup')}</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -346,7 +367,7 @@ export const AssistantPanel: React.FC = () => {
               onChange={(e) => setRotSpriteAngle(Number(e.target.value))}
               className="pf-slider"
               style={{ flex: 1 }}
-              aria-label="Ângulo RotSprite"
+              aria-label={tr('Ângulo RotSprite', 'RotSprite Angle')}
               data-testid="rotsprite-angle-slider"
             />
             <button
@@ -355,12 +376,12 @@ export const AssistantPanel: React.FC = () => {
               onClick={() => rotateActiveRotSprite(rotSpriteAngle)}
               data-testid="apply-rotsprite-btn"
             >
-              Girar
+              {tr('Girar', 'Rotate')}
             </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
-            <span>Escala: <strong>{scalePercent}%</strong></span>
+            <span>{tr('Escala', 'Scale')}: <strong>{scalePercent}%</strong></span>
             <input
               type="range"
               min={25}
@@ -370,7 +391,7 @@ export const AssistantPanel: React.FC = () => {
               onChange={(e) => setScalePercent(Number(e.target.value))}
               className="pf-slider"
               style={{ flex: 1 }}
-              aria-label="Porcentagem de escala da seleção"
+              aria-label={tr('Porcentagem de escala da seleção', 'Selection scale percentage')}
               data-testid="scale-region-slider"
             />
             <button
@@ -379,7 +400,7 @@ export const AssistantPanel: React.FC = () => {
               onClick={() => scaleActiveRegion(scalePercent)}
               data-testid="apply-scale-region-btn"
             >
-              Aplicar
+              {tr('Aplicar', 'Apply')}
             </button>
           </div>
 
@@ -389,27 +410,27 @@ export const AssistantPanel: React.FC = () => {
               className="pf-mini-btn"
               onClick={() => applyQuickFinishFilter('drop_shadow')}
               data-testid="filter-drop-shadow-btn"
-              title="Adicionar Sombra Projetada (Drop Shadow) automática"
+              title={tr('Adicionar Sombra Projetada automática', 'Add automatic Drop Shadow')}
             >
-              Sombra
+              {tr('Sombra', 'Shadow')}
             </button>
             <button
               type="button"
               className="pf-mini-btn"
               onClick={() => applyQuickFinishFilter('glow')}
               data-testid="filter-glow-btn"
-              title="Adicionar Brilho Externo (Glow) com Cor Primária"
+              title={tr('Adicionar Brilho Externo com Cor Primária', 'Add Outer Glow with Primary Color')}
             >
-              Glow
+              {tr('Brilho', 'Glow')}
             </button>
             <button
               type="button"
               className="pf-mini-btn"
               onClick={() => applyQuickFinishFilter('double_outline')}
               data-testid="filter-double-outline-btn"
-              title="Adicionar Borda Dupla (Sticker) com Primária + Secundária"
+              title={tr('Adicionar Borda Dupla (Adesivo) com Primária + Secundária', 'Add Double Outline (Sticker) with Primary + Secondary')}
             >
-              Borda 2×
+              {tr('Borda 2×', '2× Outline')}
             </button>
           </div>
 
@@ -420,7 +441,7 @@ export const AssistantPanel: React.FC = () => {
             onClick={() => cleanActiveOrphansAndJaggies()}
             data-testid="clean-orphans-jaggies-btn"
           >
-            Limpar Pixels Órfãos & Serrilhados (1 Clique)
+            {tr('Limpar Pixels Órfãos & Serrilhados (1 Clique)', 'Clean Orphan Pixels & Jaggies (1 Click)')}
           </button>
         </div>
       </div>
@@ -429,40 +450,40 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-assistant-card" style={{ display: showCreate ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title">
           <SunMedium size={14} />
-          <span>3. Luz, Sombra & Rampa de Cores</span>
+          <span>{tr('3. Luz, Sombra & Rampa de Cores', '3. Light, Shadow & Color Ramp')}</span>
         </div>
 
         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
           <select
             className="pf-select"
             style={{ flex: 1 }}
-            aria-label="Direção da luz"
+            aria-label={tr('Direção da luz', 'Light direction')}
             value={lightDir}
             onChange={(e) => setLightDir(e.target.value as LightDirection)}
           >
-            <option value="top_left">Luz: Sup. Esquerda ↖</option>
-            <option value="top_right">Luz: Sup. Direita ↗</option>
-            <option value="top">Luz: Topo ↑</option>
-            <option value="left">Luz: Esquerda ←</option>
-            <option value="right">Luz: Direita →</option>
+            <option value="top_left">{tr('Luz: Sup. Esquerda ↖', 'Light: Top-Left ↖')}</option>
+            <option value="top_right">{tr('Luz: Sup. Direita ↗', 'Light: Top-Right ↗')}</option>
+            <option value="top">{tr('Luz: Topo ↑', 'Light: Top ↑')}</option>
+            <option value="left">{tr('Luz: Esquerda ←', 'Light: Left ←')}</option>
+            <option value="right">{tr('Luz: Direita →', 'Light: Right →')}</option>
           </select>
 
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => previewShadingSuggestion(lightDir, 38)}
-            aria-label="Sugerir Luz e Sombra"
+            aria-label={tr('Sugerir Luz e Sombra', 'Suggest Shading')}
           >
-            <span>Sombrear</span>
+            <span>{tr('Sombrear', 'Shade')}</span>
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-          <span style={{ fontSize: '10px', color: 'var(--pf-text-muted)' }}>Testar Rampa:</span>
+          <span style={{ fontSize: '10px', color: 'var(--pf-text-muted)' }}>{tr('Testar Rampa:', 'Test Ramp:')}</span>
           <select
             className="pf-select"
             style={{ flex: 1 }}
-            aria-label="Testar paleta alternativa em preview"
+            aria-label={tr('Testar paleta alternativa em preview', 'Preview alternative palette')}
             value={palettes.some((p) => p.id === rampPaletteId) ? rampPaletteId : activePaletteId}
             onChange={(e) => {
               setRampPaletteId(e.target.value);
@@ -482,27 +503,27 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-assistant-card" style={{ display: showAnimate ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title">
           <Film size={14} />
-          <span>4. Ciclos & Estabilização de Animação</span>
+          <span>{tr('4. Ciclos & Estabilização de Animação', '4. Animation Cycles & Stabilization')}</span>
         </div>
 
         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
           <select
             className="pf-select"
             style={{ flex: 1 }}
-            aria-label="Selecionar template de movimento"
+            aria-label={tr('Selecionar template de movimento', 'Select motion template')}
             value={animTemplate}
             onChange={(e) => setAnimTemplate(e.target.value as AnimationTemplateId)}
           >
             {ANIMATION_TEMPLATES.map((tpl) => (
               <option key={tpl.id} value={tpl.id}>
-                {tpl.name}
+                {animTemplateLabel(tpl.id, tpl.name)}
               </option>
             ))}
           </select>
 
           <select
             className="pf-select"
-            aria-label="Amplitude do movimento em pixels"
+            aria-label={tr('Amplitude do movimento em pixels', 'Motion amplitude in pixels')}
             value={animAmplitude}
             onChange={(e) => setAnimAmplitude(Number(e.target.value))}
           >
@@ -517,10 +538,10 @@ export const AssistantPanel: React.FC = () => {
             className="pf-mini-btn"
             style={{ flex: 1 }}
             onClick={() => applyAnimationTemplate(animTemplate, animAmplitude)}
-            aria-label="Gerar Ciclo Assistido"
-            title="Gera frames editáveis na timeline a partir do template (RF-116)"
+            aria-label={tr('Gerar Ciclo Assistido', 'Generate Assisted Cycle')}
+            title={tr('Gera quadros editáveis na linha do tempo a partir do modelo', 'Generate editable frames in timeline from template')}
           >
-            <span>Gerar Ciclo</span>
+            <span>{tr('Gerar Ciclo', 'Generate Cycle')}</span>
           </button>
 
           <button
@@ -528,10 +549,10 @@ export const AssistantPanel: React.FC = () => {
             className="pf-mini-btn"
             style={{ flex: 1 }}
             onClick={() => insertDiscreteInBetweenFrame()}
-            aria-label="Inserir In-Between Discreto"
-            title="Gera quadro intermediário pixel-safe entre o frame atual e o próximo (RF-120)"
+            aria-label={tr('Inserir In-Between Discreto', 'Insert Discrete In-Between')}
+            title={tr('Gera quadro intermediário pixel-safe entre o quadro atual e o próximo', 'Generate pixel-safe intermediate frame between current and next')}
           >
-            <span>+ In-Between</span>
+            <span>{tr('+ Quadro Interm.', '+ In-Between')}</span>
           </button>
         </div>
 
@@ -540,32 +561,32 @@ export const AssistantPanel: React.FC = () => {
             type="button"
             className="pf-mini-btn"
             onClick={runAnimationStabilityAnalysis}
-            aria-label="Analisar Estabilização"
-            title="Compara centro de massa, linha dos pés e volume entre frames (RF-123)"
+            aria-label={tr('Analisar Estabilização', 'Analyze Stability')}
+            title={tr('Compara centro de massa, linha dos pés e volume entre quadros', 'Compare center of mass, ground line and volume across frames')}
           >
             <Activity size={12} />
-            <span>Estabilidade</span>
+            <span>{tr('Estabilidade', 'Stability')}</span>
           </button>
 
           <button
             type="button"
             className="pf-mini-btn"
             onClick={stabilizeFramesGroundLine}
-            aria-label="Estabilizar Linha dos Pés"
-            title="Alinha verticalmente os pés em relação ao Frame #1 (RF-125)"
+            aria-label={tr('Estabilizar Linha dos Pés', 'Stabilize Ground Line')}
+            title={tr('Alinha verticalmente os pés em relação ao Quadro #1', 'Align ground line vertically relative to Frame #1')}
           >
-            <span>Estabilizar Pés</span>
+            <span>{tr('Estabilizar Pés', 'Ground Lock')}</span>
           </button>
 
           <button
             type="button"
             className="pf-mini-btn"
             onClick={previewFrameDiffWithPrevious}
-            aria-label="Visualizar Diferenças (Diff View)"
-            title="Destaca pixels adicionados (Verde) e removidos (Vermelho) (RF-126)"
+            aria-label={tr('Visualizar Diferenças (Diff View)', 'View Frame Diff')}
+            title={tr('Destaca pixels adicionados (Verde) e removidos (Vermelho)', 'Highlight added (Green) and removed (Red) pixels')}
           >
             <GitCompare size={12} />
-            <span>Diff View</span>
+            <span>{tr('Diferença', 'Diff View')}</span>
           </button>
         </div>
 
@@ -573,7 +594,10 @@ export const AssistantPanel: React.FC = () => {
           <div style={{ fontSize: '11px', color: 'var(--pf-text-secondary)' }}>
             {stabilityReport.isConsistent ? (
               <span style={{ color: 'var(--pf-success)' }}>
-                Ciclo consistente (Base Y={stabilityReport.referenceGroundY ?? '--'})!
+                {tr(
+                  `Ciclo consistente (Base Y=${stabilityReport.referenceGroundY ?? '--'})!`,
+                  `Consistent cycle (Base Y=${stabilityReport.referenceGroundY ?? '--'})!`
+                )}
               </span>
             ) : (
               <ul className="pf-assistant-checklist" data-testid="stability-anomalies-list">
@@ -591,11 +615,11 @@ export const AssistantPanel: React.FC = () => {
       {/* 5. IA Generativa Opcional (Nível 3 — Fase 11: RF-107..RF-114) */}
       <div className="pf-assistant-card" style={{ display: showSystem ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title" style={{ justifyContent: 'space-between' }}>
-          <span>5. Geração Assistida (IA / Sintetizador)</span>
+          <span>{tr('5. Geração Assistida (IA / Sintetizador)', '5. Assisted Generation (AI / Synth)')}</span>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10px' }}>
             <input
               type="checkbox"
-              aria-label="Habilitar integração generativa opcional"
+              aria-label={tr('Habilitar integração generativa opcional', 'Enable optional generative integration')}
               checked={aiSettings.enabled}
               onChange={(e) =>
                 configureAIProvider({
@@ -604,7 +628,7 @@ export const AssistantPanel: React.FC = () => {
                 })
               }
             />
-            <span>{aiSettings.enabled ? 'Ativo' : 'Desativado'}</span>
+            <span>{aiSettings.enabled ? tr('Ativo', 'Enabled') : tr('Desativado', 'Disabled')}</span>
           </label>
         </div>
 
@@ -613,7 +637,7 @@ export const AssistantPanel: React.FC = () => {
             <input
               type="text"
               className="pf-input"
-              aria-label="Prompt para geração de candidatos"
+              aria-label={tr('Prompt para geração de candidatos', 'Prompt for candidate generation')}
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
             />
@@ -623,18 +647,18 @@ export const AssistantPanel: React.FC = () => {
                 className="pf-mini-btn"
                 style={{ flex: 1 }}
                 onClick={() => generateAICandidatesFromPrompt(aiPrompt, 16)}
-                aria-label="Gerar Candidatos de IA"
+                aria-label={tr('Gerar Candidatos de IA', 'Generate AI Candidates')}
               >
-                <span>Gerar Candidatos ({aiSettings.callsMadeInSession}/{aiSettings.maxCallsPerSession})</span>
+                <span>{tr('Gerar Candidatos', 'Generate Candidates')} ({aiSettings.callsMadeInSession}/{aiSettings.maxCallsPerSession})</span>
               </button>
               {aiCandidates.length > 0 && (
                 <button
                   type="button"
                   className="pf-mini-btn"
                   onClick={clearAICandidates}
-                  aria-label="Descartar Candidatos de IA"
+                  aria-label={tr('Descartar Candidatos de IA', 'Clear AI Candidates')}
                 >
-                  <span>Limpar</span>
+                  <span>{tr('Limpar', 'Clear')}</span>
                 </button>
               )}
             </div>
@@ -658,14 +682,14 @@ export const AssistantPanel: React.FC = () => {
                         className="pf-mini-btn"
                         onClick={() => previewAICandidate(cand.id)}
                       >
-                        Preview
+                        {tr('Prévia', 'Preview')}
                       </button>
                       <button
                         type="button"
                         className="pf-mini-btn"
                         onClick={() => acceptAICandidate(cand.id, true)}
                       >
-                        Importar Camada
+                        {tr('Importar Camada', 'Import Layer')}
                       </button>
                     </div>
                   </div>
@@ -680,7 +704,7 @@ export const AssistantPanel: React.FC = () => {
       <div className="pf-assistant-card" style={{ display: showSystem ? 'flex' : 'none' }}>
         <div className="pf-assistant-card__title">
           <Compass size={14} />
-          <span>6. Autosave, Recuperação & Desempenho</span>
+          <span>{tr('6. Salvamento Auto, Recuperação & Desempenho', '6. Autosave, Recovery & Performance')}</span>
         </div>
 
         <div style={{ display: 'flex', gap: '4px' }}>
@@ -689,46 +713,46 @@ export const AssistantPanel: React.FC = () => {
             className="pf-mini-btn"
             style={{ flex: 1 }}
             onClick={() => triggerAutosaveSnapshot()}
-            aria-label="Executar Autosave Agora"
+            aria-label={tr('Executar Autosave Agora', 'Run Autosave Now')}
           >
-            <span>Autosave</span>
+            <span>{tr('Salvar Agora', 'Autosave')}</span>
           </button>
           <button
             type="button"
             className="pf-mini-btn"
             style={{ flex: 1 }}
             onClick={() => runPerformanceBenchmark()}
-            aria-label="Medir Desempenho e Memória"
+            aria-label={tr('Medir Desempenho e Memória', 'Measure Performance & Memory')}
           >
-            <span>Benchmark</span>
+            <span>{tr('Teste de Vel.', 'Benchmark')}</span>
           </button>
         </div>
 
         {availableRecovery && (
           <div style={{ display: 'flex', gap: '4px', alignItems: 'center', fontSize: '10px' }}>
-            <span style={{ flex: 1 }}>Recuperação: {availableRecovery.projectName}</span>
+            <span style={{ flex: 1 }}>{tr('Recuperação:', 'Recovery:')} {availableRecovery.projectName}</span>
             <button
               type="button"
               className="pf-mini-btn"
               onClick={() => recoverFromAutosave()}
-              aria-label="Recuperar Projeto"
+              aria-label={tr('Recuperar Projeto', 'Recover Project')}
             >
-              Recuperar
+              {tr('Recuperar', 'Recover')}
             </button>
             <button
               type="button"
               className="pf-mini-btn pf-mini-btn--danger"
               onClick={discardAutosave}
-              aria-label="Descartar Recuperação"
+              aria-label={tr('Descartar Recuperação', 'Discard Recovery')}
             >
-              Descartar
+              {tr('Descartar', 'Discard')}
             </button>
           </div>
         )}
 
         {lastBenchmark && (
           <div style={{ fontSize: '10px', color: 'var(--pf-text-secondary)' }}>
-            Stroke: <strong>{lastBenchmark.strokeLatencyMs}ms</strong> | Fill:{' '}
+            {tr('Traço', 'Stroke')}: <strong>{lastBenchmark.strokeLatencyMs}ms</strong> | {tr('Balde', 'Fill')}:{' '}
             <strong>{lastBenchmark.floodFillLatencyMs}ms</strong> | Comp:{' '}
             <strong>{lastBenchmark.compositionLatencyMs}ms</strong> (
             {lastBenchmark.estimatedViewportFps} FPS)
@@ -737,15 +761,15 @@ export const AssistantPanel: React.FC = () => {
 
         <div className="pf-assistant-metrics">
           <div className="pf-metric-box">
-            <span className="pf-metric-box__label">Pixels Opacos</span>
+            <span className="pf-metric-box__label">{tr('Pixels Opacos', 'Opaque Pixels')}</span>
             <strong className="pf-metric-box__value">{stats.opaquePixels}</strong>
           </div>
           <div className="pf-metric-box">
-            <span className="pf-metric-box__label">Cores em Uso</span>
+            <span className="pf-metric-box__label">{tr('Cores em Uso', 'Colors Used')}</span>
             <strong className="pf-metric-box__value">{stats.uniqueColorCount}</strong>
           </div>
           <div className="pf-metric-box">
-            <span className="pf-metric-box__label">Ocupação</span>
+            <span className="pf-metric-box__label">{tr('Ocupação', 'Coverage')}</span>
             <strong className="pf-metric-box__value">{stats.coveragePercent}%</strong>
           </div>
         </div>
@@ -760,7 +784,7 @@ export const AssistantPanel: React.FC = () => {
         <div className="pf-assistant-card__title" style={{ justifyContent: 'space-between', width: '100%' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
             <Wand2 size={14} />
-            <span>Tweening & Partículas ({tweenFrames} frames)</span>
+            <span>{tr(`Animação Auto & Partículas (${tweenFrames} quadros)`, `Tweening & Particles (${tweenFrames} frames)`)}</span>
           </span>
           <input
             type="number"
@@ -770,17 +794,17 @@ export const AssistantPanel: React.FC = () => {
             style={{ width: '48px', padding: '1px 4px', fontSize: '10px' }}
             value={tweenFrames}
             onChange={(e) => setTweenFrames(Math.max(4, Math.min(12, Number(e.target.value))))}
-            aria-label="Quantidade de frames do Tweening"
+            aria-label={tr('Quantidade de frames do Tweening', 'Tweening frame count')}
           />
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
           {(
             [
-              ['float', 'Flutuar'],
-              ['bounce', 'Quicar'],
-              ['pulse', 'Pulso'],
-              ['spin_shimmer', 'Brilho'],
-              ['smoke', 'Fumaça'],
+              ['float', tr('Flutuar', 'Float')],
+              ['bounce', tr('Quicar', 'Bounce')],
+              ['pulse', tr('Pulso', 'Pulse')],
+              ['spin_shimmer', tr('Brilho', 'Shimmer')],
+              ['smoke', tr('Fumaça', 'Smoke')],
             ] as const
           ).map(([id, label]) => (
             <button

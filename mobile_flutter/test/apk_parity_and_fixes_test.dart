@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixelforge_mobile/core/android_file_bridge.dart';
+import 'package:pixelforge_mobile/core/app_i18n.dart';
 import 'package:pixelforge_mobile/core/pdi_engine.dart';
 import 'package:pixelforge_mobile/core/pixel_buffer.dart';
 import 'package:pixelforge_mobile/core/png_spritesheet_exporter.dart';
@@ -1039,6 +1040,54 @@ void main() {
 
       await tester.tap(find.byKey(const Key('btn-close-mobile-help')));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'Internacionalização v3.4.0 Mobile: alterna PT-BR ↔ EN-US pelo botão PT/EN e pelas Opções do Estúdio',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final ctrl = EditorController();
+      await _pumpPastSplash(tester, ctrl);
+
+      // 1. Padrão em Português (Brasil) sem termos soltos em inglês
+      expect(ctrl.locale, equals(MobileAppLocale.ptBr));
+      expect(find.text('Desenhar'), findsOneWidget);
+      expect(find.text('Reproduzir'), findsOneWidget);
+
+      // 2. Alterna para English (US) via Opções do Estúdio
+      final moreBtn = find.byKey(const Key('btn-mobile-more-menu'));
+      await tester.ensureVisible(moreBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(moreBtn);
+      await tester.pumpAndSettle();
+
+      final localeTile = find.byKey(const Key('btn-mobile-locale'));
+      await tester.ensureVisible(localeTile);
+      await tester.pumpAndSettle();
+      await tester.tap(localeTile);
+      await tester.pumpAndSettle();
+
+      expect(ctrl.locale, equals(MobileAppLocale.enUs));
+      expect(find.text('Studio Options'), findsOneWidget);
+
+      // Fecha a bottom sheet e verifica a UI principal em English (US)
+      Navigator.of(tester.element(find.text('Studio Options'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Draw'), findsOneWidget);
+      expect(find.text('Play'), findsOneWidget);
+
+      // 3. Volta para Português (Brasil) via pílula rápida PT/EN
+      final localePill = find.byKey(const Key('btn-mobile-locale-pill'));
+      await tester.ensureVisible(localePill);
+      await tester.pumpAndSettle();
+      await tester.tap(localePill);
+      await tester.pumpAndSettle();
+
+      expect(ctrl.locale, equals(MobileAppLocale.ptBr));
+      expect(find.text('Desenhar'), findsOneWidget);
+      expect(find.text('Reproduzir'), findsOneWidget);
     });
   });
 }

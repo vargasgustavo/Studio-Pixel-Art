@@ -69,6 +69,7 @@ import {
   selectMagicWandConnected,
   translateBufferRegion,
 } from '../../core/raster/transforms';
+import { saveLocale } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS, type ThemeMode } from '../../core/types';
 import { computeLocalProjectValidation } from '../../services/tauriBridge';
 import {
@@ -89,6 +90,8 @@ export type DrawingToolsActions = Pick<
   | 'sampleReferenceColorAt'
   | 'setWorkspaceMode'
   | 'toggleTheme'
+  | 'setLocale'
+  | 'toggleLocale'
   | 'setRightDockTab'
   | 'toggleRightDock'
   | 'toggleTimeline'
@@ -310,9 +313,28 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       }
       return {
         theme: nextTheme,
-        statusMessage: `Tema visual alterado para ${nextTheme === 'dark' ? 'Escuro' : 'Claro'}.`,
+        statusMessage:
+          state.locale === 'en-US'
+            ? `Theme switched to ${nextTheme === 'dark' ? 'Dark' : 'Light'}.`
+            : `Tema visual alterado para ${nextTheme === 'dark' ? 'Escuro' : 'Claro'}.`,
       };
     }),
+
+  setLocale: (nextLocale) => {
+    saveLocale(nextLocale);
+    set({
+      locale: nextLocale,
+      statusMessage:
+        nextLocale === 'en-US'
+          ? 'Language switched to English (US).'
+          : 'Idioma alterado para Português (Brasil).',
+    });
+  },
+
+  toggleLocale: () => {
+    const next = get().locale === 'pt-BR' ? 'en-US' : 'pt-BR';
+    get().setLocale(next);
+  },
 
   setRightDockTab: (tab) => set({ rightDockTab: tab }),
 

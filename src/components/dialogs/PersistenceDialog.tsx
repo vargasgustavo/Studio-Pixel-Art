@@ -19,9 +19,11 @@ import {
   type SpritesheetLayoutMode,
 } from '../../core/io/spritesheetExporter';
 import { hexToRgba } from '../../core/palettes/defaultPalettes';
+import { useI18n } from '../../hooks/useI18n';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
 
 export const PersistenceDialog: React.FC = () => {
+  const { tr } = useI18n();
   const isOpen = useEditorStore((s) => s.isPersistenceModalOpen);
   const projectName = useEditorStore((s) => s.projectName);
   const currentFilePath = useEditorStore((s) => s.currentFilePath);
@@ -375,14 +377,14 @@ export const PersistenceDialog: React.FC = () => {
           <div className="pf-modal__title-wrap">
             <FolderOpen size={16} />
             <h2 id="pf-persistence-title" className="pf-modal__title">
-              Arquivos, Persistência (.pxforge) & Exportação para Jogos
+              {tr('Arquivos, Galeria (.pxforge) & Exportação para Jogos', 'Files, Gallery (.pxforge) & Game Export')}
             </h2>
           </div>
           <button
             type="button"
             className="pf-mini-btn"
             onClick={() => setPersistenceModalOpen(false)}
-            aria-label="Fechar diálogo de arquivos"
+            aria-label={tr('Fechar diálogo de arquivos', 'Close files dialog')}
           >
             <X size={15} />
           </button>
@@ -397,7 +399,7 @@ export const PersistenceDialog: React.FC = () => {
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <LayoutGrid size={14} />
-                <span>Galeria Visual — Meus Projetos ({galleryProjects.length})</span>
+                <span>{tr(`Galeria Visual — Meus Projetos (${galleryProjects.length})`, `Visual Gallery — My Projects (${galleryProjects.length})`)}</span>
               </span>
               <button
                 type="button"
@@ -406,18 +408,21 @@ export const PersistenceDialog: React.FC = () => {
                   const saved = saveCurrentToGallery();
                   setFeedback({
                     type: 'ok',
-                    text: `Projeto "${saved.name}" salvo na Galeria Visual com miniatura!`,
+                    text: tr(`Projeto "${saved.name}" salvo na Galeria Visual com miniatura!`, `Project "${saved.name}" saved to Visual Gallery with thumbnail!`),
                   });
                 }}
                 data-testid="save-to-gallery-btn"
               >
                 <Save size={12} />
-                <span>Salvar na Galeria</span>
+                <span>{tr('Salvar na Galeria', 'Save to Gallery')}</span>
               </button>
             </div>
             {galleryProjects.length === 0 ? (
               <span style={{ color: 'var(--pf-text-muted)', fontSize: '11px' }}>
-                Salve seu projeto atual na galeria para vê-lo com miniatura pixel art, duplicar ou reabrir em 1 clique.
+                {tr(
+                  'Salve seu projeto atual na galeria para vê-lo com miniatura pixel art, duplicar ou reabrir em 1 clique.',
+                  'Save your current project to the gallery to view its pixel art thumbnail, duplicate, or reopen in 1 click.'
+                )}
               </span>
             ) : (
               <div
@@ -535,19 +540,19 @@ export const PersistenceDialog: React.FC = () => {
           <form onSubmit={handleSaveAs} className="pf-assistant-card">
             <div className="pf-assistant-card__title">
               <Save size={14} />
-              <span>Salvar Projeto (.pxforge Atômico)</span>
+              <span>{tr('Salvar Projeto (.pxforge Atômico)', 'Save Project (.pxforge Atomic)')}</span>
             </div>
             <div style={{ display: 'flex', gap: '6px' }}>
               <input
                 type="text"
                 className="pf-input"
                 style={{ flex: 1 }}
-                aria-label="Caminho para salvar .pxforge"
+                aria-label={tr('Caminho para salvar .pxforge', 'Path to save .pxforge')}
                 value={savePath}
                 onChange={(e) => setSavePath(e.target.value)}
               />
               <button type="submit" className="pf-btn pf-btn--primary">
-                Salvar Como
+                {tr('Salvar Como', 'Save As')}
               </button>
             </div>
           </form>
@@ -556,7 +561,7 @@ export const PersistenceDialog: React.FC = () => {
           <div className="pf-assistant-card">
             <div className="pf-assistant-card__title">
               <FolderOpen size={14} />
-              <span>Abrir Projeto (.pxforge)</span>
+              <span>{tr('Abrir Projeto (.pxforge)', 'Open Project (.pxforge)')}</span>
             </div>
 
             <div style={{ display: 'flex', gap: '6px' }}>
@@ -565,7 +570,7 @@ export const PersistenceDialog: React.FC = () => {
                 className="pf-input"
                 style={{ flex: 1 }}
                 placeholder="Ex: Guerreiro_Medieval_01.pxforge"
-                aria-label="Caminho do arquivo .pxforge para abrir"
+                aria-label={tr('Caminho do arquivo .pxforge para abrir', 'Path to .pxforge file to open')}
                 value={openPath}
                 onChange={(e) => setOpenPath(e.target.value)}
               />
@@ -574,16 +579,16 @@ export const PersistenceDialog: React.FC = () => {
                 className="pf-btn pf-btn--ghost"
                 onClick={() => handleOpenByPath(openPath)}
               >
-                Abrir Caminho
+                {tr('Abrir Caminho', 'Open Path')}
               </button>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '2px' }}>
               <span style={{ fontSize: '11px', color: 'var(--pf-text-secondary)' }}>
-                Ou carregar arquivo local do disco:
+                {tr('Ou carregar arquivo local do disco:', 'Or load a local file from disk:')}
               </span>
               <label htmlFor="pf-file-pxforge" className="pf-file-upload-btn">
                 <FolderOpen size={13} />
-                <span>Selecionar .pxforge...</span>
+                <span>{tr('Selecionar .pxforge...', 'Browse .pxforge...')}</span>
                 <input
                   id="pf-file-pxforge"
                   type="file"
@@ -599,26 +604,26 @@ export const PersistenceDialog: React.FC = () => {
           <div className="pf-assistant-card">
             <div className="pf-assistant-card__title">
               <Grid size={14} />
-              <span>Exportador de Spritesheet, JSON & GIF para Engines (Fase 9)</span>
+              <span>{tr('Exportador de Folha de Sprites, JSON & GIF para Engines', 'Spritesheet, JSON & GIF Exporter for Game Engines')}</span>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
               <div className="pf-form-group">
-                <label htmlFor="pf-sheet-layout">Layout da Folha (RF-087)</label>
+                <label htmlFor="pf-sheet-layout">{tr('Disposição da Folha', 'Sheet Layout')}</label>
                 <select
                   id="pf-sheet-layout"
                   className="pf-select"
                   value={layoutMode}
                   onChange={(e) => setLayoutMode(e.target.value as SpritesheetLayoutMode)}
                 >
-                  <option value="grid">Grade (Colunas × Linhas)</option>
-                  <option value="horizontal">Faixa Horizontal</option>
-                  <option value="vertical">Faixa Vertical</option>
+                  <option value="grid">{tr('Grade (Colunas × Linhas)', 'Grid (Columns × Rows)')}</option>
+                  <option value="horizontal">{tr('Faixa Horizontal', 'Horizontal Strip')}</option>
+                  <option value="vertical">{tr('Faixa Vertical', 'Vertical Strip')}</option>
                 </select>
               </div>
 
               <div className="pf-form-group">
-                <label htmlFor="pf-engine-preset">Preset de Engine (RF-092)</label>
+                <label htmlFor="pf-engine-preset">{tr('Formato da Engine', 'Engine Preset')}</label>
                 <select
                   id="pf-engine-preset"
                   className="pf-select"
@@ -628,14 +633,14 @@ export const PersistenceDialog: React.FC = () => {
                   <option value="godot_spriteframes">Godot 4.x (SpriteFrames JSON)</option>
                   <option value="unity_texture_importer">Unity 2D (Texture Importer JSON)</option>
                   <option value="unreal_paper2d">Unreal Engine (Paper2D JSON)</option>
-                  <option value="generic_json">JSON Padrão Universal</option>
+                  <option value="generic_json">{tr('JSON Padrão Universal', 'Universal Generic JSON')}</option>
                 </select>
               </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
               <div className="pf-form-group">
-                <label htmlFor="pf-sheet-cols">Colunas</label>
+                <label htmlFor="pf-sheet-cols">{tr('Colunas', 'Columns')}</label>
                 <input
                   id="pf-sheet-cols"
                   type="number"
@@ -649,7 +654,7 @@ export const PersistenceDialog: React.FC = () => {
               </div>
 
               <div className="pf-form-group">
-                <label htmlFor="pf-sheet-padding">Padding (px)</label>
+                <label htmlFor="pf-sheet-padding">{tr('Margem (px)', 'Padding (px)')}</label>
                 <input
                   id="pf-sheet-padding"
                   type="number"
@@ -662,7 +667,7 @@ export const PersistenceDialog: React.FC = () => {
               </div>
 
               <div className="pf-form-group">
-                <label htmlFor="pf-sheet-spacing">Spacing (px)</label>
+                <label htmlFor="pf-sheet-spacing">{tr('Espaço (px)', 'Spacing (px)')}</label>
                 <input
                   id="pf-sheet-spacing"
                   type="number"
@@ -675,7 +680,7 @@ export const PersistenceDialog: React.FC = () => {
               </div>
 
               <div className="pf-form-group">
-                <label htmlFor="pf-sheet-scale">Escala</label>
+                <label htmlFor="pf-sheet-scale">{tr('Escala', 'Scale')}</label>
                 <select
                   id="pf-sheet-scale"
                   className="pf-select"
@@ -705,7 +710,7 @@ export const PersistenceDialog: React.FC = () => {
                 onChange={(e) => setTrimTransparent(e.target.checked)}
                 data-testid="spritesheet-auto-trim-checkbox"
               />
-              <span>Auto-Trim / Empacotar (remove bordas transparentes para Godot/Unity/Unreal)</span>
+              <span>{tr('Recorte Auto / Empacotar (remove bordas transparentes para Godot/Unity/Unreal)', 'Auto-Trim / Pack (removes transparent borders for Godot/Unity/Unreal)')}</span>
             </label>
             <div
               className="pf-color-readout"
@@ -1006,7 +1011,7 @@ export const PersistenceDialog: React.FC = () => {
           <div className="pf-assistant-card" data-testid="v33-gamedev-backup-card">
             <div className="pf-assistant-card__title">
               <Download size={14} />
-              <span>Game Dev 1-Clique, Normal Map 2D & Backup PC ↔ Celular</span>
+              <span>{tr('Pacote Game Dev 1-Clique, Mapa de Normais 2D & Backup PC ↔ Celular', '1-Click Game Dev Bundle, 2D Normal Map & PC ↔ Mobile Backup')}</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
               <button
@@ -1016,7 +1021,7 @@ export const PersistenceDialog: React.FC = () => {
                 data-testid="export-gamedev-bundle-btn"
                 style={{ fontSize: '11px', padding: '6px 8px' }}
               >
-                Pacote Game Dev (Sheet+JSON+Normal+GIF)
+                {tr('Pacote Game Dev (Folha+JSON+Normal+GIF)', 'Game Dev Bundle (Sheet+JSON+Normal+GIF)')}
               </button>
               <button
                 type="button"
@@ -1025,7 +1030,7 @@ export const PersistenceDialog: React.FC = () => {
                 data-testid="export-normal-map-btn"
                 style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
               >
-                Exportar Normal Map 2D (.png)
+                {tr('Exportar Mapa de Normais 2D (.png)', 'Export 2D Normal Map (.png)')}
               </button>
               <button
                 type="button"
@@ -1034,17 +1039,17 @@ export const PersistenceDialog: React.FC = () => {
                 data-testid="export-studio-backup-btn"
                 style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
               >
-                Exportar Backup (.pxbackup)
+                {tr('Exportar Backup (.pxbackup)', 'Export Backup (.pxbackup)')}
               </button>
               <label
                 className="pf-file-upload-btn"
                 style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
               >
-                <span>Importar Backup (.pxbackup)...</span>
+                <span>{tr('Importar Backup (.pxbackup)...', 'Import Backup (.pxbackup)...')}</span>
                 <input
                   type="file"
                   accept=".pxbackup,.json,application/json"
-                  aria-label="Importar backup portátil .pxbackup"
+                  aria-label={tr('Importar backup portátil .pxbackup', 'Import portable .pxbackup backup')}
                   onChange={handleImportBackup}
                   style={{ display: 'none' }}
                   data-testid="import-studio-backup-input"
@@ -1057,14 +1062,14 @@ export const PersistenceDialog: React.FC = () => {
           <div className="pf-assistant-card">
             <div className="pf-assistant-card__title">
               <Clock size={14} />
-              <span>Projetos Recentes ({recentProjects.length})</span>
+              <span>{tr(`Projetos Recentes (${recentProjects.length})`, `Recent Projects (${recentProjects.length})`)}</span>
             </div>
             {recentProjects.length === 0 ? (
               <span style={{ color: 'var(--pf-text-muted)', fontSize: '11px' }}>
-                Nenhum projeto salvo recentemente nesta sessão.
+                {tr('Nenhum projeto salvo recentemente nesta sessão.', 'No projects saved recently in this session.')}
               </span>
             ) : (
-              <ul className="pf-layer-list" aria-label="Lista de projetos recentes">
+              <ul className="pf-layer-list" aria-label={tr('Lista de projetos recentes', 'Recent projects list')}>
                 {recentProjects.map((entry) => (
                   <li
                     key={entry.filePath}
@@ -1098,7 +1103,7 @@ export const PersistenceDialog: React.FC = () => {
               className="pf-btn pf-btn--ghost"
               onClick={() => setPersistenceModalOpen(false)}
             >
-              Fechar
+              {tr('Fechar', 'Close')}
             </button>
           </div>
         </div>

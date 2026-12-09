@@ -20,6 +20,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore, type HelpCategoryId } from '../../store/editorStore';
 
 export interface HelpTopicEntry {
@@ -597,6 +598,7 @@ export const HelpCenterDialog: React.FC = () => {
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
   const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
   const loadSampleReferenceImage = useEditorStore((s) => s.loadSampleReferenceImage);
+  const { tr } = useI18n();
   const toggleGrid = useEditorStore((s) => s.toggleGrid);
   const setRightDockTab = useEditorStore((s) => s.setRightDockTab);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
@@ -786,7 +788,7 @@ export const HelpCenterDialog: React.FC = () => {
                 <BookOpen size={17} />
                 <div>
                   <h2 id="pf-help-center-title" className="pf-modal__title" style={{ fontSize: '14px' }}>
-                    Central de Ajuda, Tutoriais & Manual do Studio Pixel Art
+                    {tr('Central de Ajuda, Tutoriais & Manual do Studio Pixel Art', 'Help Center, Tutorials & Studio Pixel Art Manual')}
                   </h2>
                 </div>
               </div>
@@ -799,13 +801,13 @@ export const HelpCenterDialog: React.FC = () => {
                   data-testid="modal-start-tour-btn"
                 >
                   <Compass size={14} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-                  Iniciar Tour Guiado Interativo (7 Passos)
+                  {tr('Iniciar Tour Guiado Interativo (7 Passos)', 'Start Interactive Guided Tour (7 Steps)')}
                 </button>
                 <button
                   type="button"
                   className="pf-mini-btn"
                   onClick={closeHelpDialog}
-                  aria-label="Fechar Central de Ajuda"
+                  aria-label={tr('Fechar Central de Ajuda', 'Close Help Center')}
                   style={{ padding: '4px 6px' }}
                 >
                   <X size={16} />
@@ -830,8 +832,11 @@ export const HelpCenterDialog: React.FC = () => {
                     type="text"
                     className="pf-input"
                     style={{ width: '100%', paddingLeft: '34px', paddingRight: '70px', height: '32px', fontSize: '12px' }}
-                    placeholder="Pesquisar RotSprite, Normal Map, Paleta Viva, Clipping Mask, Texto Pixel, Laço, 1920×1080, atalhos..."
-                    aria-label="Pesquisar funcionalidades, ferramentas ou atalhos"
+                    placeholder={tr(
+                      'Pesquisar RotSprite, Normal Map, Paleta Viva, Clipping Mask, Texto Pixel, Laço, 1920×1080, atalhos...',
+                      'Search RotSprite, Normal Map, Live Palette, Clipping Mask, Pixel Text, Lasso, 1920×1080, shortcuts...'
+                    )}
+                    aria-label={tr('Pesquisar funcionalidades, ferramentas ou atalhos', 'Search features, tools, or shortcuts')}
                     data-testid="help-search-input"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -842,23 +847,23 @@ export const HelpCenterDialog: React.FC = () => {
                       className="pf-mini-btn"
                       style={{ position: 'absolute', right: '6px', padding: '2px 6px' }}
                       onClick={() => setSearchQuery('')}
-                      aria-label="Limpar pesquisa de ajuda"
+                      aria-label={tr('Limpar pesquisa de ajuda', 'Clear help search')}
                     >
                       <X size={12} />
-                      <span>Limpar</span>
+                      <span>{tr('Limpar', 'Clear')}</span>
                     </button>
                   )}
                 </div>
 
                 <span className="pf-badge pf-badge--ok" style={{ flexShrink: 0, padding: '4px 10px', fontSize: '10.5px' }}>
-                  {filteredTopics.length} {filteredTopics.length === 1 ? 'tópico visível' : 'tópicos visíveis'}
+                  {filteredTopics.length} {filteredTopics.length === 1 ? tr('tópico visível', 'topic shown') : tr('tópicos visíveis', 'topics shown')}
                 </span>
               </div>
 
               <div className="pf-help-quick-tags">
                 <span style={{ fontSize: '10.5px', color: 'var(--pf-text-muted)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                   <ListFilter size={11} />
-                  <span>Acesso Rápido:</span>
+                  <span>{tr('Acesso Rápido:', 'Quick Access:')}</span>
                 </span>
                 <button
                   type="button"
@@ -868,7 +873,7 @@ export const HelpCenterDialog: React.FC = () => {
                     setViewAllCategories(true);
                   }}
                 >
-                  <span>Manual Completo ({HELP_TOPICS.length} Tópicos)</span>
+                  <span>{tr(`Manual Completo (${HELP_TOPICS.length} Tópicos)`, `Full Manual (${HELP_TOPICS.length} Topics)`)}</span>
                 </button>
                 <button
                   type="button"
@@ -879,7 +884,7 @@ export const HelpCenterDialog: React.FC = () => {
                     openHelpDialog('image_conversion');
                   }}
                 >
-                  <span>Imagem Real → Pixel Art</span>
+                  <span>{tr('Imagem Real → Pixel Art', 'Real Photo → Pixel Art')}</span>
                 </button>
                 <button
                   type="button"
@@ -890,7 +895,7 @@ export const HelpCenterDialog: React.FC = () => {
                     openHelpDialog('layers_palette');
                   }}
                 >
-                  <span>Círculo Cromático & Paletas</span>
+                  <span>{tr('Círculo Cromático & Paletas', 'Color Wheel & Palettes')}</span>
                 </button>
                 <button
                   type="button"
@@ -901,7 +906,7 @@ export const HelpCenterDialog: React.FC = () => {
                     openHelpDialog('shortcuts');
                   }}
                 >
-                  <span>Mapa de Atalhos & Gestos</span>
+                  <span>{tr('Mapa de Atalhos & Gestos', 'Shortcuts & Gestures Map')}</span>
                 </button>
               </div>
             </div>
@@ -1371,14 +1376,14 @@ export const HelpCenterDialog: React.FC = () => {
                   onClick={() => startGuidedTour(0)}
                 >
                   <Compass size={13} style={{ marginRight: 5 }} />
-                  Tour Passo a Passo
+                  {tr('Tour Passo a Passo', 'Step-by-Step Tour')}
                 </button>
                 <button
                   type="button"
                   className="pf-btn pf-btn--primary"
                   onClick={closeHelpDialog}
                 >
-                  Entendi, Voltar ao Estúdio
+                  {tr('Entendi, Voltar ao Estúdio', 'Got it, Back to Studio')}
                 </button>
               </div>
             </div>

@@ -120,7 +120,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Opções do Estúdio',
+                            c.tr('Opções do Estúdio', 'Studio Options'),
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
@@ -140,8 +140,11 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   buildOptionTile(
                     key: const Key('btn-new-project'),
                     icon: Icons.note_add_outlined,
-                    title: 'Novo Projeto',
-                    subtitle: 'Criar um quadro em branco (16×16 até 1920×1080)',
+                    title: c.tr('Novo Projeto', 'New Project'),
+                    subtitle: c.tr(
+                      'Criar um quadro em branco (16×16 até 1920×1080)',
+                      'Create a blank canvas (16×16 up to 1920×1080)',
+                    ),
                     onTap: () {
                       Navigator.of(ctx).pop();
                       unawaited(_showNewProjectDialog(context));
@@ -150,40 +153,55 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   buildOptionTile(
                     key: const Key('btn-grid'),
                     icon: Icons.grid_on,
-                    title: 'Grade de Pixels',
-                    subtitle: 'Mostrar linhas guia entre cada pixel',
+                    title: c.tr('Grade de Pixels', 'Pixel Grid'),
+                    subtitle: c.tr(
+                      'Mostrar linhas guia entre cada pixel',
+                      'Show guide lines between pixels',
+                    ),
                     toggleValue: c.showGrid,
                     onTap: c.toggleGrid,
                   ),
                   buildOptionTile(
                     key: const Key('btn-iso-grid'),
                     icon: Icons.grid_4x4,
-                    title: 'Grade Isométrica (2:1)',
-                    subtitle: 'Guia diagonal 2:1 para cenários isométricos e RPG',
+                    title: c.tr('Grade Isométrica (2:1)', 'Isometric Grid (2:1)'),
+                    subtitle: c.tr(
+                      'Guia diagonal 2:1 para cenários isométricos e RPG',
+                      '2:1 diagonal guide for isometric & RPG scenes',
+                    ),
                     toggleValue: c.showIsometricGrid,
                     onTap: c.toggleIsometricGrid,
                   ),
                   buildOptionTile(
                     key: const Key('btn-mobile-finger-loupe'),
                     icon: Icons.search_rounded,
-                    title: 'Lupa de Dedo (9×9)',
-                    subtitle: 'Amplia a área sob o dedo enquanto você desenha',
+                    title: c.tr('Lupa de Dedo (9×9)', 'Finger Loupe (9×9)'),
+                    subtitle: c.tr(
+                      'Amplia a área sob o dedo enquanto você desenha',
+                      'Magnifies the area under your finger while drawing',
+                    ),
                     toggleValue: c.showFingerLoupe,
                     onTap: c.toggleFingerLoupe,
                   ),
                   buildOptionTile(
                     key: const Key('btn-onion'),
                     icon: Icons.layers_outlined,
-                    title: 'Onion Skin (Animação)',
-                    subtitle: 'Ver sombra transparente dos frames vizinhos',
+                    title: c.tr('Casca de Cebola (Animação)', 'Onion Skin (Animation)'),
+                    subtitle: c.tr(
+                      'Ver sombra transparente dos quadros vizinhos',
+                      'Show translucent ghosts of adjacent frames',
+                    ),
                     toggleValue: c.showOnionSkin,
                     onTap: c.toggleOnionSkin,
                   ),
                   buildOptionTile(
                     key: const Key('btn-mobile-tilemap-editor'),
                     icon: Icons.map_outlined,
-                    title: 'Editor de Mapa de Tiles',
-                    subtitle: 'Monte uma fase pintando seus frames como tiles',
+                    title: c.tr('Editor de Mapa de Blocos', 'Tilemap Painter Editor'),
+                    subtitle: c.tr(
+                      'Monte uma fase pintando seus quadros como blocos',
+                      'Build a level painting your frames as tiles',
+                    ),
                     onTap: () {
                       Navigator.of(ctx).pop();
                       unawaited(_showMobileTilemapEditorDialog(context));
@@ -192,8 +210,11 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   buildOptionTile(
                     key: const Key('btn-mobile-history-panel'),
                     icon: Icons.history,
-                    title: 'Histórico Visual & Antes/Depois',
-                    subtitle: 'Salte para qualquer passo ou compare snapshots',
+                    title: c.tr('Histórico Visual & Antes/Depois', 'Visual History & Before/After'),
+                    subtitle: c.tr(
+                      'Salte para qualquer passo ou compare versões',
+                      'Jump to any step or compare snapshots',
+                    ),
                     onTap: () {
                       Navigator.of(ctx).pop();
                       unawaited(_showMobileHistoryDialog(context));
@@ -202,8 +223,12 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   buildOptionTile(
                     key: const Key('btn-mobile-preview-backdrop'),
                     icon: Icons.landscape_outlined,
-                    title: 'Cenário Preview (${c.previewBackdrop.name})',
-                    subtitle: 'Alternar Grade / Dia / Noite / Caverna no Preview',
+                    title:
+                        '${c.tr('Cenário Prévia', 'Preview Backdrop')} (${c.previewBackdrop.name})',
+                    subtitle: c.tr(
+                      'Alternar Grade / Dia / Noite / Caverna na Prévia',
+                      'Cycle Grid / Day / Night / Dungeon in Preview',
+                    ),
                     onTap: () {
                       const vals = MobilePreviewBackdrop.values;
                       final next = vals[(vals.indexOf(c.previewBackdrop) + 1) % vals.length];
@@ -213,32 +238,45 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   buildOptionTile(
                     key: const Key('btn-mobile-preview-crt'),
                     icon: Icons.tv_outlined,
-                    title: 'Filtro Retrô CRT no Preview',
-                    subtitle: 'Simular tela clássica com scanlines',
+                    title: c.tr('Filtro Retrô CRT na Prévia', 'Retro CRT Filter in Preview'),
+                    subtitle: c.tr(
+                      'Simular tela clássica com scanlines',
+                      'Simulate classic screen with scanlines',
+                    ),
                     toggleValue: c.previewCrtFilter,
                     onTap: c.togglePreviewCrtFilter,
                   ),
                   buildOptionTile(
                     key: const Key('btn-mobile-preview-light'),
                     icon: Icons.wb_sunny_outlined,
-                    title: 'Luz Dinâmica 2D (Normal Map)',
-                    subtitle: 'Ilumine o sprite ao vivo arrastando no Preview',
+                    title: c.tr('Luz Dinâmica 2D (Mapa de Normais)', '2D Dynamic Light (Normal Map)'),
+                    subtitle: c.tr(
+                      'Ilumine o sprite ao vivo arrastando na Prévia',
+                      'Relight the sprite live by dragging in Preview',
+                    ),
                     toggleValue: c.previewDynamicLight,
                     onTap: () => c.setPreviewDynamicLight(!c.previewDynamicLight),
                   ),
                   buildOptionTile(
                     key: const Key('btn-mobile-left-handed'),
                     icon: Icons.back_hand_outlined,
-                    title: 'Modo Canhoto (Barra de Polegar)',
-                    subtitle: 'Move a barra rápida de polegar para a direita',
+                    title: c.tr('Modo Canhoto (Barra de Polegar)', 'Left-Handed Mode (Thumb Bar)'),
+                    subtitle: c.tr(
+                      'Move a barra rápida de polegar para a direita',
+                      'Moves the quick thumb bar to the right side',
+                    ),
                     toggleValue: c.leftHandedMode,
                     onTap: c.toggleLeftHandedMode,
                   ),
                   buildOptionTile(
                     key: const Key('btn-mobile-customize-thumb-bar'),
                     icon: Icons.tune_rounded,
-                    title: 'Personalizar Barra de Polegar (${c.thumbQuickActions.length})',
-                    subtitle: 'Escolha até 5 atalhos rápidos na lateral da tela',
+                    title:
+                        '${c.tr('Personalizar Barra de Polegar', 'Customize Thumb Bar')} (${c.thumbQuickActions.length})',
+                    subtitle: c.tr(
+                      'Escolha até 5 atalhos rápidos na lateral da tela',
+                      'Pick up to 5 quick shortcuts on the side of screen',
+                    ),
                     onTap: () {
                       Navigator.of(ctx).pop();
                       unawaited(_showCustomizeThumbBarDialog(context));
@@ -247,8 +285,11 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   buildOptionTile(
                     key: const Key('btn-options-open-help'),
                     icon: Icons.menu_book_rounded,
-                    title: 'Central de Ajuda, Tutoriais & Gestos',
-                    subtitle: 'Manual completo v3.3, laboratório de gestos e novidades',
+                    title: c.tr('Central de Ajuda, Tutoriais & Gestos', 'Help Center, Tutorials & Gestures'),
+                    subtitle: c.tr(
+                      'Manual completo, laboratório de gestos e novidades',
+                      'Full manual, gesture lab, and latest features',
+                    ),
                     onTap: () {
                       Navigator.of(ctx).pop();
                       unawaited(_showMobileHelpDialog(context));
@@ -257,16 +298,39 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   buildOptionTile(
                     key: const Key('btn-mobile-compare-before'),
                     icon: Icons.compare,
-                    title: 'Comparar Antes / Depois',
-                    subtitle: 'Alterna com o estado salvo sem perder a arte atual',
+                    title: c.tr('Comparar Antes / Depois', 'Compare Before / After'),
+                    subtitle: c.tr(
+                      'Alterna com o estado salvo sem perder a arte atual',
+                      'Toggle saved baseline without losing current art',
+                    ),
                     toggleValue: c.isComparingBefore,
                     onTap: () => c.setComparingBefore(!c.isComparingBefore),
                   ),
                   buildOptionTile(
+                    key: const Key('btn-mobile-locale'),
+                    icon: Icons.translate_rounded,
+                    title: c.tr(
+                      'Idioma: Português (Brasil)',
+                      'Language: English (US)',
+                    ),
+                    subtitle: c.tr(
+                      'Toque para alternar para English (US)',
+                      'Tap to switch to Português (Brasil)',
+                    ),
+                    onTap: () {
+                      c.toggleLocale();
+                    },
+                  ),
+                  buildOptionTile(
                     key: const Key('btn-theme'),
                     icon: c.isDarkTheme ? Icons.light_mode : Icons.dark_mode,
-                    title: c.isDarkTheme ? 'Tema Claro' : 'Tema Escuro',
-                    subtitle: 'Alternar entre Espírito do Pixel e Slate Clean',
+                    title: c.isDarkTheme
+                        ? c.tr('Tema Claro', 'Light Theme')
+                        : c.tr('Tema Escuro', 'Dark Theme'),
+                    subtitle: c.tr(
+                      'Alternar entre Espírito do Pixel e Slate Clean',
+                      'Switch between Spirit of Pixel and Slate Clean',
+                    ),
                     onTap: () {
                       c.toggleTheme();
                       Navigator.of(ctx).pop();
@@ -283,25 +347,25 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
 
   Future<void> _showCustomizeThumbBarDialog(BuildContext context) async {
     final selected = List<String>.from(c.thumbQuickActions);
-    const catalog = <(String id, String label)>[
-      ('undo', 'Desfazer'),
-      ('redo', 'Refazer'),
-      ('eyedropper', 'Conta-Gotas'),
-      ('eraser', 'Borracha'),
-      ('pencil', 'Lápis'),
-      ('alphaLock', 'Alpha Lock'),
-      ('swapColors', 'Trocar Cores'),
-      ('grid', 'Grade'),
-      ('onion', 'Onion Skin'),
-      ('clean', 'Limpar Jaggies'),
+    final catalog = <(String id, String label)>[
+      ('undo', c.tr('Desfazer', 'Undo')),
+      ('redo', c.tr('Refazer', 'Redo')),
+      ('eyedropper', c.tr('Conta-Gotas', 'Eyedropper')),
+      ('eraser', c.tr('Borracha', 'Eraser')),
+      ('pencil', c.tr('Lápis', 'Pencil')),
+      ('alphaLock', c.tr('Trava Alpha', 'Alpha Lock')),
+      ('swapColors', c.tr('Trocar Cores', 'Swap Colors')),
+      ('grid', c.tr('Grade', 'Grid')),
+      ('onion', c.tr('Casca Cebola', 'Onion Skin')),
+      ('clean', c.tr('Limpar Serrilh.', 'Clean Jaggies')),
     ];
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text(
-            'Personalizar Barra de Polegar',
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+          title: Text(
+            c.tr('Personalizar Barra de Polegar', 'Customize Thumb Bar'),
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -309,7 +373,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Selecione de 1 a 5 atalhos para a barra flutuante (${selected.length}/5):',
+                  c.tr(
+                    'Selecione de 1 a 5 atalhos para a barra flutuante (${selected.length}/5):',
+                    'Select 1 to 5 shortcuts for the floating bar (${selected.length}/5):',
+                  ),
                   style: TextStyle(fontSize: 11, color: t.textSecondary),
                 ),
                 const SizedBox(height: 8),
@@ -340,7 +407,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar'),
+              child: Text(c.tr('Cancelar', 'Cancel')),
             ),
             FilledButton(
               key: const Key('btn-save-thumb-bar'),
@@ -348,7 +415,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 c.setThumbQuickActions(selected);
                 Navigator.of(ctx).pop();
               },
-              child: const Text('Salvar Barra'),
+              child: Text(c.tr('Salvar Barra', 'Save Bar')),
             ),
           ],
         ),
@@ -361,27 +428,27 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Texto Pixel Art',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        title: Text(c.tr('Texto Pixel Art', 'Pixel Art Text'),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         content: TextField(
           key: const Key('mobile-pixel-text-field'),
           controller: textCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Texto para carimbar no canvas',
+          decoration: InputDecoration(
+            labelText: c.tr('Texto para carimbar no quadro', 'Text to stamp on canvas'),
             isDense: true,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
+            child: Text(c.tr('Cancelar', 'Cancel')),
           ),
           FilledButton(
             onPressed: () {
               c.setPixelTextOptions(text: textCtrl.text);
               Navigator.of(ctx).pop();
             },
-            child: const Text('Aplicar'),
+            child: Text(c.tr('Aplicar', 'Apply')),
           ),
         ],
       ),
@@ -399,8 +466,8 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Skins & Ajuste HSL',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          title: Text(c.tr('Ajuste de Cores (HSL)', 'HSL Skins & Color Shift'),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -410,9 +477,9 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   spacing: 6,
                   children: [
                     for (final entry in [
-                      (MobileReplaceScope.cel, 'Camada'),
-                      (MobileReplaceScope.frame, 'Frame'),
-                      (MobileReplaceScope.document, 'Animação'),
+                      (MobileReplaceScope.cel, c.tr('Camada', 'Layer')),
+                      (MobileReplaceScope.frame, c.tr('Quadro', 'Frame')),
+                      (MobileReplaceScope.document, c.tr('Animação', 'Animation')),
                     ])
                       ChoiceChip(
                         label: Text(entry.$2, style: const TextStyle(fontSize: 10.5)),
@@ -422,7 +489,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('Matiz: ${hueShift.round()}°',
+                Text('${c.tr('Matiz', 'Hue')}: ${hueShift.round()}°',
                     style: const TextStyle(fontSize: 11)),
                 Slider(
                   min: -180,
@@ -430,7 +497,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   value: hueShift,
                   onChanged: (v) => setDialogState(() => hueShift = v),
                 ),
-                Text('Saturação: ${satDelta.round()}%',
+                Text('${c.tr('Saturação', 'Saturation')}: ${satDelta.round()}%',
                     style: const TextStyle(fontSize: 11)),
                 Slider(
                   min: -100,
@@ -438,7 +505,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   value: satDelta,
                   onChanged: (v) => setDialogState(() => satDelta = v),
                 ),
-                Text('Brilho: ${lightDelta.round()}%',
+                Text('${c.tr('Brilho', 'Lightness')}: ${lightDelta.round()}%',
                     style: const TextStyle(fontSize: 11)),
                 Slider(
                   min: -100,
@@ -452,7 +519,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar'),
+              child: Text(c.tr('Cancelar', 'Cancel')),
             ),
             FilledButton(
               key: const Key('btn-mobile-apply-hsl'),
@@ -465,7 +532,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 );
                 Navigator.of(ctx).pop();
               },
-              child: const Text('Aplicar Skin'),
+              child: Text(c.tr('Aplicar Cores', 'Apply Shift')),
             ),
           ],
         ),
@@ -814,8 +881,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Novo Projeto — Studio Pixel Art',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          title: Text(
+            c.tr('Novo Projeto — Studio Pixel Art', 'New Project — Studio Pixel Art'),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -823,8 +892,8 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 TextField(
                   key: const Key('input-new-name'),
                   controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nome do Projeto',
+                  decoration: InputDecoration(
+                    labelText: c.tr('Nome do Projeto', 'Project Name'),
                     isDense: true,
                   ),
                 ),
@@ -852,8 +921,8 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                         key: const Key('input-new-width'),
                         controller: wCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Largura (px)',
+                        decoration: InputDecoration(
+                          labelText: c.tr('Largura (px)', 'Width (px)'),
                           isDense: true,
                         ),
                       ),
@@ -864,8 +933,8 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                         key: const Key('input-new-height'),
                         controller: hCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Altura (px)',
+                        decoration: InputDecoration(
+                          labelText: c.tr('Altura (px)', 'Height (px)'),
                           isDense: true,
                         ),
                       ),
@@ -878,7 +947,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar'),
+              child: Text(c.tr('Cancelar', 'Cancel')),
             ),
             FilledButton(
               key: const Key('btn-confirm-new-project'),
@@ -892,7 +961,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 );
                 Navigator.of(ctx).pop();
               },
-              child: const Text('Criar Projeto'),
+              child: Text(c.tr('Criar Projeto', 'Create Project')),
             ),
           ],
         ),
@@ -926,8 +995,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           builder: (ctx, setDialogState) {
             final maxW = math.min(440.0, MediaQuery.sizeOf(ctx).width * 0.88);
             return AlertDialog(
-              title: const Text('Arquivos, Exportação & .pxforge v2.0.0',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+              title: Text(
+                c.tr('Arquivos, Galeria & Exportação (.pxforge)', 'Files, Gallery & Export (.pxforge)'),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+              ),
               content: SizedBox(
                 width: maxW,
                 child: SingleChildScrollView(
@@ -1270,7 +1341,9 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                           ChoiceChip(
                             key: const Key('mobile-export-auto-trim'),
                             label: Text(
-                              trimSpritesheet ? 'Auto-Trim: ON' : 'Auto-Trim',
+                              trimSpritesheet
+                                  ? c.tr('Recorte Auto: ATIVO', 'Auto-Trim: ON')
+                                  : c.tr('Recorte Auto', 'Auto-Trim'),
                               style: const TextStyle(fontSize: 10),
                             ),
                             selected: trimSpritesheet,
@@ -2058,7 +2131,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Central de Ajuda & Tutoriais — Studio Pixel Art',
+                    c.tr(
+                      'Central de Ajuda & Tutoriais — Studio Pixel Art',
+                      'Help Center & Tutorials — Studio Pixel Art',
+                    ),
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.bold,
@@ -2079,13 +2155,13 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     child: Row(
                       children: [
                         for (final entry in [
-                          (0, 'Manual Completo'),
-                          (1, 'Treinar Gestos (Ao Vivo)'),
-                          (2, 'Gestos & Teclado'),
-                          (3, 'Foto → Pixel & #HEX'),
-                          (4, 'Pintura, Camadas & Cores'),
-                          (5, 'Animação, Áudio & Export'),
-                          (6, 'Pro: RotSprite & Luz 2D'),
+                          (0, c.tr('Manual Completo', 'Full Manual')),
+                          (1, c.tr('Treinar Gestos (Ao Vivo)', 'Gesture Lab (Live)')),
+                          (2, c.tr('Gestos & Teclado', 'Gestures & Keys')),
+                          (3, c.tr('Foto → Pixel & #HEX', 'Photo → Pixel & #HEX')),
+                          (4, c.tr('Pintura, Camadas & Cores', 'Paint, Layers & Colors')),
+                          (5, c.tr('Animação, Áudio & Export', 'Anim, Audio & Export')),
+                          (6, c.tr('Pro: RotSprite & Luz 2D', 'Pro: RotSprite & 2D Light')),
                         ])
                           Padding(
                             padding: const EdgeInsets.only(right: 5),
@@ -2244,12 +2320,12 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                   key: const Key('btn-open-mobile-gesture-lab'),
                   onPressed: () => setDialogState(() => selectedHelpTab = 1),
                   icon: const Icon(Icons.touch_app_outlined, size: 15),
-                  label: const Text('Treinar Gestos'),
+                  label: Text(c.tr('Treinar Gestos', 'Gesture Lab')),
                 ),
               FilledButton(
                 key: const Key('btn-close-mobile-help'),
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Entendi, Voltar ao Estúdio'),
+                child: Text(c.tr('Entendi, Voltar ao Estúdio', 'Got it, Back to Studio')),
               ),
             ],
           );
@@ -2456,9 +2532,9 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
             }
 
             return AlertDialog(
-              title: const Text(
-                'Círculo Cromático, HEX & Harmonias',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+              title: Text(
+                c.tr('Círculo Cromático, HEX & Harmonias', 'Color Wheel, HEX & Harmonies'),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
               ),
               content: SizedBox(
                 width: maxW,
@@ -2667,11 +2743,11 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     );
                     Navigator.of(ctx).pop();
                   },
-                  child: const Text('+ Salvar na Paleta'),
+                  child: Text(c.tr('+ Salvar na Paleta', '+ Save to Palette')),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Confirmar Cor'),
+                  child: Text(c.tr('Confirmar Cor', 'Confirm Color')),
                 ),
               ],
             );

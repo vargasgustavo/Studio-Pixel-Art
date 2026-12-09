@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { RightDockTab } from '../../store/slices/types';
+import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
 import { AnimationPreviewPanel } from '../canvas/AnimationPreviewPanel';
 import { LayerPanel } from '../layers/LayerPanel';
@@ -17,17 +18,48 @@ import { ImageReferenceCard } from '../assistants/ImageReferenceCard';
 
 const DOCK_TABS: {
   id: RightDockTab;
-  label: string;
+  labelPt: string;
+  labelEn: string;
   icon: React.ReactNode;
-  hint: string;
+  hintPt: string;
+  hintEn: string;
 }[] = [
-  { id: 'palettes', label: 'Cores', icon: <Palette size={12} />, hint: 'Paleta de cores, círculo cromático e substituir cor' },
-  { id: 'layers', label: 'Camadas', icon: <Layers size={12} />, hint: 'Camadas, opacidade, modos de mesclagem e preview' },
-  { id: 'reference', label: 'Foto→Pixel', icon: <ImagePlus size={12} />, hint: 'Converter imagem real, auto-desenhar e paleta #HEX' },
-  { id: 'assistant', label: 'Assist.', icon: <Sparkles size={12} />, hint: 'Silhuetas, sombreamento, animação e diagnóstico' },
+  {
+    id: 'palettes',
+    labelPt: 'Cores',
+    labelEn: 'Colors',
+    icon: <Palette size={12} />,
+    hintPt: 'Paleta de cores, círculo cromático e substituir cor',
+    hintEn: 'Color palette, color wheel and color replace',
+  },
+  {
+    id: 'layers',
+    labelPt: 'Camadas',
+    labelEn: 'Layers',
+    icon: <Layers size={12} />,
+    hintPt: 'Camadas, opacidade, modos de mesclagem e prévia',
+    hintEn: 'Layers, opacity, blend modes and live preview',
+  },
+  {
+    id: 'reference',
+    labelPt: 'Foto→Pixel',
+    labelEn: 'Photo→Px',
+    icon: <ImagePlus size={12} />,
+    hintPt: 'Converter imagem real, auto-desenhar e paleta #HEX',
+    hintEn: 'Convert real image, auto-draw and #HEX palette',
+  },
+  {
+    id: 'assistant',
+    labelPt: 'Assist.',
+    labelEn: 'Assist',
+    icon: <Sparkles size={12} />,
+    hintPt: 'Silhuetas, acabamento, animação e diagnóstico',
+    hintEn: 'Silhouettes, finishing filters, animation and diagnostics',
+  },
 ];
 
 export const RightDock: React.FC = () => {
+  const { tr } = useI18n();
   const dockRef = useRef<HTMLElement | null>(null);
   const rightDockTab = useEditorStore((s) => s.rightDockTab);
   const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
@@ -67,10 +99,10 @@ export const RightDock: React.FC = () => {
               data-testid={`right-dock-tab-${tab.id}`}
               className={`pf-dock-filter-btn ${active ? 'pf-dock-filter-btn--active' : ''}`}
               onClick={() => handleSelectTab(tab.id)}
-              title={tab.hint}
+              title={tr(tab.hintPt, tab.hintEn)}
             >
               {tab.icon}
-              <span>{tab.label}</span>
+              <span>{tr(tab.labelPt, tab.labelEn)}</span>
               {tab.id === 'reference' && hasReference && (
                 <span className="pf-dock-dot" aria-hidden="true" />
               )}

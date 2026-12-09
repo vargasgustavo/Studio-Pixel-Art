@@ -76,7 +76,9 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    c.isPlaying ? 'Pausar' : 'Play',
+                    c.isPlaying
+                        ? c.tr('Pausar', 'Pause')
+                        : c.tr('Reproduzir', 'Play'),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -96,24 +98,24 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
                   _topIconBtn(
                     key: const Key('btn-add-frame'),
                     icon: Icons.add,
-                    tooltip: 'Novo Frame',
+                    tooltip: c.tr('Novo Quadro', 'New Frame'),
                     onTap: c.addFrame,
                   ),
                   _topIconBtn(
                     icon: Icons.copy,
-                    tooltip: 'Duplicar Frame',
+                    tooltip: c.tr('Duplicar Quadro', 'Duplicate Frame'),
                     onTap: c.duplicateActiveFrame,
                   ),
                   _topIconBtn(
                     icon: Icons.delete_outline,
-                    tooltip: 'Excluir Frame',
+                    tooltip: c.tr('Excluir Quadro', 'Delete Frame'),
                     enabled: c.document.frames.length > 1,
                     onTap: c.removeActiveFrame,
                   ),
                   _topIconBtn(
                     key: const Key('btn-mobile-frame-duration'),
                     icon: Icons.timer_outlined,
-                    tooltip: 'Duração do Frame (${c.activeFrame.durationMs}ms)',
+                    tooltip: '${c.tr('Duração do Quadro', 'Frame Duration')} (${c.activeFrame.durationMs}ms)',
                     onTap: () => _showFrameDurationDialog(context),
                   ),
                   _topIconBtn(
@@ -124,9 +126,9 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
                       PlaybackDirection.pingPong => Icons.swap_horiz,
                     },
                     tooltip: switch (c.playbackDirection) {
-                      PlaybackDirection.forward => 'Direção: Avanço (→)',
-                      PlaybackDirection.reverse => 'Direção: Reverso (←)',
-                      PlaybackDirection.pingPong => 'Direção: Ping-Pong (⇄)',
+                      PlaybackDirection.forward => c.tr('Direção: Avanço (→)', 'Direction: Forward (→)'),
+                      PlaybackDirection.reverse => c.tr('Direção: Reverso (←)', 'Direction: Reverse (←)'),
+                      PlaybackDirection.pingPong => c.tr('Direção: Vai-e-Volta (⇄)', 'Direction: Ping-Pong (⇄)'),
                     },
                     active: c.playbackDirection != PlaybackDirection.forward,
                     onTap: c.cyclePlaybackDirection,
@@ -134,14 +136,16 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
                   _topIconBtn(
                     key: const Key('btn-mobile-loop'),
                     icon: Icons.repeat,
-                    tooltip: c.loopPlayback ? 'Loop: ON' : 'Loop: OFF',
+                    tooltip: c.loopPlayback
+                        ? c.tr('Repetir: ATIVO', 'Loop: ON')
+                        : c.tr('Repetir: DESL.', 'Loop: OFF'),
                     active: c.loopPlayback,
                     onTap: c.toggleLoopPlayback,
                   ),
                   _topIconBtn(
                     key: const Key('btn-mobile-live-preview'),
                     icon: Icons.ondemand_video_outlined,
-                    tooltip: 'Preview Ao Vivo (${c.livePreviewScale}x)',
+                    tooltip: '${c.tr('Prévia Ao Vivo', 'Live Preview')} (${c.livePreviewScale}x)',
                     active: c.showLivePreview,
                     onTap: c.toggleLivePreview,
                   ),
@@ -149,8 +153,8 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
                     key: const Key('btn-mobile-load-audio'),
                     icon: Icons.music_note_outlined,
                     tooltip: c.timelineAudioName != null
-                        ? 'Áudio: ${c.timelineAudioName}'
-                        : 'Sincronizar Áudio (.wav/.mp3)',
+                        ? '${c.tr('Áudio', 'Audio')}: ${c.timelineAudioName}'
+                        : c.tr('Sincronizar Áudio (.wav/.mp3)', 'Sync Audio (.wav/.mp3)'),
                     active: c.timelineAudioPeaks.isNotEmpty,
                     onTap: () async {
                       final picked = await AndroidFileBridge.pickAnyDocument();
@@ -257,7 +261,7 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 165),
             child: Text(
-              '${c.document.name}.pxforge (v3.3.2)',
+              '${c.document.name}.pxforge (v3.4.0)',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'monospace',

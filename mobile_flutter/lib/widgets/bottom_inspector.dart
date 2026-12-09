@@ -322,18 +322,23 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               children: [
                 _inspectorTabBtn(
                     1,
-                    'Cores (${c.activePalette.colors.length})',
+                    '${c.tr('Cores', 'Colors')} (${c.activePalette.colors.length})',
                     Icons.palette_outlined),
                 const SizedBox(width: 5),
                 _inspectorTabBtn(
-                    0, 'Camadas (${c.document.layers.length})', Icons.layers),
+                    0,
+                    '${c.tr('Camadas', 'Layers')} (${c.document.layers.length})',
+                    Icons.layers),
                 const SizedBox(width: 5),
                 _inspectorTabBtn(
-                    2, 'Foto & IA', Icons.auto_awesome),
+                    2, c.tr('Foto & IA', 'Photo & AI'), Icons.auto_awesome),
                 if (!c.hasReferenceImage) ...[
                   const SizedBox(width: 5),
                   Tooltip(
-                    message: 'Importar Foto da Galeria → Pixel Art',
+                    message: c.tr(
+                      'Importar Foto da Galeria → Pixel Art',
+                      'Import Gallery Photo → Pixel Art',
+                    ),
                     child: InkWell(
                       key: const Key('btn-mobile-import-real-image'),
                       onTap: () => unawaited(_handleImportRealImage(context)),
@@ -353,7 +358,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                                 size: 13, color: t.accent),
                             const SizedBox(width: 4),
                             Text(
-                              'Foto',
+                              c.tr('Foto', 'Photo'),
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
@@ -479,11 +484,19 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                         .contains(active.blendMode)
                     ? active.blendMode
                     : 'normal',
-                items: const [
-                  DropdownMenuItem(value: 'normal', child: Text('Normal')),
-                  DropdownMenuItem(value: 'multiply', child: Text('Multiply')),
-                  DropdownMenuItem(value: 'add', child: Text('Add')),
-                  DropdownMenuItem(value: 'overlay', child: Text('Overlay')),
+                items: [
+                  DropdownMenuItem(
+                      value: 'normal',
+                      child: Text(blendModeLabelMobile(c.locale, 'normal'))),
+                  DropdownMenuItem(
+                      value: 'multiply',
+                      child: Text(blendModeLabelMobile(c.locale, 'multiply'))),
+                  DropdownMenuItem(
+                      value: 'add',
+                      child: Text(blendModeLabelMobile(c.locale, 'add'))),
+                  DropdownMenuItem(
+                      value: 'overlay',
+                      child: Text(blendModeLabelMobile(c.locale, 'overlay'))),
                 ],
                 onChanged: (mode) {
                   if (mode != null) {
@@ -494,33 +507,33 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               const SizedBox(width: 6),
               _actionChip(
                 key: const Key('btn-mobile-layer-rename'),
-                label: 'Renomear',
+                label: c.tr('Renomear', 'Rename'),
                 icon: Icons.edit_outlined,
                 onTap: () => _showRenameLayerDialog(context, active),
               ),
               _actionChip(
                 key: const Key('btn-mobile-layer-duplicate'),
-                label: 'Duplicar',
+                label: c.tr('Duplicar', 'Duplicate'),
                 icon: Icons.copy_all_outlined,
                 onTap: c.duplicateActiveLayer,
               ),
               if (canMoveUp)
                 _actionChip(
                   key: const Key('btn-mobile-layer-up'),
-                  label: 'Subir',
+                  label: c.tr('Subir', 'Up'),
                   icon: Icons.arrow_upward,
                   onTap: c.moveActiveLayerUp,
                 ),
               if (canMoveDown) ...[
                 _actionChip(
                   key: const Key('btn-mobile-layer-down'),
-                  label: 'Descer',
+                  label: c.tr('Descer', 'Down'),
                   icon: Icons.arrow_downward,
                   onTap: c.moveActiveLayerDown,
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-layer-merge'),
-                  label: 'Mesclar ↓',
+                  label: c.tr('Mesclar ↓', 'Merge ↓'),
                   icon: Icons.merge_type,
                   active: true,
                   onTap: c.mergeActiveLayerDown,
@@ -700,19 +713,19 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     _actionChip(
-                      label: '+ Camada',
+                      label: c.tr('+ Camada', '+ Layer'),
                       icon: Icons.add,
                       onTap: c.addLayer,
                     ),
                     const SizedBox(height: 4),
                     _actionChip(
-                      label: 'Limpar',
+                      label: c.tr('Limpar', 'Clear'),
                       icon: Icons.cleaning_services_outlined,
                       onTap: c.clearActiveCel,
                     ),
                     const SizedBox(height: 4),
                     _actionChip(
-                      label: 'Excluir',
+                      label: c.tr('Excluir', 'Delete'),
                       icon: Icons.delete_outline,
                       onTap: c.removeActiveLayer,
                     ),
@@ -770,7 +783,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
           child: Row(
             children: [
               _actionChip(
-                label: 'Círculo Cromático',
+                label: c.tr('Círculo Cromático', 'Color Wheel'),
                 icon: Icons.color_lens_outlined,
                 active: true,
                 onTap: () => _showChromaticWheelDialog(context),
@@ -778,7 +791,9 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               const SizedBox(width: 4),
               _actionChip(
                 key: const Key('btn-mobile-live-palette'),
-                label: c.livePaletteRemap ? 'Paleta Viva: ON' : 'Paleta Viva',
+                label: c.livePaletteRemap
+                    ? c.tr('Paleta Viva: ATIVA', 'Live Palette: ON')
+                    : c.tr('Paleta Viva', 'Live Palette'),
                 icon: Icons.bolt,
                 active: c.livePaletteRemap,
                 onTap: c.toggleLivePaletteRemap,
@@ -786,21 +801,21 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               const SizedBox(width: 4),
               _actionChip(
                 key: const Key('btn-mobile-ramp-5'),
-                label: '+ Rampa 5',
+                label: c.tr('+ Rampa 5', '+ Ramp 5'),
                 icon: Icons.gradient,
                 onTap: () => c.generateColorRampToPalette(steps: 5),
               ),
               const SizedBox(width: 4),
               _actionChip(
                 key: const Key('btn-mobile-ramp-7'),
-                label: '+ Rampa 7',
+                label: c.tr('+ Rampa 7', '+ Ramp 7'),
                 icon: Icons.gradient,
                 onTap: () => c.generateColorRampToPalette(steps: 7),
               ),
               const SizedBox(width: 4),
               _actionChip(
                 key: const Key('btn-mobile-hsl-skins'),
-                label: 'Skins HSL',
+                label: c.tr('Cores HSL', 'HSL Skins'),
                 icon: Icons.palette_outlined,
                 onTap: () => _showMobileHslDialog(context),
               ),
@@ -808,9 +823,9 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               _actionChip(
                 key: const Key('btn-mobile-replace-scope'),
                 label: switch (_replaceScope) {
-                  MobileReplaceScope.cel => 'Escopo: Camada',
-                  MobileReplaceScope.frame => 'Escopo: Frame',
-                  MobileReplaceScope.document => 'Escopo: Animação',
+                  MobileReplaceScope.cel => c.tr('Escopo: Camada', 'Scope: Layer'),
+                  MobileReplaceScope.frame => c.tr('Escopo: Quadro', 'Scope: Frame'),
+                  MobileReplaceScope.document => c.tr('Escopo: Animação', 'Scope: Anim'),
                 },
                 icon: Icons.tune,
                 onTap: () => _refreshUi(() {
@@ -825,7 +840,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               _actionChip(
                 key: const Key('btn-mobile-replace-color'),
                 label:
-                    'Trocar ${c.primaryColor.toHex()}→${c.secondaryColor.toHex()}',
+                    '${c.tr('Trocar', 'Swap')} ${c.primaryColor.toHex()}→${c.secondaryColor.toHex()}',
                 icon: Icons.find_replace_rounded,
                 active: true,
                 onTap: () => c.replaceColorGlobal(
@@ -875,12 +890,12 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               const SizedBox(width: 4),
               _actionChip(
                 key: const Key('btn-mobile-quantize-8'),
-                label: 'Reduzir 8 cores',
+                label: c.tr('Reduzir 8 cores', 'Reduce 8 colors'),
                 icon: Icons.auto_fix_normal,
                 onTap: () => c.quantizeActiveCel(maxColors: 8),
               ),
               _actionChip(
-                label: 'Trocar Cor Global',
+                label: c.tr('Trocar Cor Global', 'Global Swap'),
                 icon: Icons.find_replace,
                 onTap: c.replaceColorGlobal,
               ),
@@ -1113,7 +1128,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             child: Row(
               children: [
                 Text(
-                  'Tween:',
+                  c.tr('Anim. Auto:', 'Tween:'),
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -1123,32 +1138,32 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 const SizedBox(width: 4),
                 _actionChip(
                   key: const Key('btn-mobile-tween-float'),
-                  label: 'Flutuar',
+                  label: c.tr('Flutuar', 'Float'),
                   icon: Icons.air,
                   onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.float),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-tween-bounce'),
-                  label: 'Quicar',
+                  label: c.tr('Quicar', 'Bounce'),
                   icon: Icons.sports_basketball_outlined,
                   onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.bounce),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-tween-pulse'),
-                  label: 'Pulso',
+                  label: c.tr('Pulso', 'Pulse'),
                   icon: Icons.flare,
                   onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.pulse),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-tween-shimmer'),
-                  label: 'Brilho',
+                  label: c.tr('Brilho', 'Shimmer'),
                   icon: Icons.auto_awesome,
                   onTap: () =>
                       c.applyTweenAnimationPreset(MobileTweenPreset.spinShimmer),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-tween-smoke'),
-                  label: 'Fumaça',
+                  label: c.tr('Fumaça', 'Smoke'),
                   icon: Icons.cloud_outlined,
                   onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.smoke),
                 ),
@@ -1161,7 +1176,7 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
             child: Row(
               children: [
                 Text(
-                  'Acabamento:',
+                  c.tr('Acabamento:', 'Finishing:'),
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -1183,31 +1198,31 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-scale-125'),
-                  label: 'Escala 125%',
+                  label: c.tr('Escala 125%', 'Scale 125%'),
                   icon: Icons.zoom_out_map,
                   onTap: () => c.scaleActiveRegion(125),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-filter-shadow'),
-                  label: 'Sombra',
+                  label: c.tr('Sombra', 'Shadow'),
                   icon: Icons.layers_outlined,
                   onTap: () => c.applyQuickFinishFilter('drop_shadow'),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-filter-glow'),
-                  label: 'Glow',
+                  label: c.tr('Brilho', 'Glow'),
                   icon: Icons.flare,
                   onTap: () => c.applyQuickFinishFilter('glow'),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-filter-double-outline'),
-                  label: 'Borda 2×',
+                  label: c.tr('Borda 2×', '2× Outline'),
                   icon: Icons.border_outer,
                   onTap: () => c.applyQuickFinishFilter('double_outline'),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-clean-jaggies'),
-                  label: 'Limpar Órfãos/Jaggies',
+                  label: c.tr('Limpar Órfãos/Serrilh.', 'Clean Orphans/Jaggies'),
                   icon: Icons.cleaning_services,
                   active: true,
                   onTap: () => c.cleanActiveOrphansAndJaggies(),
@@ -1222,22 +1237,22 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               children: [
                 _styledDropdown<SilhouetteCategory>(
                   value: _selectedCategory,
-                  items: const [
+                  items: [
                     DropdownMenuItem(
                         value: SilhouetteCategory.humanoid,
-                        child: Text('Humanoide')),
+                        child: Text(c.tr('Humanoide', 'Humanoid'))),
                     DropdownMenuItem(
                         value: SilhouetteCategory.creature,
-                        child: Text('Criatura')),
+                        child: Text(c.tr('Criatura', 'Creature'))),
                     DropdownMenuItem(
                         value: SilhouetteCategory.weapon,
-                        child: Text('Arma/Espada')),
+                        child: Text(c.tr('Arma/Espada', 'Weapon/Sword'))),
                     DropdownMenuItem(
                         value: SilhouetteCategory.tree,
-                        child: Text('Árvore')),
+                        child: Text(c.tr('Árvore', 'Tree'))),
                     DropdownMenuItem(
                         value: SilhouetteCategory.item,
-                        child: Text('Item/Poção')),
+                        child: Text(c.tr('Item/Poção', 'Item/Potion'))),
                   ],
                   onChanged: (val) {
                     if (val != null) {
@@ -1247,29 +1262,29 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 ),
                 const SizedBox(width: 6),
                 _actionChip(
-                  label: 'Gerar Silhueta',
+                  label: c.tr('Gerar Silhueta', 'Silhouette'),
                   icon: Icons.person_outline,
                   active: true,
                   onTap: () => c.generateSilhouette(_selectedCategory),
                 ),
                 _styledDropdown<LightDirection>(
                   value: _selectedLight,
-                  items: const [
+                  items: [
                     DropdownMenuItem(
                         value: LightDirection.topLeft,
-                        child: Text('Luz ↖ Topo-Esq')),
+                        child: Text(c.tr('Luz ↖ Topo-Esq', 'Light ↖ Top-Left'))),
                     DropdownMenuItem(
                         value: LightDirection.top,
-                        child: Text('Luz ↑ Topo')),
+                        child: Text(c.tr('Luz ↑ Topo', 'Light ↑ Top'))),
                     DropdownMenuItem(
                         value: LightDirection.topRight,
-                        child: Text('Luz ↗ Topo-Dir')),
+                        child: Text(c.tr('Luz ↗ Topo-Dir', 'Light ↗ Top-Right'))),
                     DropdownMenuItem(
                         value: LightDirection.left,
-                        child: Text('Luz ← Esq')),
+                        child: Text(c.tr('Luz ← Esq', 'Light ← Left'))),
                     DropdownMenuItem(
                         value: LightDirection.right,
-                        child: Text('Luz → Dir')),
+                        child: Text(c.tr('Luz → Dir', 'Light → Right'))),
                   ],
                   onChanged: (val) {
                     if (val != null) {
@@ -1279,17 +1294,17 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 ),
                 const SizedBox(width: 5),
                 _actionChip(
-                  label: 'Sombrear',
+                  label: c.tr('Sombrear', 'Shade'),
                   icon: Icons.wb_sunny_outlined,
                   onTap: () => c.applyDirectionalShading(_selectedLight),
                 ),
                 _actionChip(
-                  label: 'Diagnosticar',
+                  label: c.tr('Diagnosticar', 'Diagnose'),
                   icon: Icons.manage_search,
                   onTap: c.runDiagnostics,
                 ),
                 _actionChip(
-                  label: 'Auto-Corrigir',
+                  label: c.tr('Auto-Corrigir', 'Auto-Fix'),
                   icon: Icons.auto_fix_high,
                   onTap: c.autoFixPixelIssues,
                 ),
@@ -1303,14 +1318,25 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               children: [
                 _styledDropdown<String>(
                   value: _selectedAnimTemplate,
-                  items: const [
-                    DropdownMenuItem(value: 'walk', child: Text('Ciclo: Walk')),
-                    DropdownMenuItem(value: 'idle', child: Text('Ciclo: Idle')),
-                    DropdownMenuItem(value: 'run', child: Text('Ciclo: Run')),
-                    DropdownMenuItem(value: 'jump', child: Text('Ciclo: Jump')),
+                  items: [
                     DropdownMenuItem(
-                        value: 'attack', child: Text('Ciclo: Attack')),
-                    DropdownMenuItem(value: 'hit', child: Text('Ciclo: Hit')),
+                        value: 'walk',
+                        child: Text(c.tr('Ciclo: Caminhada', 'Cycle: Walk'))),
+                    DropdownMenuItem(
+                        value: 'idle',
+                        child: Text(c.tr('Ciclo: Parado', 'Cycle: Idle'))),
+                    DropdownMenuItem(
+                        value: 'run',
+                        child: Text(c.tr('Ciclo: Corrida', 'Cycle: Run'))),
+                    DropdownMenuItem(
+                        value: 'jump',
+                        child: Text(c.tr('Ciclo: Pulo', 'Cycle: Jump'))),
+                    DropdownMenuItem(
+                        value: 'attack',
+                        child: Text(c.tr('Ciclo: Ataque', 'Cycle: Attack'))),
+                    DropdownMenuItem(
+                        value: 'hit',
+                        child: Text(c.tr('Ciclo: Dano', 'Cycle: Hit'))),
                   ],
                   onChanged: (val) {
                     if (val != null) {
@@ -1320,18 +1346,18 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 ),
                 const SizedBox(width: 6),
                 _actionChip(
-                  label: 'Gerar Ciclo 4f',
+                  label: c.tr('Gerar Ciclo 4q', 'Generate 4f Cycle'),
                   icon: Icons.movie_creation_outlined,
                   active: true,
                   onTap: () => c.applyAnimationTemplate(_selectedAnimTemplate),
                 ),
                 _actionChip(
-                  label: 'In-Between',
+                  label: c.tr('Quadro Interm.', 'In-Between'),
                   icon: Icons.linear_scale,
                   onTap: c.insertInBetweenFrame,
                 ),
                 _actionChip(
-                  label: 'Estabilizar Pés',
+                  label: c.tr('Estabilizar Pés', 'Ground Lock'),
                   icon: Icons.align_vertical_bottom,
                   onTap: c.stabilizeAnimationGroundLine,
                 ),
