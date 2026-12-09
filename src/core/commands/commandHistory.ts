@@ -157,6 +157,10 @@ export class CommandHistory {
     return top ? top.id : null;
   }
 
+  public getUndoEntries(): readonly HistoryCommand[] {
+    return this.undoStack;
+  }
+
   public getStats(): CommandHistoryStats {
     let totalBytes = 0;
     for (const cmd of this.undoStack) totalBytes += cmd.byteSize;

@@ -174,6 +174,18 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                               MobileReferenceDrawTarget.separatedLayers,
                         ),
                       ),
+                      _actionChip(
+                        key: const Key('btn-mobile-ref-stamp-scale'),
+                        label: 'Carimbo ${c.referenceStampScalePercent}%',
+                        icon: Icons.photo_size_select_large,
+                        active: c.referenceStampScalePercent < 100,
+                        onTap: () {
+                          const steps = [100, 75, 50, 25];
+                          final idx = steps.indexOf(c.referenceStampScalePercent);
+                          final next = steps[(idx + 1) % steps.length];
+                          c.setReferenceStampSettings(scalePercent: next);
+                        },
+                      ),
                     ],
                   ],
                 ),
@@ -570,6 +582,21 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                                   color: layer.locked
                                       ? t.danger
                                       : t.textSecondary,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              key: Key('btn-mobile-layer-link-${layer.id}'),
+                              onTap: () => c.toggleLayerLinked(layer.id),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  Icons.link,
+                                  size: 15,
+                                  color: layer.linkedAcrossFrames
+                                      ? t.accent
+                                      : t.textSecondary.withValues(alpha: 0.45),
                                 ),
                               ),
                             ),

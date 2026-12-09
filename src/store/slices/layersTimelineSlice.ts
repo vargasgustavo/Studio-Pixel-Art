@@ -29,6 +29,7 @@ import {
   editorRuntime,
   nextUniqueId,
   recompositeCurrentFrame,
+  syncLinkedLayerAcrossFrames,
 } from '../editorRuntime';
 import type { EditorSliceCreator, EditorState } from './types';
 
@@ -41,6 +42,7 @@ export type LayersTimelineActions = Pick<
   | 'mergeLayerDown'
   | 'toggleLayerVisibility'
   | 'toggleLayerLock'
+  | 'toggleLayerLinked'
   | 'setLayerOpacity'
   | 'setLayerBlendMode'
   | 'renameLayer'
@@ -334,6 +336,27 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
     });
   },
 
+  toggleLayerLinked: (layerId) => {
+    const state = get();
+    const target = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+    if (!target) return;
+    const nextLinked = !target.linkedAcrossFrames;
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, linkedAcrossFrames: nextLinked } : l
+    );
+    if (nextLinked) {
+      syncLinkedLayerAcrossFrames(layerId, state.activeFrameId);
+    }
+    set((prev) => ({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      canvasRevision: prev.canvasRevision + 1,
+      isDirty: true,
+      statusMessage: nextLinked
+        ? `Camada "${target.name}" vinculada em todos os frames (Linked Cels)!`
+        : `Camada "${target.name}" desvinculada (edição independente por frame).`,
+    }));
+  },
+
   setLayerOpacity: (layerId, opacity) => {
     const state = get();
     const clamped = Math.max(0, Math.min(100, Math.round(opacity)));
@@ -514,7 +537,11 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
     };
     editorRuntime.currentDocument.frames = [...editorRuntime.currentDocument.frames, newFrame];
     for (const layer of editorRuntime.currentDocument.layers) {
-      getOrCreateCel(editorRuntime.currentDocument, layer.id, newFrame.id);
+      const dstCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, newFrame.id);
+      if (layer.linkedAcrossFrames) {
+        const srcCel = getOrCreateCel(editorRuntime.currentDocument, layer.id, state.activeFrameId);
+        dstCel.buffer.data.set(srcCel.buffer.data);
+      }
     }
 
     bumpEditSequence();

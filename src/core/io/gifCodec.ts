@@ -1,5 +1,12 @@
 import { colorDistancePerceptual } from '../palettes/paletteFormats';
-import { getPixel, type PixelBuffer } from '../raster/pixelBuffer';
+import {
+  clearPixelBuffer,
+  clonePixelBuffer,
+  createPixelBuffer,
+  getPixel,
+  setPixel,
+  type PixelBuffer,
+} from '../raster/pixelBuffer';
 import type { RGBA } from '../types';
 
 export const GIF89A_SIGNATURE = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]); // "GIF89a"
@@ -373,4 +380,254 @@ export function inspectGifBinary(gifBytes: Uint8Array): DecodedGifInspection {
     frameDelaysCs,
     loopEnabled,
   };
+}
+
+export interface DecodedGifAnimation {
+  width: number;
+  height: number;
+  frames: GifFrameInput[];
+}
+
+function lzwDecompressGif(minCodeSize: number, subBlockBytes: Uint8Array, expectedPixels: number): Uint8Array {
+  const clearCode = 1 << minCodeSize;
+  const eoiCode = clearCode + 1;
+  let codeSize = minCodeSize + 1;
+  let nextCode = eoiCode + 1;
+
+  const prefix = new Int32Array(4096);
+  const suffix = new Uint8Array(4096);
+  const pixelStack = new Uint8Array(4096);
+
+  for (let i = 0; i < clearCode; i++) {
+    prefix[i] = -1;
+    suffix[i] = i;
+  }
+
+  const out = new Uint8Array(expectedPixels);
+  let outPos = 0;
+
+  let bitPos = 0;
+  const totalBits = subBlockBytes.length * 8;
+  const readCode = (bits: number): number => {
+    if (bitPos + bits > totalBits) return eoiCode;
+    let val = 0;
+    for (let i = 0; i < bits; i++) {
+      const byteIdx = (bitPos + i) >>> 3;
+      const bitIdx = (bitPos + i) & 7;
+      if (((subBlockBytes[byteIdx] ?? 0) >>> bitIdx) & 1) {
+        val |= 1 << i;
+      }
+    }
+    bitPos += bits;
+    return val;
+  };
+
+  let prevCode = -1;
+  let firstChar = 0;
+
+  while (outPos < expectedPixels) {
+    const code = readCode(codeSize);
+    if (code === eoiCode) break;
+    if (code === clearCode) {
+      codeSize = minCodeSize + 1;
+      nextCode = eoiCode + 1;
+      prevCode = -1;
+      continue;
+    }
+
+    let inCode = code;
+    let stackTop = 0;
+
+    if (code >= nextCode) {
+      if (prevCode === -1) break;
+      pixelStack[stackTop++] = firstChar;
+      inCode = prevCode;
+    }
+
+    let safety = 0;
+    while (inCode >= clearCode && safety < 4096) {
+      pixelStack[stackTop++] = suffix[inCode] ?? 0;
+      inCode = prefix[inCode] ?? -1;
+      if (inCode < 0) break;
+      safety++;
+    }
+    firstChar = suffix[Math.max(0, inCode)] ?? 0;
+    pixelStack[stackTop++] = firstChar;
+
+    while (stackTop > 0 && outPos < expectedPixels) {
+      out[outPos++] = pixelStack[--stackTop] ?? 0;
+    }
+
+    if (prevCode !== -1 && nextCode < 4096) {
+      prefix[nextCode] = prevCode;
+      suffix[nextCode] = firstChar;
+      nextCode++;
+      if (nextCode === (1 << codeSize) && codeSize < 12) {
+        codeSize++;
+      }
+    }
+    prevCode = code;
+  }
+
+  return out;
+}
+
+/**
+ * Decodifica qualquer arquivo GIF87a / GIF89a animado em quadros RGBA editáveis
+ * preservando transparência, delays por frame, interlace e disposal methods (0/1/2/3).
+ */
+export function decodeAnimatedGif(gifBytes: Uint8Array): DecodedGifAnimation {
+  if (gifBytes.length < 14) {
+    throw new Error('Arquivo GIF inválido ou corrompido.');
+  }
+  const sig = String.fromCharCode(...gifBytes.slice(0, 6));
+  if (sig !== 'GIF89a' && sig !== 'GIF87a') {
+    throw new Error(`Assinatura GIF inválida: "${sig}".`);
+  }
+
+  const width = (gifBytes[6] ?? 0) | ((gifBytes[7] ?? 0) << 8);
+  const height = (gifBytes[8] ?? 0) | ((gifBytes[9] ?? 0) << 8);
+  if (width < 1 || height < 1 || width > 2048 || height > 2048) {
+    throw new Error(`Dimensões GIF fora do limite suportado: ${width}×${height}.`);
+  }
+
+  const packed = gifBytes[10] ?? 0;
+  let offset = 13;
+
+  let globalColorTable: Uint8Array | null = null;
+  if ((packed & 0x80) !== 0) {
+    const gctCount = 1 << ((packed & 0x07) + 1);
+    globalColorTable = gifBytes.slice(offset, offset + gctCount * 3);
+    offset += gctCount * 3;
+  }
+
+  const canvas = createPixelBuffer(width, height);
+  const frames: GifFrameInput[] = [];
+
+  let delayMs = 100;
+  let transparentIndex = -1;
+  let disposalMethod = 0;
+
+  while (offset < gifBytes.length) {
+    const marker = gifBytes[offset++] ?? 0x3b;
+    if (marker === 0x3b) break;
+
+    if (marker === 0x21) {
+      const label = gifBytes[offset++] ?? 0;
+      if (label === 0xf9) {
+        const blockSize = gifBytes[offset++] ?? 0;
+        if (blockSize === 4) {
+          const gcePacked = gifBytes[offset] ?? 0;
+          disposalMethod = (gcePacked >>> 2) & 0x07;
+          const hasTrans = (gcePacked & 0x01) !== 0;
+          const delayCs = (gifBytes[offset + 1] ?? 0) | ((gifBytes[offset + 2] ?? 0) << 8);
+          delayMs = Math.max(20, delayCs > 0 ? delayCs * 10 : 100);
+          transparentIndex = hasTrans ? (gifBytes[offset + 3] ?? -1) : -1;
+        }
+        offset += blockSize + 1;
+      } else {
+        while (offset < gifBytes.length) {
+          const subLen = gifBytes[offset++] ?? 0;
+          if (subLen === 0) break;
+          offset += subLen;
+        }
+      }
+    } else if (marker === 0x2c) {
+      const left = (gifBytes[offset] ?? 0) | ((gifBytes[offset + 1] ?? 0) << 8);
+      const top = (gifBytes[offset + 2] ?? 0) | ((gifBytes[offset + 3] ?? 0) << 8);
+      const imgW = (gifBytes[offset + 4] ?? 0) | ((gifBytes[offset + 5] ?? 0) << 8);
+      const imgH = (gifBytes[offset + 6] ?? 0) | ((gifBytes[offset + 7] ?? 0) << 8);
+      const imgPacked = gifBytes[offset + 8] ?? 0;
+      offset += 9;
+
+      let activeTable = globalColorTable;
+      if ((imgPacked & 0x80) !== 0) {
+        const lctCount = 1 << ((imgPacked & 0x07) + 1);
+        activeTable = gifBytes.slice(offset, offset + lctCount * 3);
+        offset += lctCount * 3;
+      }
+      const interlaced = (imgPacked & 0x40) !== 0;
+      const minCodeSize = gifBytes[offset++] ?? 8;
+
+      const chunks: Uint8Array[] = [];
+      let totalChunkBytes = 0;
+      while (offset < gifBytes.length) {
+        const subLen = gifBytes[offset++] ?? 0;
+        if (subLen === 0) break;
+        const chunk = gifBytes.slice(offset, offset + subLen);
+        chunks.push(chunk);
+        totalChunkBytes += chunk.length;
+        offset += subLen;
+      }
+
+      const lzwData = new Uint8Array(totalChunkBytes);
+      let pos = 0;
+      for (const ch of chunks) {
+        lzwData.set(ch, pos);
+        pos += ch.length;
+      }
+
+      const prevCanvasSnapshot = disposalMethod === 3 ? clonePixelBuffer(canvas) : null;
+      const indices = lzwDecompressGif(minCodeSize, lzwData, imgW * imgH);
+
+      const passStarts = interlaced ? [0, 4, 2, 1] : [0];
+      const passSteps = interlaced ? [8, 8, 4, 2] : [1];
+      let srcRow = 0;
+
+      for (let p = 0; p < passStarts.length; p++) {
+        for (let y = passStarts[p]!; y < imgH; y += passSteps[p]!) {
+          for (let x = 0; x < imgW; x++) {
+            const cIdx = indices[srcRow * imgW + x] ?? 0;
+            if (cIdx === transparentIndex || !activeTable) continue;
+            const tOff = cIdx * 3;
+            if (tOff + 2 >= activeTable.length) continue;
+            const dx = left + x;
+            const dy = top + y;
+            if (dx >= 0 && dy >= 0 && dx < width && dy < height) {
+              setPixel(canvas, dx, dy, {
+                r: activeTable[tOff] ?? 0,
+                g: activeTable[tOff + 1] ?? 0,
+                b: activeTable[tOff + 2] ?? 0,
+                a: 255,
+              });
+            }
+          }
+          srcRow++;
+        }
+      }
+
+      frames.push({
+        buffer: clonePixelBuffer(canvas),
+        durationMs: delayMs,
+      });
+
+      if (disposalMethod === 2) {
+        for (let y = 0; y < imgH; y++) {
+          for (let x = 0; x < imgW; x++) {
+            const dx = left + x;
+            const dy = top + y;
+            if (dx >= 0 && dy >= 0 && dx < width && dy < height) {
+              setPixel(canvas, dx, dy, { r: 0, g: 0, b: 0, a: 0 });
+            }
+          }
+        }
+      } else if (disposalMethod === 3 && prevCanvasSnapshot) {
+        canvas.data.set(prevCanvasSnapshot.data);
+      }
+
+      // Reset GCE defaults for next frame
+      delayMs = 100;
+      transparentIndex = -1;
+      disposalMethod = 0;
+    } else {
+      break;
+    }
+  }
+
+  if (frames.length === 0) {
+    clearPixelBuffer(canvas);
+    frames.push({ buffer: canvas, durationMs: 100 });
+  }
+
+  return { width, height, frames };
 }

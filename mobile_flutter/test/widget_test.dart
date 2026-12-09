@@ -33,7 +33,7 @@ void main() {
       expect(find.byKey(const Key('mobile-pixel-splash-screen')),
           findsNothing);
 
-      expect(find.text('PixelForge'), findsOneWidget);
+      expect(find.text('Studio Pixel Art'), findsOneWidget);
       expect(find.byKey(const Key('canvas-dimensions-pill')), findsOneWidget);
       expect(find.text('32×32px'), findsOneWidget);
 

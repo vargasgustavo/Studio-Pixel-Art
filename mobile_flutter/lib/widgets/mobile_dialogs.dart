@@ -3,7 +3,7 @@ part of '../main.dart';
 extension _MobileDialogsExt on _PixelForgeMobileHomeState {
   String _safeFileSlug(String raw) {
     final cleaned = raw.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_\-]+'), '_');
-    return cleaned.isEmpty ? 'pixelforge_sprite' : cleaned;
+    return cleaned.isEmpty ? 'studio_pixel_art' : cleaned;
   }
 
   Future<String> _saveOrFallbackExport({
@@ -156,6 +156,14 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     onTap: c.toggleGrid,
                   ),
                   buildOptionTile(
+                    key: const Key('btn-iso-grid'),
+                    icon: Icons.grid_4x4,
+                    title: 'Grade Isométrica (2:1)',
+                    subtitle: 'Guia diagonal 2:1 para cenários isométricos e RPG',
+                    toggleValue: c.showIsometricGrid,
+                    onTap: c.toggleIsometricGrid,
+                  ),
+                  buildOptionTile(
                     key: const Key('btn-mobile-finger-loupe'),
                     icon: Icons.search_rounded,
                     title: 'Lupa de Dedo (9×9)',
@@ -287,7 +295,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Novo Projeto PixelForge',
+          title: const Text('Novo Projeto — Studio Pixel Art',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(
             child: Column(
@@ -387,6 +395,8 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     int exportScale = 4;
     bool useSolidBg = false;
     RGBA solidBgColor = const RGBA(20, 16, 28);
+    int sliceCols = 4;
+    int sliceRows = 1;
     final slug = _safeFileSlug(c.document.name);
 
     try {
@@ -405,6 +415,121 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Galeria Visual — Meus Projetos com Miniaturas
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Galeria Visual — Meus Projetos (${c.galleryProjects.length}):',
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-save-gallery'),
+                            avatar: const Icon(Icons.collections_bookmark_outlined,
+                                size: 14),
+                            label: const Text('Salvar na Galeria',
+                                style: TextStyle(fontSize: 10)),
+                            onPressed: () {
+                              final saved = c.saveCurrentToGallery();
+                              setDialogState(() {
+                                exportFeedback =
+                                    'Projeto "${saved.name}" salvo na Galeria Visual!';
+                                feedbackIsError = false;
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                      if (c.galleryProjects.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 108,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: c.galleryProjects.length,
+                            separatorBuilder: (_, _) => const SizedBox(width: 6),
+                            itemBuilder: (_, idx) {
+                              final item = c.galleryProjects[idx];
+                              return Container(
+                                width: 96,
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  color: t.bgElevated,
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: Border.all(color: t.border),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () {
+                                          c.openProjectFromGallery(item.id);
+                                          Navigator.of(ctx).pop();
+                                        },
+                                        child: Image.memory(
+                                          item.thumbnailPng,
+                                          filterQuality: FilterQuality.none,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      item.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: t.textPrimary,
+                                      ),
+                                    ),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          '${item.width}×${item.height}',
+                                          style: TextStyle(
+                                            fontSize: 8.5,
+                                            color: t.textSecondary,
+                                          ),
+                                        ),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            InkWell(
+                                              onTap: () {
+                                                c.duplicateGalleryEntry(item.id);
+                                                setDialogState(() {});
+                                              },
+                                              child: Icon(Icons.copy,
+                                                  size: 13,
+                                                  color: t.textSecondary),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            InkWell(
+                                              onTap: () {
+                                                c.deleteGalleryEntry(item.id);
+                                                setDialogState(() {});
+                                              },
+                                              child: Icon(Icons.delete_outline,
+                                                  size: 13, color: t.danger),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
                       const Text(
                         'Abrir / Salvar Arquivos Reais no Celular (Android SAF):',
                         style: TextStyle(
@@ -507,6 +632,79 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                 });
                               }
                             },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-import-gif'),
+                            avatar: const Icon(Icons.gif_outlined, size: 15),
+                            label: const Text('Importar GIF',
+                                style: TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final picked =
+                                  await AndroidFileBridge.pickAnyDocument();
+                              if (picked.status == NativeIoStatus.ok) {
+                                final ok = c.importAnimatedGifBytes(
+                                  picked.data!.bytes,
+                                  name: picked.data!.name
+                                      .replaceAll(RegExp(r'\.[^.]+$'), ''),
+                                );
+                                if (ok && ctx.mounted) {
+                                  Navigator.of(ctx).pop();
+                                  return;
+                                }
+                                setDialogState(() {
+                                  exportFeedback = c.statusMessage;
+                                  feedbackIsError = true;
+                                });
+                              } else if (picked.status ==
+                                  NativeIoStatus.error) {
+                                setDialogState(() {
+                                  exportFeedback =
+                                      'Erro ao abrir GIF: ${picked.errorMessage}';
+                                  feedbackIsError = true;
+                                });
+                              }
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-import-spritesheet'),
+                            avatar: const Icon(Icons.view_comfy_alt_outlined,
+                                size: 15),
+                            label: Text('Fatiar Sheet ($sliceCols×$sliceRows)',
+                                style: const TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final picked = await AndroidFileBridge.pickImage();
+                              if (picked.status == NativeIoStatus.ok) {
+                                final ok = c.importSpritesheetPngBytes(
+                                  picked.data!.bytes,
+                                  sliceCols,
+                                  sliceRows,
+                                  name: picked.data!.name
+                                      .replaceAll(RegExp(r'\.[^.]+$'), ''),
+                                );
+                                if (ok && ctx.mounted) {
+                                  Navigator.of(ctx).pop();
+                                  return;
+                                }
+                                setDialogState(() {
+                                  exportFeedback = c.statusMessage;
+                                  feedbackIsError = true;
+                                });
+                              }
+                            },
+                          ),
+                          ActionChip(
+                            label: Text('Cols: $sliceCols',
+                                style: const TextStyle(fontSize: 10)),
+                            onPressed: () => setDialogState(() {
+                              sliceCols = sliceCols >= 8 ? 1 : sliceCols + 1;
+                            }),
+                          ),
+                          ActionChip(
+                            label: Text('Lin: $sliceRows',
+                                style: const TextStyle(fontSize: 10)),
+                            onPressed: () => setDialogState(() {
+                              sliceRows = sliceRows >= 8 ? 1 : sliceRows + 1;
+                            }),
                           ),
                         ],
                       ),
@@ -630,6 +828,31 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                 clipboardFallbackText: base64Encode(bytes),
                                 successLabel:
                                     'GIF89a (${c.width * exportScale}×${c.height * exportScale}px)',
+                              );
+                              setDialogState(() {
+                                exportFeedback = msg;
+                                feedbackIsError = msg.startsWith('Erro');
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-timelapse'),
+                            avatar: const Icon(Icons.timelapse_outlined, size: 15),
+                            label: Text('Timelapse GIF (${exportScale}x)',
+                                style: const TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final bytes = c.exportTimelapseGifBytes(
+                                scale: exportScale,
+                                backgroundColor:
+                                    useSolidBg ? solidBgColor : null,
+                              );
+                              final msg = await _saveOrFallbackExport(
+                                suggestedName:
+                                    '${slug}_timelapse_${exportScale}x.gif',
+                                mimeType: 'image/gif',
+                                bytes: bytes,
+                                clipboardFallbackText: base64Encode(bytes),
+                                successLabel: 'Timelapse GIF',
                               );
                               setDialogState(() {
                                 exportFeedback = msg;

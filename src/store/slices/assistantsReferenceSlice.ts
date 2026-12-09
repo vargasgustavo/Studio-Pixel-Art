@@ -46,6 +46,7 @@ import {
   type AutoDrawPixelStep,
   type ReferenceDrawSettings,
 } from '../../core/raster/referenceAutoDraw';
+import { blitReferenceStampedOntoTarget } from '../../core/raster/proTools';
 import {
   clearPixelBuffer,
   clonePixelBuffer,
@@ -1096,6 +1097,23 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
     let statusMsg = '';
     let usedFallbackLayer = false;
 
+    const applyStampOrFull = (
+      src: typeof pixBuf,
+      dst: typeof pixBuf,
+      mode: 'merge' | 'replace'
+    ) => {
+      if ((settings.stampScalePercent ?? 100) < 100) {
+        blitReferenceStampedOntoTarget(src, dst, {
+          scalePercent: settings.stampScalePercent,
+          offsetXPercent: settings.stampOffsetXPercent,
+          offsetYPercent: settings.stampOffsetYPercent,
+          merge: mode === 'merge',
+        });
+      } else {
+        blitReferenceBufferOntoTarget(src, dst, mode);
+      }
+    };
+
     if (settings.target === 'separated_layers') {
       const smart = decomposeBufferIntoSmartLayers(pixBuf);
       const outlineId = nextUniqueId('layer-ref-outline');
@@ -1139,17 +1157,17 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
         getOrCreateCel(editorRuntime.currentDocument, baseId, frame.id);
       }
       for (const fid of targetFrameIds) {
-        blitReferenceBufferOntoTarget(
+        applyStampOrFull(
           smart.outline,
           getOrCreateCel(editorRuntime.currentDocument, outlineId, fid).buffer,
           'replace'
         );
-        blitReferenceBufferOntoTarget(
+        applyStampOrFull(
           smart.shading,
           getOrCreateCel(editorRuntime.currentDocument, shadingId, fid).buffer,
           'replace'
         );
-        blitReferenceBufferOntoTarget(
+        applyStampOrFull(
           smart.base,
           getOrCreateCel(editorRuntime.currentDocument, baseId, fid).buffer,
           'replace'
@@ -1182,7 +1200,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
           getOrCreateCel(editorRuntime.currentDocument, newLayerId, frame.id);
         }
         for (const fid of targetFrameIds) {
-          blitReferenceBufferOntoTarget(
+          applyStampOrFull(
             pixBuf,
             getOrCreateCel(editorRuntime.currentDocument, newLayerId, fid).buffer,
             'replace'
@@ -1197,7 +1215,7 @@ export const createAssistantsReferenceSlice: EditorSliceCreator<AssistantsRefere
         }
         const blitMode = settings.target === 'active_layer_replace' ? 'replace' : 'merge';
         for (const fid of targetFrameIds) {
-          blitReferenceBufferOntoTarget(
+          applyStampOrFull(
             pixBuf,
             getOrCreateCel(editorRuntime.currentDocument, currentLayer.id, fid).buffer,
             blitMode

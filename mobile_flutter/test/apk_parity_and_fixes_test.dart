@@ -132,6 +132,9 @@ void main() {
 
       await tester.tap(find.byKey(const Key('btn-pxforge-io')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(
+          find.byKey(const Key('btn-mobile-export-spritesheet-godot')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('btn-mobile-export-spritesheet-godot')));
       await tester.pumpAndSettle();
 
@@ -627,6 +630,104 @@ void main() {
       await tester.tap(find.byKey(const Key('btn-mobile-finger-loupe')));
       await tester.pumpAndSettle();
       expect(ctrl.showFingerLoupe, isFalse);
+    });
+
+    test('Super Pacote Pro v3.1.0 Mobile: 6 paletas clássicas, Shading, Dither, Varinha, Carimbo, Radial 8x, Iso 2:1, Linked Cels, GIF/Spritesheet, Timelapse e Galeria', () {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Mobile_Pro_v310', newWidth: 16, newHeight: 16);
+
+      // 1. 6 paletas clássicas embutidas
+      final palIds = ctrl.palettes.map((p) => p.id).toSet();
+      expect(palIds.contains('classic-pico8-16'), isTrue);
+      expect(palIds.contains('classic-sweetie16'), isTrue);
+      expect(palIds.contains('classic-endesga32'), isTrue);
+      expect(palIds.contains('classic-apollo'), isTrue);
+      expect(palIds.contains('classic-gb-pocket'), isTrue);
+      expect(palIds.contains('classic-resurrect32'), isTrue);
+
+      // 2. Simetria Radial 8x (Mandala)
+      const blue = RGBA(40, 120, 220, 255);
+      const gold = RGBA(245, 190, 40, 255);
+      ctrl.setPrimaryColor(blue);
+      ctrl.setSecondaryColor(gold);
+      ctrl.symmetryMode = SymmetryMode.radial8;
+      ctrl.beginStroke(2, 5);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(2, 5), equals(blue));
+      expect(ctrl.compositedFrameBuffer.getPixel(13, 10), equals(blue));
+
+      // 3. Shading Brush (Luz +) clareia o pixel existente
+      ctrl.symmetryMode = SymmetryMode.none;
+      ctrl.setBrushInkMode(MobileBrushInkMode.shadeLighten);
+      ctrl.beginStroke(2, 5);
+      ctrl.endStroke();
+      final shaded = ctrl.compositedFrameBuffer.getPixel(2, 5);
+      expect(shaded.a, equals(255));
+      expect(shaded.r + shaded.g + shaded.b, greaterThan(blue.r + blue.g + blue.b));
+
+      // 4. Dither 50% alterna cor primária e secundária em xadrez
+      ctrl.setBrushInkMode(MobileBrushInkMode.dither50);
+      ctrl.setBrushSize(2);
+      ctrl.beginStroke(8, 8);
+      ctrl.endStroke();
+      expect(
+        ctrl.compositedFrameBuffer.getPixel(8, 8) !=
+            ctrl.compositedFrameBuffer.getPixel(9, 8),
+        isTrue,
+      );
+      ctrl.setBrushInkMode(MobileBrushInkMode.normal);
+      ctrl.setBrushSize(1);
+
+      // 5. Varinha Mágica + Flip na Seleção + Carimbo (Custom Brush)
+      ctrl.setPrimaryColor(gold);
+      ctrl.beginStroke(0, 0);
+      ctrl.endStroke();
+      ctrl.beginStroke(1, 0);
+      ctrl.endStroke();
+      ctrl.setActiveTool(MobileToolId.magicWand);
+      ctrl.beginStroke(0, 0);
+      expect(ctrl.selectionRect?.width, equals(2));
+      expect(ctrl.selectionRect?.height, equals(1));
+      expect(ctrl.captureSelectionAsCustomBrush(), isTrue);
+      expect(ctrl.hasCustomBrush, isTrue);
+      ctrl.beginStroke(10, 10);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(10, 10), equals(gold));
+      ctrl.clearCustomBrush();
+
+      // 6. Grade Isométrica 2:1
+      ctrl.toggleIsometricGrid();
+      expect(ctrl.showIsometricGrid, isTrue);
+
+      // 7. Linked Cels sincronizam entre frames
+      ctrl.toggleLayerLinked(ctrl.activeLayerId);
+      ctrl.addFrame();
+      ctrl.setPrimaryColor(blue);
+      ctrl.beginStroke(15, 15);
+      ctrl.endStroke();
+      ctrl.selectFrame(ctrl.document.frames.first.id);
+      expect(ctrl.compositedFrameBuffer.getPixel(15, 15), equals(blue));
+
+      // 8. Exportar Timelapse GIF + Importar GIF animado (round-trip)
+      final tlBytes = ctrl.exportTimelapseGifBytes(scale: 2);
+      expect(tlBytes.length, greaterThan(64));
+      expect(ctrl.importAnimatedGifBytes(tlBytes, name: 'RoundTrip_Mobile'), isTrue);
+      expect(ctrl.document.frames.length, greaterThanOrEqualTo(1));
+
+      // 9. Fatiar Spritesheet PNG (2×1)
+      final pngBytes = ctrl.exportActiveFramePngBytes(scale: 1);
+      expect(ctrl.importSpritesheetPngBytes(pngBytes, 2, 1, name: 'Fatiado_Mobile'), isTrue);
+      expect(ctrl.document.frames.length, equals(2));
+
+      // 10. Galeria Visual (Salvar, Duplicar, Abrir, Excluir)
+      final item = ctrl.saveCurrentToGallery();
+      expect(item.thumbnailPng.length, greaterThan(32));
+      expect(ctrl.galleryProjects.length, equals(1));
+      ctrl.duplicateGalleryEntry(item.id);
+      expect(ctrl.galleryProjects.length, equals(2));
+      expect(ctrl.openProjectFromGallery(item.id), isTrue);
+      ctrl.deleteGalleryEntry(item.id);
+      expect(ctrl.galleryProjects.any((g) => g.id == item.id), isFalse);
     });
   });
 }

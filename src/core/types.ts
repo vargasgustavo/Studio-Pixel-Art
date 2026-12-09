@@ -55,6 +55,7 @@ export type ToolId =
   | 'ellipse'
   | 'fill'
   | 'select_rect'
+  | 'magic_wand'
   | 'move';
 
 export interface ToolDefinition {
@@ -72,6 +73,7 @@ export interface LayerSummary {
   locked: boolean;
   opacity: number; // 0..100
   blendMode: 'normal' | 'multiply' | 'add' | 'overlay';
+  linkedAcrossFrames?: boolean;
 }
 
 export interface FrameSummary {
@@ -168,13 +170,20 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     label: 'Seleção Retangular',
     shortcut: 'M',
     category: 'select',
-    description: 'Delimita região retangular para edição isolada (RF-030)',
+    description: 'Delimita região retangular para edição isolada ou Carimbo',
+  },
+  {
+    id: 'magic_wand',
+    label: 'Varinha Mágica',
+    shortcut: 'W',
+    category: 'select',
+    description: 'Seleciona região conectada de mesma cor em 1 clique',
   },
   {
     id: 'move',
     label: 'Mover Conteúdo',
     shortcut: 'V',
     category: 'select',
-    description: 'Desloca pixels da camada ou seleção em coordenadas inteiras (RF-032)',
+    description: 'Desloca pixels da camada ou seleção em coordenadas inteiras',
   },
 ] as const;

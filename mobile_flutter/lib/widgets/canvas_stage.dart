@@ -446,6 +446,7 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                                 selectionRect: c.selectionRect,
                                 scale: c.zoomScale,
                                 showGrid: c.showGrid,
+                                showIsometricGrid: c.showIsometricGrid,
                                 tilemapMode: c.tilemapMode,
                                 isDark: t.isDark,
                                 renderRevision: c.renderRevision,

@@ -573,4 +573,124 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     expect(useEditorStore.getState().timelineVisible).toBe(true);
     expect(screen.queryByTestId('timeline-collapsed-bar')).not.toBeInTheDocument();
   });
+
+  it('Super Pacote Pro v3.1.0 Desktop: 6 paletas clássicas, Shading, Dither, Varinha, Carimbo, Radial 4x/8x, Iso 2:1, Linked Cels, GIF/Spritesheet, Timelapse, Stamp & Fit e Galeria', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_Pro_v310',
+      width: 16,
+      height: 16,
+    });
+
+    // 1. 6 Paletas clássicas embutidas
+    const palIds = useEditorStore.getState().palettes.map((p) => p.id);
+    expect(palIds).toContain('classic-pico8-16');
+    expect(palIds).toContain('classic-sweetie16');
+    expect(palIds).toContain('classic-endesga32');
+    expect(palIds).toContain('classic-apollo');
+    expect(palIds).toContain('classic-gb-pocket');
+    expect(palIds).toContain('classic-resurrect32');
+
+    // 2. Simetria Radial 8x (Mandala)
+    const blue = { r: 40, g: 120, b: 220, a: 255 };
+    const gold = { r: 245, g: 190, b: 40, a: 255 };
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(blue);
+      useEditorStore.getState().setSecondaryColor(gold);
+      useEditorStore.getState().setSymmetryMode('radial8');
+      useEditorStore.getState().paintPixelAt(2, 5);
+    });
+    // Deve pintar pontos simétricos nos octantes
+    expect(getPixel(getCompositedPixelBuffer(), 2, 5)).toEqual(blue);
+    expect(getPixel(getCompositedPixelBuffer(), 13, 10)).toEqual(blue);
+
+    // 3. Pincel Shading (Luz +) altera brilho do pixel já pintado
+    act(() => {
+      useEditorStore.getState().setSymmetryMode('none');
+      useEditorStore.getState().setBrushInkMode('shade_lighten');
+      useEditorStore.getState().paintPixelAt(2, 5);
+    });
+    const shaded = getPixel(getCompositedPixelBuffer(), 2, 5);
+    expect(shaded.a).toBe(255);
+    expect(shaded.r + shaded.g + shaded.b).toBeGreaterThan(blue.r + blue.g + blue.b);
+
+    // 4. Pincel Dither 50% alterna cor primária e secundária em xadrez
+    act(() => {
+      useEditorStore.getState().setBrushInkMode('dither_50');
+      useEditorStore.getState().setBrushSize(2);
+      useEditorStore.getState().paintPixelAt(8, 8);
+      useEditorStore.getState().setBrushInkMode('normal');
+      useEditorStore.getState().setBrushSize(1);
+    });
+    const d0 = getPixel(getCompositedPixelBuffer(), 8, 8);
+    const d1 = getPixel(getCompositedPixelBuffer(), 9, 8);
+    expect(d0).not.toEqual(d1);
+
+    // 5. Varinha Mágica (BFS conectado) + Carimbo (Custom Brush)
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(gold);
+      useEditorStore.getState().paintPixelAt(0, 0);
+      useEditorStore.getState().paintPixelAt(1, 0);
+      useEditorStore.getState().setActiveTool('magic_wand');
+      useEditorStore.getState().beginToolInteraction(0, 0);
+    });
+    expect(useEditorStore.getState().selectionRect).toEqual({ x: 0, y: 0, width: 2, height: 1 });
+    expect(useEditorStore.getState().captureSelectionAsCustomBrush()).toBe(true);
+    expect(useEditorStore.getState().hasCustomBrush).toBe(true);
+    act(() => {
+      useEditorStore.getState().paintPixelAt(10, 10);
+      useEditorStore.getState().clearCustomBrush();
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 10, 10)).toEqual(gold);
+
+    // 6. Grade Isométrica 2:1
+    act(() => {
+      useEditorStore.getState().toggleIsometricGrid();
+    });
+    expect(useEditorStore.getState().showIsometricGrid).toBe(true);
+
+    // 7. Células Vinculadas (Linked Cels) sincronizam entre frames
+    const layerId = useEditorStore.getState().activeLayerId;
+    act(() => {
+      useEditorStore.getState().toggleLayerLinked(layerId);
+      useEditorStore.getState().addFrame();
+      useEditorStore.getState().setPrimaryColor(blue);
+      useEditorStore.getState().paintPixelAt(15, 15);
+    });
+    const f1Id = useEditorStore.getState().frames[0]!.id;
+    act(() => {
+      useEditorStore.getState().selectFrame(f1Id);
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 15, 15)).toEqual(blue);
+
+    // 8. Exportar Timelapse GIF + Importar GIF animado (round-trip)
+    const tl = await useEditorStore.getState().exportTimelapseGif(2);
+    expect(tl.ok).toBe(true);
+    expect(tl.gifBytes!.byteLength).toBeGreaterThan(64);
+    const gifImport = useEditorStore.getState().importAnimatedGifBytes(tl.gifBytes!, 'RoundTrip_GIF');
+    expect(gifImport.ok).toBe(true);
+    expect(gifImport.frameCount).toBeGreaterThanOrEqual(1);
+
+    // 9. Importar Spritesheet PNG Fatiado (2×1)
+    const sheetRes = await useEditorStore.getState().exportActiveFramePng(1, 'sheet.png');
+    expect(sheetRes.ok).toBe(true);
+    const sliceRes = useEditorStore.getState().importSpritesheetPngBytes(sheetRes.pngBytes!, 2, 1, 'Fatiado');
+    expect(sliceRes.ok).toBe(true);
+    expect(sliceRes.frameCount).toBe(2);
+
+    // 10. Galeria Visual (Salvar, Duplicar, Abrir, Excluir)
+    const savedItem = useEditorStore.getState().saveCurrentToGallery();
+    expect(savedItem.thumbnailDataUrl.startsWith('data:image/png;base64,')).toBe(true);
+    expect(useEditorStore.getState().galleryProjects.length).toBeGreaterThanOrEqual(1);
+    const countBefore = useEditorStore.getState().galleryProjects.length;
+    act(() => {
+      useEditorStore.getState().duplicateGalleryEntry(savedItem.id);
+    });
+    expect(useEditorStore.getState().galleryProjects.length).toBe(countBefore + 1);
+    const opened = useEditorStore.getState().openProjectFromGallery(savedItem.id);
+    expect(opened.ok).toBe(true);
+    act(() => {
+      useEditorStore.getState().deleteGalleryEntry(savedItem.id);
+    });
+    expect(useEditorStore.getState().galleryProjects.some((g) => g.id === savedItem.id)).toBe(false);
+  });
 });

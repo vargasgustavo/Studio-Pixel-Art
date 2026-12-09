@@ -2,6 +2,34 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.1.0] - 2026-12-09
+### Super Atualização Pro — Pincéis Artísticos, Varinha, Carimbo, Radial/Iso, Linked Cels, GIF/Spritesheet, Timelapse & Galeria (Desktop & Mobile Android)
+- **Marca Unificada na UI (`Studio Pixel Art`) + 6 Paletas Clássicas Embutidas:**
+  - Unificação completa do nome **`Studio Pixel Art`** em cabeçalhos, splash screens, título de janela e manifesto Android (Desktop e Mobile).
+  - Adicionadas 6 paletas lendárias da cena pixel art (CC0): **PICO-8 (16)**, **Sweetie 16**, **Endesga 32**, **Apollo 24**, **GameBoy Pocket (4)** e **Resurrect 32** em ambos os apps.
+- **Pincel de Luz & Sombra por Rampa (*Shading Brush* com *Hue-Shifting*) + Pincel de Dithering (`25% / 50% / 75%`):**
+  - Novo seletor de **Modo de Tinta** (`Normal`, `Luz +`, `Sombra -`, `Dith 50%`, `Dith 25%`, `Dith 75%`): clareia ou escurece seguindo a rampa da paleta ativa (com fallback artístico *Hue-Shifting* quente/frio) e aplica padrões Bayer 4×4 / xadrez 50% entre Cor Primária e Secundária.
+- **Varinha Mágica (`W`), Transformações na Seleção & Pincel Carimbo (*Custom Brush*):**
+  - Nova ferramenta **Varinha Mágica** (BFS 4-conectado) para selecionar instantaneamente regiões contíguas de mesma cor.
+  - Transformações de **Flip H / Flip V / Rotação 90°** agora respeitam a seleção ativa também no Mobile (100% em paridade com o Desktop).
+  - Botão **Carimbo (*Custom Brush*)** captura a área selecionada (ou camada ativa) e permite carimbar sprites/folhagens com suporte a simetria.
+- **Grade Isométrica (`2:1` — `Alt+I`) & Simetria Radial (`4×` e `8×` Mandala):**
+  - Overlay nítido de **Grade Isométrica 2:1** no Desktop (`Visualizar ▾`) e Mobile (`Opções do Estúdio`).
+  - Ciclo de Simetria expandido com **Radial 4× (`Rad4`)** e **Mandala 8× (`Rad8`)** para escudos, flores, runas e efeitos mágicos.
+- **Células Vinculadas (*Linked Cels*) por Camada:**
+  - Ícone de corrente (`Link`) em cada camada no Desktop e Mobile: sincroniza automaticamente edições e novos frames em todos os quadros da animação (ideal para cenários/fundos fixos) com preservação no formato `.pxforge`.
+- **Importar GIF Animado (`.gif`) & Fatiar Spritesheet PNG (`Cols × Linhas`):**
+  - Decodificador GIF87a/89a LZW completo (100% nativo em TypeScript e Dart) para reabrir qualquer GIF animado em frames editáveis.
+  - Importador de **Spritesheet PNG fatiado** por grade configurável (`Colunas × Linhas`).
+- **Exportar Timelapse da Criação (GIF89a):**
+  - Reconstrói automaticamente um GIF animado com a evolução passo a passo da arte a partir do histórico de edição, pronto para redes sociais.
+- **Modo Carimbo Livre da Referência (*Stamp & Fit*):**
+  - Controles de **Escala (`25%–100%`)** e **Posição X / Y** para carimbar referências pixelizadas exatamente onde desejar no quadro.
+- **Galeria Visual de Projetos (*Meus Projetos*):**
+  - Nova galeria integrada com miniaturas pixel art *Nearest-Neighbor*, permitindo **Salvar na Galeria**, **Abrir em 1 clique**, **Duplicar** e **Excluir** no Desktop e Mobile Android.
+- **Regressão Automatizada:**
+  - Suíte expandida para **158 testes automatizados** (`97` Vitest + `6` Rust + `55` Flutter).
+
 ## [3.0.0] - 2026-12-08
 ### Redesign Completo de Layout & Design — "Studio Clean" (Desktop & Mobile Android)
 - **Desktop — Interface *Canvas-First* e Abas Focadas:**

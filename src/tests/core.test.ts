@@ -16,11 +16,11 @@ import {
 
 describe('Configuração e Identidade Desacoplada (Seção 2.1)', () => {
   it('permite ler e reconfigurar o nome da aplicação sem alterar a lógica de domínio', () => {
-    expect(getAppConfig().appName).toBe('PixelForge Studio');
+    expect(getAppConfig().appName).toBe('Studio Pixel Art');
     setAppConfig({ appName: 'CustomPixel Studio' });
     expect(getAppConfig().appName).toBe('CustomPixel Studio');
     setAppConfig(DEFAULT_APP_CONFIG);
-    expect(getAppConfig().appName).toBe('PixelForge Studio');
+    expect(getAppConfig().appName).toBe('Studio Pixel Art');
   });
 });
 

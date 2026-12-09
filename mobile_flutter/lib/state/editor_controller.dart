@@ -11,6 +11,7 @@ import '../core/pdi_engine.dart';
 import '../core/pixel_buffer.dart';
 import '../core/png_spritesheet_exporter.dart';
 import '../core/pro_tools.dart';
+import '../core/project_gallery.dart';
 import '../core/reference_auto_draw.dart';
 import '../core/sprite_document.dart';
 
@@ -31,6 +32,7 @@ enum MobileToolId {
   rectangle,
   ellipse,
   selectRect,
+  magicWand,
   move,
 }
 
@@ -89,13 +91,19 @@ class EditorController extends ChangeNotifier {
   bool isDarkTheme = true;
   MobileToolId activeTool = MobileToolId.pencil;
   int brushSize = 1;
+  MobileBrushInkMode brushInkMode = MobileBrushInkMode.normal;
+  PixelBuffer? customBrushBuffer;
+  bool get hasCustomBrush => customBrushBuffer != null;
   bool pixelPerfect = false;
   bool shapeFilled = false;
   SymmetryMode symmetryMode = SymmetryMode.none;
   bool panGestureMode = false;
+  bool showIsometricGrid = false;
   bool tilemapMode = false;
   bool showFingerLoupe = true;
   final List<math.Point<int>> _strokeRawPoints = [];
+  final Set<int> _strokeShadedPixels = {};
+  final List<MobileGalleryProjectItem> galleryProjects = [];
 
   RGBA primaryColor = const RGBA(245, 158, 11);
   RGBA secondaryColor = const RGBA(18, 19, 26);
@@ -122,7 +130,7 @@ class EditorController extends ChangeNotifier {
   bool get hasSelection => selectionRect != null;
   bool get hasSelectionClipboard => _selectionClipboard != null;
 
-  String statusMessage = 'PixelForge Mobile pronto — Toque para desenhar ou use pinça (2 dedos) para Zoom.';
+  String statusMessage = 'Studio Pixel Art Mobile pronto — Toque para desenhar ou use pinça (2 dedos) para Zoom.';
   int feedbackRevision = 0;
   int renderRevision = 1;
   int referenceRevision = 0;
@@ -150,6 +158,9 @@ class EditorController extends ChangeNotifier {
   bool referenceExtractPaletteOnDraw = false;
   MobileReferenceAutoDrawOrder referenceAutoDrawOrder =
       MobileReferenceAutoDrawOrder.artistic;
+  int referenceStampScalePercent = 100;
+  int referenceStampOffsetXPercent = 50;
+  int referenceStampOffsetYPercent = 50;
 
   bool isAutoDrawingReference = false;
   int autoDrawDrawnPixels = 0;
@@ -559,6 +570,127 @@ class EditorController extends ChangeNotifier {
     _notifyViewportOnly();
   }
 
+  void setBrushInkMode(MobileBrushInkMode mode) {
+    brushInkMode = mode;
+    final label = switch (mode) {
+      MobileBrushInkMode.normal => 'Normal',
+      MobileBrushInkMode.shadeLighten => 'Luz + (Rampa/Hue-Shift)',
+      MobileBrushInkMode.shadeDarken => 'Sombra - (Rampa/Hue-Shift)',
+      MobileBrushInkMode.dither50 => 'Dither 50% (Xadrez)',
+      MobileBrushInkMode.dither25 => 'Dither 25% (Bayer 4×4)',
+      MobileBrushInkMode.dither75 => 'Dither 75% (Bayer 4×4)',
+    };
+    statusMessage = 'Modo de tinta: $label.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  bool captureSelectionAsCustomBrush() {
+    final rect = selectionRect ??
+        DirtyRect(x: 0, y: 0, width: width, height: height);
+    final sub = activeCelBuffer.extractSubRect(
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+    );
+    var hasOpaque = false;
+    for (int i = 3; i < sub.data.length; i += 4) {
+      if (sub.data[i] > 0) {
+        hasOpaque = true;
+        break;
+      }
+    }
+    if (!hasOpaque) {
+      statusMessage = 'Área vazia — desenhe algo antes de criar o Carimbo.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return false;
+    }
+    customBrushBuffer = sub;
+    activeTool = MobileToolId.pencil;
+    panGestureMode = false;
+    statusMessage =
+        'Carimbo capturado (${sub.width}×${sub.height}px)! Toque para carimbar.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return true;
+  }
+
+  void clearCustomBrush() {
+    customBrushBuffer = null;
+    statusMessage = 'Carimbo limpo — voltando ao Lápis padrão.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void toggleIsometricGrid() {
+    showIsometricGrid = !showIsometricGrid;
+    statusMessage = showIsometricGrid
+        ? 'Grade Isométrica 2:1 ativada!'
+        : 'Grade Isométrica 2:1 desativada.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setReferenceStampSettings({
+    int? scalePercent,
+    int? offsetXPercent,
+    int? offsetYPercent,
+  }) {
+    if (scalePercent != null) {
+      referenceStampScalePercent = scalePercent.clamp(25, 100);
+    }
+    if (offsetXPercent != null) {
+      referenceStampOffsetXPercent = offsetXPercent.clamp(0, 100);
+    }
+    if (offsetYPercent != null) {
+      referenceStampOffsetYPercent = offsetYPercent.clamp(0, 100);
+    }
+    statusMessage =
+        'Carimbo Referência: $referenceStampScalePercent% (X:$referenceStampOffsetXPercent%, Y:$referenceStampOffsetYPercent%)';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  bool _syncLinkedLayerAcrossFrames(String layerId, String sourceFrameId) {
+    final idx = document.layers.indexWhere((l) => l.id == layerId);
+    if (idx < 0 || !document.layers[idx].linkedAcrossFrames) return false;
+    final src = document.getOrCreateCel(layerId, sourceFrameId).buffer;
+    for (final f in document.frames) {
+      if (f.id == sourceFrameId) continue;
+      final dst = document.getOrCreateCel(layerId, f.id).buffer;
+      if (dst.data.length == src.data.length) {
+        dst.data.setAll(0, src.data);
+      }
+    }
+    return true;
+  }
+
+  void toggleLayerLinked(String layerId) {
+    final idx = document.layers.indexWhere((l) => l.id == layerId);
+    if (idx < 0) return;
+    final layer = document.layers[idx];
+    final nextLinked = !layer.linkedAcrossFrames;
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    layer.linkedAcrossFrames = nextLinked;
+    if (nextLinked) {
+      _syncLinkedLayerAcrossFrames(layerId, activeFrameId);
+    }
+    _pushHistory(
+      nextLinked
+          ? 'Vincular Células ("${layer.name}")'
+          : 'Desvincular Células ("${layer.name}")',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = nextLinked
+        ? 'Células Vinculadas ATIVAS em "${layer.name}" — sincronizado em todos os frames.'
+        : 'Células Vinculadas desativadas em "${layer.name}".';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
   void toggleShapeFilled() {
     shapeFilled = !shapeFilled;
     statusMessage = shapeFilled
@@ -938,6 +1070,19 @@ class EditorController extends ChangeNotifier {
       return;
     }
 
+    if (activeTool == MobileToolId.magicWand) {
+      if (!activeCelBuffer.isWithinBounds(x, y)) return;
+      stopPlayback();
+      final rect = activeCelBuffer.selectMagicWandConnected(x, y);
+      selectionRect = rect;
+      statusMessage = rect != null
+          ? 'Varinha Mágica: área conectada (${rect.width}×${rect.height}px em ${rect.x},${rect.y}).'
+          : 'Varinha Mágica: nenhum pixel opaco nesse ponto.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return;
+    }
+
     if (activeLayer.locked || !activeLayer.visible) {
       statusMessage = !activeLayer.visible
           ? 'Ação bloqueada: a camada "${activeLayer.name}" está oculta.'
@@ -965,6 +1110,7 @@ class EditorController extends ChangeNotifier {
           beforeBytes,
           afterBytes,
         );
+        _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
         statusMessage = 'Região preenchida com ${targetColor.toHex()}.';
         notifyListeners();
       }
@@ -979,10 +1125,17 @@ class EditorController extends ChangeNotifier {
     _strokeRawPoints
       ..clear()
       ..add(math.Point<int>(x, y));
+    _strokeShadedPixels.clear();
 
     if (activeTool == MobileToolId.pencil ||
         activeTool == MobileToolId.eraser) {
-      _paintSymmetricalPoint(activeCelBuffer, x, y, targetColor);
+      _paintSpecialOrNormalPoint(
+        activeCelBuffer,
+        x,
+        y,
+        targetColor,
+        useSecondary: useSecondary,
+      );
       notifyListeners();
     } else if (activeTool == MobileToolId.line ||
         activeTool == MobileToolId.rectangle ||
@@ -1028,7 +1181,20 @@ class EditorController extends ChangeNotifier {
 
     if (activeTool == MobileToolId.pencil ||
         activeTool == MobileToolId.eraser) {
-      if (activeTool == MobileToolId.pencil &&
+      final isSpecialPencil = activeTool == MobileToolId.pencil &&
+          (customBrushBuffer != null || brushInkMode != MobileBrushInkMode.normal);
+      if (isSpecialPencil) {
+        final seg = ProToolsEngine.sampleLinePoints(last.x, last.y, cx, cy);
+        for (final sp in seg) {
+          _paintSpecialOrNormalPoint(
+            activeCelBuffer,
+            sp.x,
+            sp.y,
+            targetColor,
+            useSecondary: useSecondary,
+          );
+        }
+      } else if (activeTool == MobileToolId.pencil &&
           pixelPerfect &&
           brushSize == 1 &&
           _pendingStrokeCelBefore != null) {
@@ -1151,12 +1317,85 @@ class EditorController extends ChangeNotifier {
       document.getOrCreateCel(lId, fId).buffer.data,
     );
     _pushCelHistory('Traço (${activeTool.name})', lId, fId, beforeBytes, afterBytes);
+    _syncLinkedLayerAcrossFrames(lId, fId);
+    _strokeShadedPixels.clear();
     _pendingStrokeCelBefore = null;
     _pendingStrokeLayerId = null;
     _pendingStrokeFrameId = null;
     _strokeStartPt = null;
     _lastStrokePt = null;
     notifyListeners();
+  }
+
+  void _paintSpecialOrNormalPoint(
+    PixelBuffer buf,
+    int x,
+    int y,
+    RGBA color, {
+    bool useSecondary = false,
+  }) {
+    if (activeTool == MobileToolId.pencil && customBrushBuffer != null) {
+      final pts =
+          PixelBuffer.computeSymmetryPoints(x, y, width, height, symmetryMode);
+      for (final pt in pts) {
+        ProToolsEngine.stampCustomBrush(buf, customBrushBuffer!, pt.x, pt.y);
+      }
+      return;
+    }
+    if (activeTool == MobileToolId.pencil &&
+        (brushInkMode == MobileBrushInkMode.shadeLighten ||
+            brushInkMode == MobileBrushInkMode.shadeDarken)) {
+      final lighten = brushInkMode == MobileBrushInkMode.shadeLighten;
+      final pts =
+          PixelBuffer.computeSymmetryPoints(x, y, width, height, symmetryMode);
+      final half = brushSize ~/ 2;
+      final palColors = activePalette.colors;
+      for (final pt in pts) {
+        for (int oy = -half; oy < brushSize - half; oy++) {
+          for (int ox = -half; ox < brushSize - half; ox++) {
+            final dx = pt.x + ox;
+            final dy = pt.y + oy;
+            if (!buf.isWithinBounds(dx, dy)) continue;
+            final key = (dy << 16) ^ dx;
+            if (_strokeShadedPixels.contains(key)) continue;
+            final cur = buf.getPixel(dx, dy);
+            if (cur.a == 0) continue;
+            _strokeShadedPixels.add(key);
+            final shaded = ProToolsEngine.computeShadedColor(
+              cur,
+              lighten: lighten,
+              palette: palColors,
+              usePaletteRamp: true,
+            );
+            buf.setPixel(dx, dy, shaded);
+          }
+        }
+      }
+      return;
+    }
+    if (activeTool == MobileToolId.pencil &&
+        (brushInkMode == MobileBrushInkMode.dither50 ||
+            brushInkMode == MobileBrushInkMode.dither25 ||
+            brushInkMode == MobileBrushInkMode.dither75)) {
+      final pts =
+          PixelBuffer.computeSymmetryPoints(x, y, width, height, symmetryMode);
+      final half = brushSize ~/ 2;
+      final altColor = useSecondary ? primaryColor : secondaryColor;
+      for (final pt in pts) {
+        for (int oy = -half; oy < brushSize - half; oy++) {
+          for (int ox = -half; ox < brushSize - half; ox++) {
+            final dx = pt.x + ox;
+            final dy = pt.y + oy;
+            if (!buf.isWithinBounds(dx, dy)) continue;
+            final usePrim =
+                ProToolsEngine.shouldPaintDitherPixel(dx, dy, brushInkMode);
+            buf.setPixel(dx, dy, usePrim ? color : altColor);
+          }
+        }
+      }
+      return;
+    }
+    _paintSymmetricalPoint(buf, x, y, color);
   }
 
   void _paintSymmetricalPoint(PixelBuffer buf, int x, int y, RGBA color) {
@@ -1352,40 +1591,42 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- Transformações Rápidas ---
+  // --- Transformações Rápidas (respeitam seleção quando ativa) ---
   void flipHorizontal() {
     if (activeLayer.locked || !activeLayer.visible) return;
     final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
-    activeCelBuffer.flipHorizontal();
+    activeCelBuffer.flipHorizontal(selectionRect);
     final afterBytes = Uint8List.fromList(activeCelBuffer.data);
     _pushCelHistory(
-      'Espelhar Horizontal',
+      selectionRect != null ? 'Espelhar Seleção H' : 'Espelhar Horizontal',
       activeLayerId,
       activeFrameId,
       beforeBytes,
       afterBytes,
     );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
     notifyListeners();
   }
 
   void flipVertical() {
     if (activeLayer.locked || !activeLayer.visible) return;
     final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
-    activeCelBuffer.flipVertical();
+    activeCelBuffer.flipVertical(selectionRect);
     final afterBytes = Uint8List.fromList(activeCelBuffer.data);
     _pushCelHistory(
-      'Espelhar Vertical',
+      selectionRect != null ? 'Espelhar Seleção V' : 'Espelhar Vertical',
       activeLayerId,
       activeFrameId,
       beforeBytes,
       afterBytes,
     );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
     notifyListeners();
   }
 
   void rotate90CW() {
     if (activeLayer.locked || !activeLayer.visible) return;
-    if (width != height) {
+    if (selectionRect == null && width != height) {
       final before = document.captureSnapshot(activeLayerId, activeFrameId);
       document.rotateDocument90CW();
       final after = document.captureSnapshot(activeLayerId, activeFrameId);
@@ -1398,15 +1639,16 @@ class EditorController extends ChangeNotifier {
       return;
     }
     final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
-    activeCelBuffer.rotate90CW();
+    activeCelBuffer.rotate90CW(selectionRect);
     final afterBytes = Uint8List.fromList(activeCelBuffer.data);
     _pushCelHistory(
-      'Rotacionar 90°',
+      selectionRect != null ? 'Rotacionar Seleção 90°' : 'Rotacionar 90°',
       activeLayerId,
       activeFrameId,
       beforeBytes,
       afterBytes,
     );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
     notifyListeners();
   }
 
@@ -1650,7 +1892,13 @@ class EditorController extends ChangeNotifier {
     );
     document.frames.add(frame);
     for (final l in document.layers) {
-      document.getOrCreateCel(l.id, newId);
+      final cel = document.getOrCreateCel(l.id, newId);
+      if (l.linkedAcrossFrames) {
+        final src = document.getOrCreateCel(l.id, activeFrameId).buffer;
+        if (cel.buffer.data.length == src.data.length) {
+          cel.buffer.data.setAll(0, src.data);
+        }
+      }
     }
     activeFrameId = newId;
     _pushHistory('Novo Frame', before,
@@ -1974,7 +2222,13 @@ class EditorController extends ChangeNotifier {
       document.frames[i].index = i;
     }
     for (final l in document.layers) {
-      document.getOrCreateCel(l.id, newId);
+      final cel = document.getOrCreateCel(l.id, newId);
+      if (l.linkedAcrossFrames) {
+        final src = document.getOrCreateCel(l.id, activeFrameId).buffer;
+        if (cel.buffer.data.length == src.data.length) {
+          cel.buffer.data.setAll(0, src.data);
+        }
+      }
     }
     document.getOrCreateCel(activeLayerId, newId).buffer = midBuf;
     document.clampTagsToFrameCount();
@@ -2358,11 +2612,19 @@ class EditorController extends ChangeNotifier {
           document.getOrCreateCel(newId, f.id);
         }
         for (final fid in targetFrameIds) {
-          ReferenceAutoDrawEngine.blitOntoTarget(
-            pix,
-            document.getOrCreateCel(newId, fid).buffer,
-            merge: false,
-          );
+          final dst = document.getOrCreateCel(newId, fid).buffer;
+          if (referenceStampScalePercent < 100) {
+            ProToolsEngine.blitReferenceStampedOntoTarget(
+              pix,
+              dst,
+              scalePercent: referenceStampScalePercent,
+              offsetXPercent: referenceStampOffsetXPercent,
+              offsetYPercent: referenceStampOffsetYPercent,
+              merge: false,
+            );
+          } else {
+            ReferenceAutoDrawEngine.blitOntoTarget(pix, dst, merge: false);
+          }
         }
         finalLayerId = newId;
         msg =
@@ -2371,11 +2633,19 @@ class EditorController extends ChangeNotifier {
         if (!cur.visible) cur.visible = true;
         final isMerge = target == MobileReferenceDrawTarget.activeLayerMerge;
         for (final fid in targetFrameIds) {
-          ReferenceAutoDrawEngine.blitOntoTarget(
-            pix,
-            document.getOrCreateCel(cur.id, fid).buffer,
-            merge: isMerge,
-          );
+          final dst = document.getOrCreateCel(cur.id, fid).buffer;
+          if (referenceStampScalePercent < 100) {
+            ProToolsEngine.blitReferenceStampedOntoTarget(
+              pix,
+              dst,
+              scalePercent: referenceStampScalePercent,
+              offsetXPercent: referenceStampOffsetXPercent,
+              offsetYPercent: referenceStampOffsetYPercent,
+              merge: isMerge,
+            );
+          } else {
+            ReferenceAutoDrawEngine.blitOntoTarget(pix, dst, merge: isMerge);
+          }
         }
         finalLayerId = cur.id;
         historyLabel = isMerge
@@ -2393,11 +2663,19 @@ class EditorController extends ChangeNotifier {
         document.getOrCreateCel(newId, f.id);
       }
       for (final fid in targetFrameIds) {
-        ReferenceAutoDrawEngine.blitOntoTarget(
-          pix,
-          document.getOrCreateCel(newId, fid).buffer,
-          merge: false,
-        );
+        final dst = document.getOrCreateCel(newId, fid).buffer;
+        if (referenceStampScalePercent < 100) {
+          ProToolsEngine.blitReferenceStampedOntoTarget(
+            pix,
+            dst,
+            scalePercent: referenceStampScalePercent,
+            offsetXPercent: referenceStampOffsetXPercent,
+            offsetYPercent: referenceStampOffsetYPercent,
+            merge: false,
+          );
+        } else {
+          ReferenceAutoDrawEngine.blitOntoTarget(pix, dst, merge: false);
+        }
       }
       finalLayerId = newId;
       historyLabel = 'Transformar Imagem em Camada';
@@ -2866,6 +3144,243 @@ class EditorController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  // --- Importar GIF Animado, Spritesheet Fatiado, Timelapse GIF & Galeria Visual (v3.1.0) ---
+  bool importAnimatedGifBytes(Uint8List gifBytes, {String name = 'GIF_Importado'}) {
+    try {
+      stopPlayback();
+      final decoded = GifCodec.decodeAnimatedGif(gifBytes);
+      final layerId = _nextId('layer');
+      final frames = <FrameModel>[];
+      final cels = <String, CelModel>{};
+      for (int i = 0; i < decoded.frames.length; i++) {
+        final fId = _nextId('frame');
+        frames.add(FrameModel(
+          id: fId,
+          index: i,
+          durationMs: decoded.frames[i].durationMs,
+        ));
+        cels['$layerId::$fId'] = CelModel(
+          id: _nextId('cel'),
+          layerId: layerId,
+          frameId: fId,
+          buffer: decoded.frames[i].buffer.clone(),
+        );
+      }
+      document = SpriteDocument(
+        id: _nextId('doc'),
+        name: name.trim().isEmpty ? 'GIF_Importado' : name.trim(),
+        width: decoded.width,
+        height: decoded.height,
+        activePaletteId: palettes.first.id,
+        layers: [LayerModel(id: layerId, name: 'Camada GIF')],
+        frames: frames,
+        cels: cels,
+        tags: [],
+      );
+      activeLayerId = layerId;
+      activeFrameId = frames.first.id;
+      selectionRect = null;
+      _undoStack.clear();
+      _redoStack.clear();
+      resetViewport();
+      statusMessage =
+          'GIF "${document.name}" importado com ${frames.length} frames (${decoded.width}×${decoded.height}px)!';
+      feedbackRevision++;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      statusMessage = 'Erro ao importar GIF: $e';
+      feedbackRevision++;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  bool importSpritesheetPngBytes(
+    Uint8List pngBytes,
+    int cols,
+    int rows, {
+    String name = 'Spritesheet_Importado',
+  }) {
+    try {
+      stopPlayback();
+      final sheet = PngSpritesheetExporter.decodePngRgba(pngBytes);
+      final sliced = ProToolsEngine.sliceSpritesheetToFrames(sheet, cols, rows);
+      if (sliced.isEmpty) {
+        statusMessage = 'Não foi possível fatiar o Spritesheet.';
+        notifyListeners();
+        return false;
+      }
+      final fw = sliced.first.width;
+      final fh = sliced.first.height;
+      final layerId = _nextId('layer');
+      final frames = <FrameModel>[];
+      final cels = <String, CelModel>{};
+      for (int i = 0; i < sliced.length; i++) {
+        final fId = _nextId('frame');
+        frames.add(FrameModel(id: fId, index: i, durationMs: 100));
+        cels['$layerId::$fId'] = CelModel(
+          id: _nextId('cel'),
+          layerId: layerId,
+          frameId: fId,
+          buffer: sliced[i],
+        );
+      }
+      document = SpriteDocument(
+        id: _nextId('doc'),
+        name: name.trim().isEmpty ? 'Spritesheet_Importado' : name.trim(),
+        width: fw,
+        height: fh,
+        activePaletteId: palettes.first.id,
+        layers: [LayerModel(id: layerId, name: 'Spritesheet')],
+        frames: frames,
+        cels: cels,
+        tags: [],
+      );
+      activeLayerId = layerId;
+      activeFrameId = frames.first.id;
+      selectionRect = null;
+      _undoStack.clear();
+      _redoStack.clear();
+      resetViewport();
+      statusMessage =
+          'Spritesheet fatiado em ${frames.length} frames ($fw×${fh}px, $cols×$rows)!';
+      feedbackRevision++;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      statusMessage = 'Erro ao fatiar Spritesheet PNG: $e';
+      feedbackRevision++;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Uint8List exportTimelapseGifBytes({
+    int scale = 2,
+    RGBA? backgroundColor,
+  }) {
+    final safeScale = scale.clamp(1, 16);
+    final rawFrames = <PixelBuffer>[];
+
+    // Reconstrói etapas históricas de forma não-destrutiva a partir da pilha de Undo
+    if (_undoStack.isNotEmpty) {
+      for (final entry in _undoStack) {
+        if (entry.celAfterBytes != null &&
+            entry.celAfterBytes!.length == width * height * 4) {
+          rawFrames.add(PixelBuffer(
+            width,
+            height,
+            Uint8List.fromList(entry.celAfterBytes!),
+          ));
+        } else if (entry.after != null &&
+            entry.after!.width == width &&
+            entry.after!.height == height) {
+          final snapDoc = SpriteDocument(
+            id: 'tmp',
+            name: 'tmp',
+            width: entry.after!.width,
+            height: entry.after!.height,
+            activePaletteId: document.activePaletteId,
+            layers: entry.after!.layers.map((l) => l.clone()).toList(),
+            frames: entry.after!.frames.map((f) => f.clone()).toList(),
+            cels: entry.after!.cels.map((k, v) => MapEntry(k, v.clone())),
+            tags: [],
+          );
+          rawFrames.add(snapDoc.compositeFrame(entry.after!.activeFrameId));
+        }
+      }
+    }
+
+    final currentComp = document.compositeFrame(activeFrameId);
+    rawFrames.add(currentComp);
+
+    final gifInputs = rawFrames.asMap().entries.map((e) {
+      final isLast = e.key == rawFrames.length - 1;
+      final prepared = (safeScale > 1 || backgroundColor != null)
+          ? ProToolsEngine.prepareBufferForScaledExport(
+              e.value,
+              scale: safeScale,
+              backgroundColor: backgroundColor,
+            )
+          : e.value;
+      return GifFrameInput(
+        buffer: prepared,
+        durationMs: isLast ? 900 : 180,
+      );
+    }).toList();
+
+    final bytes = GifCodec.encodeAnimatedGif(gifInputs, loop: true);
+    statusMessage =
+        'Timelapse GIF gerado (${gifInputs.length} etapas, ${width * safeScale}×${height * safeScale}px, ${bytes.length} bytes)!';
+    feedbackRevision++;
+    notifyListeners();
+    return bytes;
+  }
+
+  MobileGalleryProjectItem saveCurrentToGallery() {
+    final comp = document.compositeFrame(activeFrameId);
+    final thumbPng = MobileProjectGalleryEngine.buildThumbnailPng(comp);
+    final rawJson = exportPxForgeJson(compressZlib: true);
+    final item = MobileGalleryProjectItem(
+      id: document.id,
+      name: document.name,
+      width: width,
+      height: height,
+      frameCount: document.frames.length,
+      layerCount: document.layers.length,
+      savedAt: DateTime.now().toIso8601String(),
+      thumbnailPng: thumbPng,
+      pxforgeJson: rawJson,
+    );
+    galleryProjects.removeWhere((e) => e.id == item.id);
+    galleryProjects.insert(0, item);
+    if (galleryProjects.length > MobileProjectGalleryEngine.maxProjects) {
+      galleryProjects.removeRange(
+        MobileProjectGalleryEngine.maxProjects,
+        galleryProjects.length,
+      );
+    }
+    statusMessage = 'Projeto "${item.name}" salvo na Galeria Visual!';
+    feedbackRevision++;
+    notifyListeners();
+    return item;
+  }
+
+  bool openProjectFromGallery(String id) {
+    final idx = galleryProjects.indexWhere((e) => e.id == id);
+    if (idx < 0) return false;
+    return importPxForgeJson(galleryProjects[idx].pxforgeJson);
+  }
+
+  void duplicateGalleryEntry(String id) {
+    final idx = galleryProjects.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final src = galleryProjects[idx];
+    final dup = MobileGalleryProjectItem(
+      id: _nextId('gal'),
+      name: '${src.name} (Cópia)',
+      width: src.width,
+      height: src.height,
+      frameCount: src.frameCount,
+      layerCount: src.layerCount,
+      savedAt: DateTime.now().toIso8601String(),
+      thumbnailPng: Uint8List.fromList(src.thumbnailPng),
+      pxforgeJson: src.pxforgeJson,
+    );
+    galleryProjects.insert(0, dup);
+    statusMessage = 'Projeto "${dup.name}" duplicado na Galeria!';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void deleteGalleryEntry(String id) {
+    galleryProjects.removeWhere((e) => e.id == id);
+    statusMessage = 'Projeto removido da Galeria Visual.';
+    feedbackRevision++;
+    notifyListeners();
   }
 
   // --- Autosave Atômico em Disco & Recuperação de Falhas ---

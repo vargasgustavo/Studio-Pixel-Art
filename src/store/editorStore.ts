@@ -11,6 +11,7 @@ import {
 } from '../core/raster/referenceAutoDraw';
 import type { PixelBuffer } from '../core/raster/pixelBuffer';
 import { checkAvailableRecovery } from '../core/recovery/autosaveRecovery';
+import { listGalleryProjects } from '../core/recovery/projectGallery';
 import { computeLocalProjectValidation } from '../services/tauriBridge';
 import {
   DEFAULT_PALETTE,
@@ -91,6 +92,9 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
   activeTool: 'pencil',
   brushSize: 1,
   pixelPerfect: false,
+  brushInkMode: 'normal',
+  hasCustomBrush: false,
+  customBrushSize: null,
   shapeFilled: false,
   symmetryMode: 'none',
   selectionRect: null,
@@ -107,6 +111,7 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
   zoom: 1200,
   pan: { x: 0, y: 0 },
   showGrid: true,
+  showIsometricGrid: false,
   tilemapMode: false,
   showOnionSkin: false,
   onionSkinConfig: { ...DEFAULT_ONION_SKIN_CONFIG },
@@ -140,6 +145,7 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
 
   availableRecovery: checkAvailableRecovery(),
   lastBenchmark: null,
+  galleryProjects: listGalleryProjects(),
 
   referenceImage: {
     hasReference: false,

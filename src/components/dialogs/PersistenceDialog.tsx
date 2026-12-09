@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
+  Copy,
   Download,
   Film,
   FolderOpen,
   Grid,
   ImageDown,
   ImagePlus,
+  LayoutGrid,
   Save,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -23,6 +26,7 @@ export const PersistenceDialog: React.FC = () => {
   const projectName = useEditorStore((s) => s.projectName);
   const currentFilePath = useEditorStore((s) => s.currentFilePath);
   const recentProjects = useEditorStore((s) => s.recentProjects);
+  const galleryProjects = useEditorStore((s) => s.galleryProjects);
   const frames = useEditorStore((s) => s.frames);
 
   const setPersistenceModalOpen = useEditorStore((s) => s.setPersistenceModalOpen);
@@ -31,10 +35,17 @@ export const PersistenceDialog: React.FC = () => {
   const openProjectFromContent = useEditorStore((s) => s.openProjectFromContent);
   const exportActiveFramePng = useEditorStore((s) => s.exportActiveFramePng);
   const exportAnimatedGif = useEditorStore((s) => s.exportAnimatedGif);
+  const exportTimelapseGif = useEditorStore((s) => s.exportTimelapseGif);
   const exportSpritesheetBundle = useEditorStore((s) => s.exportSpritesheetBundle);
   const exportPngSequenceFiles = useEditorStore((s) => s.exportPngSequenceFiles);
   const importPngBytes = useEditorStore((s) => s.importPngBytes);
   const importPngBatch = useEditorStore((s) => s.importPngBatch);
+  const importAnimatedGifBytes = useEditorStore((s) => s.importAnimatedGifBytes);
+  const importSpritesheetPngBytes = useEditorStore((s) => s.importSpritesheetPngBytes);
+  const saveCurrentToGallery = useEditorStore((s) => s.saveCurrentToGallery);
+  const openProjectFromGallery = useEditorStore((s) => s.openProjectFromGallery);
+  const duplicateGalleryEntry = useEditorStore((s) => s.duplicateGalleryEntry);
+  const deleteGalleryEntry = useEditorStore((s) => s.deleteGalleryEntry);
   const importAsepriteFile = useEditorStore((s) => s.importAsepriteFile);
   const exportAsepriteFile = useEditorStore((s) => s.exportAsepriteFile);
   const lastCompatibilityWarnings = useEditorStore((s) => s.lastCompatibilityWarnings);
@@ -49,6 +60,8 @@ export const PersistenceDialog: React.FC = () => {
   const [solidBgHex, setSolidBgHex] = useState('#14101C');
   const [pngPath, setPngPath] = useState(`${projectName}.png`);
   const [importMode, setImportMode] = useState<'layer' | 'document'>('layer');
+  const [sliceCols, setSliceCols] = useState(4);
+  const [sliceRows, setSliceRows] = useState(1);
   const width = useEditorStore((s) => s.width);
   const height = useEditorStore((s) => s.height);
 
@@ -224,6 +237,55 @@ export const PersistenceDialog: React.FC = () => {
     }
   };
 
+  const handleExportTimelapse = async () => {
+    const res = await exportTimelapseGif(gifScale, resolveExportBg());
+    if (res.ok) {
+      setFeedback({
+        type: 'ok',
+        text: `Timelapse GIF exportado (${res.frameCount ?? 1} etapas, ${res.gifBytes?.byteLength ?? 0} bytes) em "${res.filePath}".`,
+      });
+    } else {
+      setFeedback({ type: 'err', text: res.error ?? 'Erro ao exportar Timelapse GIF.' });
+    }
+  };
+
+  const handleFileInputGif = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const res = importAnimatedGifBytes(new Uint8Array(buf), file.name.replace(/\.gif$/i, ''));
+    if (res.ok) {
+      setFeedback({
+        type: 'ok',
+        text: `GIF "${file.name}" importado com ${res.frameCount ?? 1} frames editáveis!`,
+      });
+    } else {
+      setFeedback({ type: 'err', text: res.error ?? 'Erro ao importar GIF.' });
+    }
+  };
+
+  const handleFileInputSpritesheetSlice = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const res = importSpritesheetPngBytes(
+      new Uint8Array(buf),
+      sliceCols,
+      sliceRows,
+      file.name.replace(/\.png$/i, '')
+    );
+    if (res.ok) {
+      setFeedback({
+        type: 'ok',
+        text: `Spritesheet "${file.name}" fatiado em ${res.frameCount ?? 1} frames (${sliceCols}×${sliceRows})!`,
+      });
+    } else {
+      setFeedback({ type: 'err', text: res.error ?? 'Erro ao fatiar Spritesheet PNG.' });
+    }
+  };
+
   const handleExportPngSequence = async () => {
     const res = await exportPngSequenceFiles(pngScale, resolveExportBg());
     if (res.ok && res.items) {
@@ -262,62 +324,154 @@ export const PersistenceDialog: React.FC = () => {
         </div>
 
         <div className="pf-modal__body">
+          {/* 0. Galeria Visual de Projetos (Meus Projetos com Miniaturas) */}
+          <div className="pf-assistant-card" data-testid="visual-project-gallery">
+            <div
+              className="pf-assistant-card__title"
+              style={{ justifyContent: 'space-between', width: '100%' }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <LayoutGrid size={14} />
+                <span>Galeria Visual — Meus Projetos ({galleryProjects.length})</span>
+              </span>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                onClick={() => {
+                  const saved = saveCurrentToGallery();
+                  setFeedback({
+                    type: 'ok',
+                    text: `Projeto "${saved.name}" salvo na Galeria Visual com miniatura!`,
+                  });
+                }}
+                data-testid="save-to-gallery-btn"
+              >
+                <Save size={12} />
+                <span>Salvar na Galeria</span>
+              </button>
+            </div>
+            {galleryProjects.length === 0 ? (
+              <span style={{ color: 'var(--pf-text-muted)', fontSize: '11px' }}>
+                Salve seu projeto atual na galeria para vê-lo com miniatura pixel art, duplicar ou reabrir em 1 clique.
+              </span>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(126px, 1fr))',
+                  gap: '8px',
+                  maxHeight: '190px',
+                  overflowY: 'auto',
+                }}
+              >
+                {galleryProjects.map((entry) => (
+                  <div
+                    key={entry.id}
+                    data-testid={`gallery-card-${entry.id}`}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '5px',
+                      padding: '6px',
+                      borderRadius: '7px',
+                      backgroundColor: 'var(--pf-bg-panel)',
+                      border: '1px solid var(--pf-border-strong)',
+                    }}
+                  >
+                    <div
+                      onClick={() => {
+                        const res = openProjectFromGallery(entry.id);
+                        if (!res.ok) {
+                          setFeedback({ type: 'err', text: res.error ?? 'Erro ao abrir da galeria.' });
+                        }
+                      }}
+                      title={`Abrir "${entry.name}" (${entry.width}×${entry.height}px)`}
+                      style={{
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        height: '68px',
+                        borderRadius: '5px',
+                        backgroundColor: 'var(--pf-bg-canvas)',
+                        border: '1px solid var(--pf-border)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {entry.thumbnailDataUrl ? (
+                        <img
+                          src={entry.thumbnailDataUrl}
+                          alt={entry.name}
+                          style={{
+                            maxWidth: '100%',
+                            maxHeight: '100%',
+                            imageRendering: 'pixelated',
+                          }}
+                        />
+                      ) : (
+                        <span style={{ fontSize: '10px', color: 'var(--pf-text-muted)' }}>
+                          {entry.width}×{entry.height}
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '10.5px',
+                        fontWeight: 700,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {entry.name}
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: '9.5px',
+                        color: 'var(--pf-text-muted)',
+                      }}
+                    >
+                      <span>
+                        {entry.width}×{entry.height} · {entry.frameCount}f
+                      </span>
+                      <span style={{ display: 'inline-flex', gap: '3px' }}>
+                        <button
+                          type="button"
+                          className="pf-mini-btn"
+                          onClick={() => duplicateGalleryEntry(entry.id)}
+                          title="Duplicar projeto na galeria"
+                          aria-label={`Duplicar ${entry.name}`}
+                          style={{ padding: '2px 4px' }}
+                        >
+                          <Copy size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          className="pf-mini-btn pf-mini-btn--danger"
+                          onClick={() => deleteGalleryEntry(entry.id)}
+                          title="Excluir projeto da galeria"
+                          aria-label={`Excluir ${entry.name}`}
+                          style={{ padding: '2px 4px' }}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* 1. Salvar Como (.pxforge) */}
           <form onSubmit={handleSaveAs} className="pf-assistant-card">
             <div className="pf-assistant-card__title">
               <Save size={14} />
               <span>Salvar Projeto (.pxforge Atômico)</span>
             </div>
-            {/* Escala GIF & Fundo Sólido para Redes Sociais / WhatsApp / Discord */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '6px 8px',
-                borderRadius: '5px',
-                backgroundColor: 'var(--pf-bg-panel)',
-                border: '1px solid var(--pf-border)',
-                fontSize: '10.5px',
-              }}
-            >
-              <label htmlFor="pf-gif-scale" style={{ fontWeight: 600 }}>
-                Escala GIF:
-              </label>
-              <select
-                id="pf-gif-scale"
-                className="pf-select"
-                value={gifScale}
-                onChange={(e) => setGifScale(Number(e.target.value))}
-                data-testid="gif-export-scale-select"
-              >
-                <option value={1}>1x ({width}×{height})</option>
-                <option value={2}>2x ({width * 2}×{height * 2})</option>
-                <option value={4}>4x ({width * 4}×{height * 4})</option>
-                <option value={8}>8x ({width * 8}×{height * 8})</option>
-                <option value={16}>16x ({width * 16}×{height * 16})</option>
-              </select>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={useSolidBg}
-                  onChange={(e) => setUseSolidBg(e.target.checked)}
-                  data-testid="export-solid-bg-checkbox"
-                />
-                <span>Fundo Sólido (PNG/GIF)</span>
-              </label>
-              {useSolidBg && (
-                <input
-                  type="color"
-                  value={solidBgHex}
-                  onChange={(e) => setSolidBgHex(e.target.value)}
-                  aria-label="Cor de fundo sólida para exportação"
-                  style={{ width: 26, height: 22, border: 'none', background: 'transparent', cursor: 'pointer' }}
-                />
-              )}
-            </div>
-
             <div style={{ display: 'flex', gap: '6px' }}>
               <input
                 type="text"
@@ -338,55 +492,6 @@ export const PersistenceDialog: React.FC = () => {
             <div className="pf-assistant-card__title">
               <FolderOpen size={14} />
               <span>Abrir Projeto (.pxforge)</span>
-            </div>
-            {/* Escala GIF & Fundo Sólido para Redes Sociais / WhatsApp / Discord */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '6px 8px',
-                borderRadius: '5px',
-                backgroundColor: 'var(--pf-bg-panel)',
-                border: '1px solid var(--pf-border)',
-                fontSize: '10.5px',
-              }}
-            >
-              <label htmlFor="pf-gif-scale" style={{ fontWeight: 600 }}>
-                Escala GIF:
-              </label>
-              <select
-                id="pf-gif-scale"
-                className="pf-select"
-                value={gifScale}
-                onChange={(e) => setGifScale(Number(e.target.value))}
-                data-testid="gif-export-scale-select"
-              >
-                <option value={1}>1x ({width}×{height})</option>
-                <option value={2}>2x ({width * 2}×{height * 2})</option>
-                <option value={4}>4x ({width * 4}×{height * 4})</option>
-                <option value={8}>8x ({width * 8}×{height * 8})</option>
-                <option value={16}>16x ({width * 16}×{height * 16})</option>
-              </select>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={useSolidBg}
-                  onChange={(e) => setUseSolidBg(e.target.checked)}
-                  data-testid="export-solid-bg-checkbox"
-                />
-                <span>Fundo Sólido (PNG/GIF)</span>
-              </label>
-              {useSolidBg && (
-                <input
-                  type="color"
-                  value={solidBgHex}
-                  onChange={(e) => setSolidBgHex(e.target.value)}
-                  aria-label="Cor de fundo sólida para exportação"
-                  style={{ width: 26, height: 22, border: 'none', background: 'transparent', cursor: 'pointer' }}
-                />
-              )}
             </div>
 
             <div style={{ display: 'flex', gap: '6px' }}>
@@ -594,7 +699,7 @@ export const PersistenceDialog: React.FC = () => {
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               <button
                 type="button"
                 className="pf-btn pf-btn--primary"
@@ -619,11 +724,79 @@ export const PersistenceDialog: React.FC = () => {
               <button
                 type="button"
                 className="pf-btn pf-btn--ghost"
+                onClick={handleExportTimelapse}
+                aria-label="Exportar Timelapse da Criação em GIF"
+                data-testid="export-timelapse-gif-btn"
+                title="Reconstrói um GIF animado mostrando toda a evolução do seu desenho passo a passo"
+              >
+                <Clock size={13} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                Timelapse GIF
+              </button>
+
+              <button
+                type="button"
+                className="pf-btn pf-btn--ghost"
                 onClick={handleExportPngSequence}
                 aria-label="Exportar Sequência PNG"
               >
                 Sequência PNG
               </button>
+            </div>
+          </div>
+
+          {/* 3B. Importar GIF Animado & Spritesheet Fatiado (Cols × Linhas) */}
+          <div className="pf-assistant-card" data-testid="import-gif-spritesheet-card">
+            <div className="pf-assistant-card__title">
+              <Film size={14} />
+              <span>Importar GIF Animado & Spritesheet Fatiado</span>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+              <label className="pf-file-upload-btn" style={{ flex: '1 1 180px' }}>
+                <Film size={13} />
+                <span>Importar GIF Animado (.gif)...</span>
+                <input
+                  type="file"
+                  accept="image/gif,.gif"
+                  aria-label="Importar arquivo GIF animado"
+                  onChange={handleFileInputGif}
+                  style={{ display: 'none' }}
+                />
+              </label>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10.5px' }}>
+                <span>Cols:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={64}
+                  className="pf-input"
+                  style={{ width: '48px', padding: '2px 4px' }}
+                  value={sliceCols}
+                  onChange={(e) => setSliceCols(Math.max(1, Number(e.target.value)))}
+                  aria-label="Colunas para fatiar spritesheet"
+                />
+                <span>Lin:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={64}
+                  className="pf-input"
+                  style={{ width: '48px', padding: '2px 4px' }}
+                  value={sliceRows}
+                  onChange={(e) => setSliceRows(Math.max(1, Number(e.target.value)))}
+                  aria-label="Linhas para fatiar spritesheet"
+                />
+              </div>
+              <label className="pf-file-upload-btn" style={{ flex: '1 1 180px' }}>
+                <Grid size={13} />
+                <span>Fatiar Spritesheet PNG...</span>
+                <input
+                  type="file"
+                  accept="image/png,.png"
+                  aria-label="Importar e fatiar spritesheet PNG"
+                  onChange={handleFileInputSpritesheetSlice}
+                  style={{ display: 'none' }}
+                />
+              </label>
             </div>
           </div>
 

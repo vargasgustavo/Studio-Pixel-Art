@@ -59,6 +59,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const workspaceMode = useEditorStore((s) => s.workspaceMode);
   const theme = useEditorStore((s) => s.theme);
   const showGrid = useEditorStore((s) => s.showGrid);
+  const showIsometricGrid = useEditorStore((s) => s.showIsometricGrid);
   const showOnionSkin = useEditorStore((s) => s.showOnionSkin);
   const tilemapMode = useEditorStore((s) => s.tilemapMode);
   const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
@@ -68,6 +69,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const setWorkspaceMode = useEditorStore((s) => s.setWorkspaceMode);
   const toggleTheme = useEditorStore((s) => s.toggleTheme);
   const toggleGrid = useEditorStore((s) => s.toggleGrid);
+  const toggleIsometricGrid = useEditorStore((s) => s.toggleIsometricGrid);
   const toggleOnionSkin = useEditorStore((s) => s.toggleOnionSkin);
   const toggleTilemapMode = useEditorStore((s) => s.toggleTilemapMode);
   const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
@@ -111,7 +113,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           {visualIdentity !== 'default' ? (
             <img
               src="/favicon.png"
-              alt="PixelForge Studio"
+              alt="Studio Pixel Art"
               style={{
                 width: '22px',
                 height: '22px',
@@ -123,7 +125,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           ) : (
             <span className="pf-brand-badge__gem" aria-hidden="true" />
           )}
-          <span className="pf-brand-badge__title">PixelForge</span>
+          <span className="pf-brand-badge__title">Studio Pixel Art</span>
         </div>
 
         <nav className="pf-menubar" aria-label="Ações principais do projeto">
@@ -255,6 +257,20 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 <span>Grade de Pixels</span>
                 <kbd className="pf-kbd">Shift+G</kbd>
                 {showGrid && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showIsometricGrid}
+                className="pf-popover-item"
+                onClick={toggleIsometricGrid}
+                data-testid="toggle-isometric-grid-btn"
+              >
+                <Grid size={13} />
+                <span>Grade Isométrica (2:1)</span>
+                <kbd className="pf-kbd">Alt+I</kbd>
+                {showIsometricGrid && <Check size={12} className="pf-popover-check" />}
               </button>
 
               <button

@@ -56,10 +56,10 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                'PixelForge',
+                                'Studio Pixel Art',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  fontSize: isNarrow ? 12 : 13,
+                                  fontSize: isNarrow ? 11.5 : 13,
                                   color: t.textPrimary,
                                 ),
                               ),
@@ -357,6 +357,8 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                     MobileToolId.ellipse, Icons.circle_outlined, 'Elipse'),
                 _toolButton(
                     MobileToolId.selectRect, Icons.select_all, 'Seleção'),
+                _toolButton(
+                    MobileToolId.magicWand, Icons.auto_fix_high, 'Varinha'),
                 _toolButton(MobileToolId.move, Icons.open_with, 'Mover'),
                 if (c.hasSelection || c.hasSelectionClipboard) ...[
                   const SizedBox(width: 6),
@@ -411,7 +413,41 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   onTap: c.toggleShapeFilled,
                 ),
                 _actionChip(
-                  label: 'Sim: ${c.symmetryMode.name.toUpperCase()}',
+                  key: const Key('btn-mobile-ink-mode'),
+                  label: switch (c.brushInkMode) {
+                    MobileBrushInkMode.normal => 'Tinta: Normal',
+                    MobileBrushInkMode.shadeLighten => 'Luz +',
+                    MobileBrushInkMode.shadeDarken => 'Sombra -',
+                    MobileBrushInkMode.dither50 => 'Dith 50%',
+                    MobileBrushInkMode.dither25 => 'Dith 25%',
+                    MobileBrushInkMode.dither75 => 'Dith 75%',
+                  },
+                  icon: Icons.gradient,
+                  active: c.brushInkMode != MobileBrushInkMode.normal,
+                  onTap: () {
+                    const modes = MobileBrushInkMode.values;
+                    final next = modes[(modes.indexOf(c.brushInkMode) + 1) % modes.length];
+                    c.setBrushInkMode(next);
+                  },
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-custom-brush'),
+                  label: c.hasCustomBrush ? 'Carimbo: ON' : 'Carimbo',
+                  icon: Icons.approval_outlined,
+                  active: c.hasCustomBrush,
+                  onTap: c.hasCustomBrush
+                      ? c.clearCustomBrush
+                      : c.captureSelectionAsCustomBrush,
+                ),
+                _actionChip(
+                  label: switch (c.symmetryMode) {
+                    SymmetryMode.none => 'Sim: OFF',
+                    SymmetryMode.horizontal => 'Sim: H',
+                    SymmetryMode.vertical => 'Sim: V',
+                    SymmetryMode.both => 'Sim: HV',
+                    SymmetryMode.radial4 => 'Sim: Rad4',
+                    SymmetryMode.radial8 => 'Sim: Rad8',
+                  },
                   icon: Icons.compare,
                   active: c.symmetryMode != SymmetryMode.none,
                   onTap: c.cycleSymmetryMode,

@@ -82,7 +82,7 @@ class DirtyRect {
   }
 }
 
-enum SymmetryMode { none, horizontal, vertical, both }
+enum SymmetryMode { none, horizontal, vertical, both, radial4, radial8 }
 
 class PixelBuffer {
   final int width;
@@ -165,16 +165,43 @@ class PixelBuffer {
     SymmetryMode mode,
   ) {
     final pts = <math.Point<int>>[math.Point(x, y)];
+    final seen = <int>{(y << 16) ^ x};
+    void addUnique(int px, int py) {
+      if (px < 0 || py < 0 || px >= width || py >= height) return;
+      final key = (py << 16) ^ px;
+      if (seen.add(key)) {
+        pts.add(math.Point(px, py));
+      }
+    }
+
     final mx = width - 1 - x;
     final my = height - 1 - y;
     if (mode == SymmetryMode.horizontal || mode == SymmetryMode.both) {
-      pts.add(math.Point(mx, y));
+      addUnique(mx, y);
     }
     if (mode == SymmetryMode.vertical || mode == SymmetryMode.both) {
-      pts.add(math.Point(x, my));
+      addUnique(x, my);
     }
     if (mode == SymmetryMode.both) {
-      pts.add(math.Point(mx, my));
+      addUnique(mx, my);
+    }
+
+    if (mode == SymmetryMode.radial4 || mode == SymmetryMode.radial8) {
+      final cx = (width - 1) / 2.0;
+      final cy = (height - 1) / 2.0;
+      final dx = x - cx;
+      final dy = y - cy;
+      // 90°, 180°, 270°
+      addUnique((cx - dy).round(), (cy + dx).round());
+      addUnique((cx - dx).round(), (cy - dy).round());
+      addUnique((cx + dy).round(), (cy - dx).round());
+      if (mode == SymmetryMode.radial8) {
+        // Reflexões diagonais (Mandala 8×)
+        addUnique((cx + dy).round(), (cy + dx).round());
+        addUnique((cx - dx).round(), (cy + dy).round());
+        addUnique((cx - dy).round(), (cy - dx).round());
+        addUnique((cx + dx).round(), (cy - dy).round());
+      }
     }
     return pts;
   }
@@ -345,31 +372,117 @@ class PixelBuffer {
     );
   }
 
-  void flipHorizontal() {
+  /// Varinha Mágica: seleciona bounding box da região 4-conectada da mesma cor (BFS).
+  DirtyRect? selectMagicWandConnected(int startX, int startY) {
+    if (!isWithinBounds(startX, startY)) return null;
+    final target = getPixel(startX, startY);
+    if (target.a == 0) return null;
+
+    final total = width * height;
+    final visited = Uint8List(total);
+    final queue = Int32List(total);
+    int head = 0;
+    int tail = 0;
+
+    final startPos = startY * width + startX;
+    queue[tail++] = startPos;
+    visited[startPos] = 1;
+
+    int minX = startX, maxX = startX, minY = startY, maxY = startY;
+    const dirs = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ];
+
+    while (head < tail) {
+      final pos = queue[head++];
+      final cx = pos % width;
+      final cy = pos ~/ width;
+      if (cx < minX) minX = cx;
+      if (cx > maxX) maxX = cx;
+      if (cy < minY) minY = cy;
+      if (cy > maxY) maxY = cy;
+
+      for (final d in dirs) {
+        final nx = cx + d[0];
+        final ny = cy + d[1];
+        if (!isWithinBounds(nx, ny)) continue;
+        final nPos = ny * width + nx;
+        if (visited[nPos] == 1) continue;
+        if (getPixel(nx, ny) == target) {
+          visited[nPos] = 1;
+          queue[tail++] = nPos;
+        }
+      }
+    }
+
+    return DirtyRect(
+      x: minX,
+      y: minY,
+      width: maxX - minX + 1,
+      height: maxY - minY + 1,
+    );
+  }
+
+  void flipHorizontal([DirtyRect? rect]) {
+    final rx = rect?.x ?? 0;
+    final ry = rect?.y ?? 0;
+    final rw = rect?.width ?? width;
+    final rh = rect?.height ?? height;
     final copy = clone();
-    for (int y = 0; y < height; y++) {
-      for (int x = 0; x < width; x++) {
-        setPixel(x, y, copy.getPixel(width - 1 - x, y));
+    for (int y = 0; y < rh; y++) {
+      for (int x = 0; x < rw; x++) {
+        setPixel(rx + x, ry + y, copy.getPixel(rx + rw - 1 - x, ry + y));
       }
     }
   }
 
-  void flipVertical() {
+  void flipVertical([DirtyRect? rect]) {
+    final rx = rect?.x ?? 0;
+    final ry = rect?.y ?? 0;
+    final rw = rect?.width ?? width;
+    final rh = rect?.height ?? height;
     final copy = clone();
-    for (int y = 0; y < height; y++) {
-      for (int x = 0; x < width; x++) {
-        setPixel(x, y, copy.getPixel(x, height - 1 - y));
+    for (int y = 0; y < rh; y++) {
+      for (int x = 0; x < rw; x++) {
+        setPixel(rx + x, ry + y, copy.getPixel(rx + x, ry + rh - 1 - y));
       }
     }
   }
 
-  void rotate90CW() {
-    final copy = clone();
-    clear();
-    final minDim = math.min(width, height);
-    for (int y = 0; y < minDim; y++) {
-      for (int x = 0; x < minDim; x++) {
-        setPixel(minDim - 1 - y, x, copy.getPixel(x, y));
+  void rotate90CW([DirtyRect? rect]) {
+    if (rect == null) {
+      final copy = clone();
+      clear();
+      final minDim = math.min(width, height);
+      for (int y = 0; y < minDim; y++) {
+        for (int x = 0; x < minDim; x++) {
+          setPixel(minDim - 1 - y, x, copy.getPixel(x, y));
+        }
+      }
+      return;
+    }
+    final copy = extractSubRect(rect.x, rect.y, rect.width, rect.height);
+    for (int y = 0; y < rect.height; y++) {
+      for (int x = 0; x < rect.width; x++) {
+        setPixel(rect.x + x, rect.y + y, const RGBA(0, 0, 0, 0));
+      }
+    }
+    final cx = rect.x + rect.width / 2.0;
+    final cy = rect.y + rect.height / 2.0;
+    final newLeft = (cx - copy.height / 2.0).floor();
+    final newTop = (cy - copy.width / 2.0).floor();
+    for (int y = 0; y < copy.height; y++) {
+      for (int x = 0; x < copy.width; x++) {
+        final px = copy.getPixel(x, y);
+        if (px.a == 0) continue;
+        final dx = newLeft + (copy.height - 1 - y);
+        final dy = newTop + x;
+        if (isWithinBounds(dx, dy)) {
+          setPixel(dx, dy, px);
+        }
       }
     }
   }

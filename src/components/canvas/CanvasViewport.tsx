@@ -90,6 +90,7 @@ export const CanvasViewport: React.FC = () => {
   const zoom = useEditorStore((s) => s.zoom);
   const pan = useEditorStore((s) => s.pan);
   const showGrid = useEditorStore((s) => s.showGrid);
+  const showIsometricGrid = useEditorStore((s) => s.showIsometricGrid);
   const tilemapMode = useEditorStore((s) => s.tilemapMode);
   const toggleTilemapMode = useEditorStore((s) => s.toggleTilemapMode);
   const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
@@ -825,6 +826,14 @@ export const CanvasViewport: React.FC = () => {
               </span>
             </>
           )}
+          {showIsometricGrid && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span className="pf-viewport__tag" data-testid="iso-grid-active-badge">
+                Iso 2:1
+              </span>
+            </>
+          )}
           {selectionRect && (
             <>
               <span className="pf-viewport__sep">•</span>
@@ -1149,6 +1158,39 @@ export const CanvasViewport: React.FC = () => {
               }}
               aria-hidden="true"
             />
+          )}
+
+          {showIsometricGrid && (
+            <svg
+              data-testid="pixel-isometric-grid-overlay"
+              width={displayWidth}
+              height={displayHeight}
+              viewBox={`0 0 ${displayWidth} ${displayHeight}`}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+                zIndex: 4,
+              }}
+              aria-hidden="true"
+            >
+              <defs>
+                <pattern
+                  id="pf-iso-grid-2-1"
+                  width={Math.max(8, scale * 4)}
+                  height={Math.max(4, scale * 2)}
+                  patternUnits="userSpaceOnUse"
+                >
+                  <path
+                    d={`M 0 ${Math.max(2, scale)} L ${Math.max(4, scale * 2)} 0 L ${Math.max(8, scale * 4)} ${Math.max(2, scale)} L ${Math.max(4, scale * 2)} ${Math.max(4, scale * 2)} Z`}
+                    fill="none"
+                    stroke="rgba(56, 189, 248, 0.42)"
+                    strokeWidth="1"
+                  />
+                </pattern>
+              </defs>
+              <rect width={displayWidth} height={displayHeight} fill="url(#pf-iso-grid-2-1)" />
+            </svg>
           )}
 
           {selectionRect && (

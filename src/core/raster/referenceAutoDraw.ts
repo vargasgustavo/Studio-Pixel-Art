@@ -29,6 +29,9 @@ export interface ReferenceDrawSettings {
   autoDrawOnImport: boolean;
   extractPaletteOnDraw: boolean;
   animatedOrder: ReferenceAutoDrawOrder;
+  stampScalePercent: number; // 25..100 (100 = quadro inteiro)
+  stampOffsetXPercent: number; // 0..100 (50 = centro)
+  stampOffsetYPercent: number; // 0..100 (50 = centro)
 }
 
 export interface ReferenceAutoDrawProgress {
@@ -67,6 +70,9 @@ export const DEFAULT_REFERENCE_DRAW_SETTINGS: ReferenceDrawSettings = {
   autoDrawOnImport: false,
   extractPaletteOnDraw: false,
   animatedOrder: 'artistic',
+  stampScalePercent: 100,
+  stampOffsetXPercent: 50,
+  stampOffsetYPercent: 50,
 };
 
 export const IDLE_REFERENCE_AUTO_DRAW_PROGRESS: ReferenceAutoDrawProgress = {

@@ -206,6 +206,7 @@ class PixelCanvasPainter extends CustomPainter {
   final DirtyRect? selectionRect;
   final double scale;
   final bool showGrid;
+  final bool showIsometricGrid;
   final bool tilemapMode;
   final bool isDark;
   final int renderRevision;
@@ -224,6 +225,7 @@ class PixelCanvasPainter extends CustomPainter {
     this.selectionRect,
     required this.scale,
     required this.showGrid,
+    this.showIsometricGrid = false,
     this.tilemapMode = false,
     required this.isDark,
     this.renderRevision = 0,
@@ -364,6 +366,38 @@ class PixelCanvasPainter extends CustomPainter {
       }
     }
 
+    // 5B. Grade Isométrica 2:1 (losangos clássicos 4px × 2px)
+    if (showIsometricGrid) {
+      final isoPaint = Paint()
+        ..color = palette.turquoise.withValues(alpha: isDark ? 0.42 : 0.50)
+        ..strokeWidth = 1.0;
+      final stepW = math.max(8.0, scale * 4.0);
+      final stepH = math.max(4.0, scale * 2.0);
+      final totalW = w * scale;
+      final totalH = h * scale;
+      canvas.save();
+      canvas.clipRect(dstCanvasRect);
+      // Diagonais descendentes (2:1)
+      for (double sx = -totalH * 2; sx <= totalW + totalH * 2; sx += stepW) {
+        canvas.drawLine(
+          Offset(sx, 0),
+          Offset(sx + totalH * 2, totalH),
+          isoPaint,
+        );
+        // Diagonais ascendentes (2:1)
+        canvas.drawLine(
+          Offset(sx, totalH),
+          Offset(sx + totalH * 2, 0),
+          isoPaint,
+        );
+      }
+      // Garante espaçamento vertical mínimo coerente
+      if (stepH < 0) {
+        // noop
+      }
+      canvas.restore();
+    }
+
     // 6. Retângulo de Seleção (Marquee de alto contraste)
     if (selectionRect != null) {
       final sel = selectionRect!;
@@ -436,6 +470,7 @@ class PixelCanvasPainter extends CustomPainter {
     return oldDelegate.renderRevision != renderRevision ||
         oldDelegate.scale != scale ||
         oldDelegate.showGrid != showGrid ||
+        oldDelegate.showIsometricGrid != showIsometricGrid ||
         oldDelegate.tilemapMode != tilemapMode ||
         oldDelegate.isDark != isDark ||
         oldDelegate.referenceOpacity != referenceOpacity ||

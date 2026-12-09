@@ -17,7 +17,13 @@ import {
   replaceColorInBuffer,
 } from '../../core/palettes/paletteFormats';
 import { floodFillIterative } from '../../core/raster/algorithms';
-import { filterPixelPerfectPath, sampleLinePoints } from '../../core/raster/proTools';
+import {
+  computeShadedColor,
+  filterPixelPerfectPath,
+  sampleLinePoints,
+  shouldPaintDitherPixel,
+  stampCustomBrush,
+} from '../../core/raster/proTools';
 import {
   computeAspectLockedCropRect,
   convertImageBufferToPixelArt,
@@ -37,10 +43,12 @@ import {
 } from '../../core/raster/pixelBuffer';
 import {
   applyAutoOutline,
+  computeSymmetryPoints,
   flipBufferHorizontal,
   flipBufferVertical,
   rotateBuffer90,
   selectBoundsByColor,
+  selectMagicWandConnected,
   translateBufferRegion,
 } from '../../core/raster/transforms';
 import { TOOL_DEFINITIONS, type ThemeMode } from '../../core/types';
@@ -53,6 +61,7 @@ import {
   paintSymmetricalSegment,
   recompositeCurrentFrame,
   resolveTargetColor,
+  syncLinkedLayerAcrossFrames,
 } from '../editorRuntime';
 import type { EditorSliceCreator, EditorState } from './types';
 
@@ -72,6 +81,9 @@ export type DrawingToolsActions = Pick<
   | 'closeGuidedTour'
   | 'setActiveTool'
   | 'setBrushSize'
+  | 'setBrushInkMode'
+  | 'captureSelectionAsCustomBrush'
+  | 'clearCustomBrush'
   | 'setPixelPerfect'
   | 'togglePixelPerfect'
   | 'setShapeFilled'
@@ -104,6 +116,7 @@ export type DrawingToolsActions = Pick<
   | 'setPan'
   | 'panBy'
   | 'toggleGrid'
+  | 'toggleIsometricGrid'
   | 'toggleTilemapMode'
   | 'toggleOnionSkin'
   | 'setOnionSkinConfig'
@@ -330,6 +343,64 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     set({
       brushSize: clamped,
       statusMessage: `Tamanho do pincel: ${clamped}px (Atalhos: [ e ]).`,
+    });
+  },
+
+  setBrushInkMode: (mode) => {
+    const labels: Record<typeof mode, string> = {
+      normal: 'Tinta Normal',
+      shade_lighten: 'Luz & Sombra — Clarear (Rampa + Hue-Shift)',
+      shade_darken: 'Luz & Sombra — Escurecer (Rampa + Hue-Shift)',
+      dither_50: 'Pincel Dither 50% (Xadrez)',
+      dither_25: 'Pincel Dither 25% (Bayer 4×4)',
+      dither_75: 'Pincel Dither 75% (Bayer 4×4)',
+    };
+    set({
+      brushInkMode: mode,
+      statusMessage: `Modo de tinta: ${labels[mode]}.`,
+    });
+  },
+
+  captureSelectionAsCustomBrush: () => {
+    const state = get();
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const rect = state.selectionRect ?? {
+      x: 0,
+      y: 0,
+      width: activeCel.buffer.width,
+      height: activeCel.buffer.height,
+    };
+    const subBytes = extractSubBuffer(activeCel.buffer, rect);
+    let hasOpaque = false;
+    for (let i = 3; i < subBytes.length; i += 4) {
+      if (subBytes[i]! > 0) {
+        hasOpaque = true;
+        break;
+      }
+    }
+    if (!hasOpaque) {
+      set({
+        statusMessage: 'A região selecionada está vazia — desenhe algo antes de criar o Carimbo.',
+      });
+      return false;
+    }
+    const sub = createPixelBuffer(rect.width, rect.height, subBytes);
+    editorRuntime.customBrushBuffer = sub;
+    set({
+      hasCustomBrush: true,
+      customBrushSize: { width: sub.width, height: sub.height },
+      activeTool: 'pencil',
+      statusMessage: `Carimbo personalizado capturado (${sub.width}×${sub.height}px)! Pinte no canvas com o Lápis.`,
+    });
+    return true;
+  },
+
+  clearCustomBrush: () => {
+    editorRuntime.customBrushBuffer = null;
+    set({
+      hasCustomBrush: false,
+      customBrushSize: null,
+      statusMessage: 'Carimbo personalizado limpo — voltando ao Lápis padrão.',
     });
   },
 
@@ -1142,6 +1213,14 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       statusMessage: !state.showGrid ? 'Grade de pixels ativada.' : 'Grade de pixels ocultada.',
     })),
 
+  toggleIsometricGrid: () =>
+    set((state) => ({
+      showIsometricGrid: !state.showIsometricGrid,
+      statusMessage: !state.showIsometricGrid
+        ? 'Grade Isométrica 2:1 ativada — ideal para cenários e RPG tático!'
+        : 'Grade Isométrica 2:1 desativada.',
+    })),
+
   toggleTilemapMode: () =>
     set((state) => ({
       tilemapMode: !state.tilemapMode,
@@ -1198,6 +1277,18 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       return;
     }
 
+    // Varinha Mágica: seleciona região conectada de pixels da mesma cor (BFS 4-conectado)
+    if (state.activeTool === 'magic_wand') {
+      const rect = selectMagicWandConnected(activeCel.buffer, px, py);
+      set({
+        selectionRect: rect,
+        statusMessage: rect
+          ? `Varinha Mágica: área conectada selecionada (${rect.width}×${rect.height}px em ${rect.x},${rect.y}).`
+          : 'Varinha Mágica: nenhum pixel opaco encontrado nesse ponto.',
+      });
+      return;
+    }
+
     const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
     if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
       set({
@@ -1238,6 +1329,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             patch: { rect: dirty, before: beforePatch, after: afterPatch },
           })
         );
+        syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
         recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
         set((prev) => ({
           isDirty: true,
@@ -1253,14 +1345,103 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     if (state.activeTool === 'pencil' || state.activeTool === 'eraser') {
       editorRuntime.strokeBeforeBuffer = clonePixelBuffer(activeCel.buffer);
       editorRuntime.strokeRawPoints = [{ x: px, y: py }];
-      const dirty = paintSymmetricalPoint(
-        activeCel.buffer,
-        px,
-        py,
-        state.brushSize,
-        targetColor,
-        state.symmetryMode
-      );
+      editorRuntime.strokeShadedPixels.clear();
+      const activePal =
+        state.palettes.find((p) => p.id === state.activePaletteId)?.colors ?? [];
+
+      const paintSpecialPoint = (cx: number, cy: number): DirtyRect | null => {
+        if (state.activeTool === 'pencil' && editorRuntime.customBrushBuffer) {
+          const pts = computeSymmetryPoints(
+            cx,
+            cy,
+            activeCel.buffer.width,
+            activeCel.buffer.height,
+            state.symmetryMode
+          );
+          let acc: DirtyRect | null = null;
+          for (const pt of pts) {
+            acc = mergeDirtyRects(
+              acc,
+              stampCustomBrush(activeCel.buffer, editorRuntime.customBrushBuffer, pt.x, pt.y)
+            );
+          }
+          return acc;
+        }
+        if (
+          state.activeTool === 'pencil' &&
+          (state.brushInkMode === 'shade_lighten' || state.brushInkMode === 'shade_darken')
+        ) {
+          const dir = state.brushInkMode === 'shade_lighten' ? 'lighten' : 'darken';
+          const pts = computeSymmetryPoints(
+            cx,
+            cy,
+            activeCel.buffer.width,
+            activeCel.buffer.height,
+            state.symmetryMode
+          );
+          const half = Math.floor(state.brushSize / 2);
+          let acc: DirtyRect | null = null;
+          for (const pt of pts) {
+            for (let oy = -half; oy < state.brushSize - half; oy++) {
+              for (let ox = -half; ox < state.brushSize - half; ox++) {
+                const dx = pt.x + ox;
+                const dy = pt.y + oy;
+                if (!isWithinBounds(activeCel.buffer, dx, dy)) continue;
+                const key = `${dx},${dy}`;
+                if (editorRuntime.strokeShadedPixels.has(key)) continue;
+                const current = getPixel(activeCel.buffer, dx, dy);
+                if (current.a === 0) continue;
+                editorRuntime.strokeShadedPixels.add(key);
+                const shaded = computeShadedColor(current, dir, activePal, true);
+                acc = mergeDirtyRects(acc, setPixel(activeCel.buffer, dx, dy, shaded));
+              }
+            }
+          }
+          return acc;
+        }
+        if (
+          state.activeTool === 'pencil' &&
+          (state.brushInkMode === 'dither_50' ||
+            state.brushInkMode === 'dither_25' ||
+            state.brushInkMode === 'dither_75')
+        ) {
+          const pts = computeSymmetryPoints(
+            cx,
+            cy,
+            activeCel.buffer.width,
+            activeCel.buffer.height,
+            state.symmetryMode
+          );
+          const half = Math.floor(state.brushSize / 2);
+          const altColor = button === 'secondary' ? state.primaryColor : state.secondaryColor;
+          let acc: DirtyRect | null = null;
+          for (const pt of pts) {
+            for (let oy = -half; oy < state.brushSize - half; oy++) {
+              for (let ox = -half; ox < state.brushSize - half; ox++) {
+                const dx = pt.x + ox;
+                const dy = pt.y + oy;
+                if (!isWithinBounds(activeCel.buffer, dx, dy)) continue;
+                const usePrimary = shouldPaintDitherPixel(dx, dy, state.brushInkMode);
+                acc = mergeDirtyRects(
+                  acc,
+                  setPixel(activeCel.buffer, dx, dy, usePrimary ? targetColor : altColor)
+                );
+              }
+            }
+          }
+          return acc;
+        }
+        return paintSymmetricalPoint(
+          activeCel.buffer,
+          cx,
+          cy,
+          state.brushSize,
+          targetColor,
+          state.symmetryMode
+        );
+      };
+
+      const dirty = paintSpecialPoint(px, py);
 
       editorRuntime.strokeAccumulatedDirty = dirty;
       if (dirty) {
@@ -1345,7 +1526,75 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       const fromPt = state.lastStrokePoint ?? state.interactionStart;
       let dirty: DirtyRect | null = null;
 
-      if (
+      const isSpecialPencil =
+        state.activeTool === 'pencil' &&
+        (Boolean(editorRuntime.customBrushBuffer) || state.brushInkMode !== 'normal');
+
+      if (isSpecialPencil) {
+        const segPts = sampleLinePoints(fromPt.x, fromPt.y, px, py);
+        const activePal =
+          state.palettes.find((p) => p.id === state.activePaletteId)?.colors ?? [];
+        const half = Math.floor(state.brushSize / 2);
+        const altColor =
+          state.activePointerButton === 'secondary' ? state.primaryColor : state.secondaryColor;
+        for (const sp of segPts) {
+          const symPts = computeSymmetryPoints(
+            sp.x,
+            sp.y,
+            activeCel.buffer.width,
+            activeCel.buffer.height,
+            state.symmetryMode
+          );
+          for (const pt of symPts) {
+            if (editorRuntime.customBrushBuffer) {
+              dirty = mergeDirtyRects(
+                dirty,
+                stampCustomBrush(activeCel.buffer, editorRuntime.customBrushBuffer, pt.x, pt.y)
+              );
+            } else if (
+              state.brushInkMode === 'shade_lighten' ||
+              state.brushInkMode === 'shade_darken'
+            ) {
+              const dir = state.brushInkMode === 'shade_lighten' ? 'lighten' : 'darken';
+              for (let oy = -half; oy < state.brushSize - half; oy++) {
+                for (let ox = -half; ox < state.brushSize - half; ox++) {
+                  const dx = pt.x + ox;
+                  const dy = pt.y + oy;
+                  if (!isWithinBounds(activeCel.buffer, dx, dy)) continue;
+                  const key = `${dx},${dy}`;
+                  if (editorRuntime.strokeShadedPixels.has(key)) continue;
+                  const current = getPixel(activeCel.buffer, dx, dy);
+                  if (current.a === 0) continue;
+                  editorRuntime.strokeShadedPixels.add(key);
+                  const shaded = computeShadedColor(current, dir, activePal, true);
+                  dirty = mergeDirtyRects(dirty, setPixel(activeCel.buffer, dx, dy, shaded));
+                }
+              }
+            } else if (
+              state.brushInkMode === 'dither_50' ||
+              state.brushInkMode === 'dither_25' ||
+              state.brushInkMode === 'dither_75'
+            ) {
+              for (let oy = -half; oy < state.brushSize - half; oy++) {
+                for (let ox = -half; ox < state.brushSize - half; ox++) {
+                  const dx = pt.x + ox;
+                  const dy = pt.y + oy;
+                  if (!isWithinBounds(activeCel.buffer, dx, dy)) continue;
+                  const usePrimary = shouldPaintDitherPixel(dx, dy, state.brushInkMode);
+                  dirty = mergeDirtyRects(
+                    dirty,
+                    setPixel(activeCel.buffer, dx, dy, usePrimary ? targetColor : altColor)
+                  );
+                }
+              }
+            }
+          }
+        }
+        editorRuntime.strokeAccumulatedDirty = mergeDirtyRects(
+          editorRuntime.strokeAccumulatedDirty,
+          dirty
+        );
+      } else if (
         state.activeTool === 'pencil' &&
         state.pixelPerfect &&
         state.brushSize === 1 &&
@@ -1495,6 +1744,10 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       }
       editorRuntime.strokeBeforeBuffer = null;
       editorRuntime.strokeAccumulatedDirty = null;
+      editorRuntime.strokeShadedPixels.clear();
+      if (hadDirty) {
+        syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+      }
       if (hadDirty && state.onionSkinConfig.enabled) {
         recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
       }
@@ -1546,6 +1799,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             patch: { rect: dirty, before: beforePatch, after: afterPatch },
           })
         );
+        syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
         recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
       }
 

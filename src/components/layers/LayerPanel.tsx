@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   GitMerge,
+  Link2,
   Lock,
   Plus,
   Trash2,
@@ -26,6 +27,7 @@ export const LayerPanel: React.FC = () => {
   const mergeLayerDown = useEditorStore((s) => s.mergeLayerDown);
   const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
   const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
+  const toggleLayerLinked = useEditorStore((s) => s.toggleLayerLinked);
   const setLayerOpacity = useEditorStore((s) => s.setLayerOpacity);
   const setLayerBlendMode = useEditorStore((s) => s.setLayerBlendMode);
   const renameLayer = useEditorStore((s) => s.renameLayer);
@@ -198,6 +200,33 @@ export const LayerPanel: React.FC = () => {
                 title={layer.locked ? 'Bloqueada' : 'Desbloqueada'}
               >
                 {layer.locked ? <Lock size={13} /> : <Unlock size={13} />}
+              </button>
+
+              <button
+                type="button"
+                className="pf-layer-toggle"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleLayerLinked(layer.id);
+                }}
+                aria-pressed={Boolean(layer.linkedAcrossFrames)}
+                aria-label={
+                  layer.linkedAcrossFrames
+                    ? `Desvincular células de ${layer.name}`
+                    : `Vincular células de ${layer.name} entre frames`
+                }
+                title={
+                  layer.linkedAcrossFrames
+                    ? 'Células Vinculadas (Linked Cels ATIVO): edições sincronizam em todos os frames'
+                    : 'Vincular Células entre todos os frames (ideal para cenários/fundos fixos)'
+                }
+                data-testid={`layer-link-btn-${layer.id}`}
+                style={{
+                  color: layer.linkedAcrossFrames ? 'var(--pf-accent)' : undefined,
+                  opacity: layer.linkedAcrossFrames ? 1 : 0.55,
+                }}
+              >
+                <Link2 size={13} />
               </button>
 
               {isEditing ? (

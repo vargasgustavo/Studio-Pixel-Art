@@ -942,6 +942,79 @@ export const ImageReferenceCard: React.FC = () => {
                 </label>
               </div>
 
+              {/* Modo Carimbo Livre (Stamp & Fit — Escala e Posição X/Y) */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  padding: '5px 7px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--pf-bg-panel)',
+                  border: '1px solid var(--pf-border)',
+                }}
+                data-testid="reference-stamp-fit-controls"
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px' }}>
+                  <span style={{ fontWeight: 600, color: 'var(--pf-text-secondary)' }}>
+                    Carimbo Livre (Escala / Posição):
+                  </span>
+                  <strong style={{ color: 'var(--pf-accent)' }}>
+                    {referenceDrawSettings.stampScalePercent}% ({referenceDrawSettings.stampOffsetXPercent}%, {referenceDrawSettings.stampOffsetYPercent}%)
+                  </strong>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '5px' }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '9px' }}>
+                    <span>Escala: {referenceDrawSettings.stampScalePercent}%</span>
+                    <input
+                      type="range"
+                      min={25}
+                      max={100}
+                      step={5}
+                      value={referenceDrawSettings.stampScalePercent}
+                      onChange={(e) =>
+                        updateReferenceDrawSettings({ stampScalePercent: Number(e.target.value) })
+                      }
+                      className="pf-slider"
+                      aria-label="Escala do carimbo de referência"
+                      data-testid="ref-stamp-scale-slider"
+                    />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '9px' }}>
+                    <span>Pos X: {referenceDrawSettings.stampOffsetXPercent}%</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={referenceDrawSettings.stampOffsetXPercent}
+                      onChange={(e) =>
+                        updateReferenceDrawSettings({ stampOffsetXPercent: Number(e.target.value) })
+                      }
+                      className="pf-slider"
+                      aria-label="Posição horizontal do carimbo de referência"
+                      data-testid="ref-stamp-x-slider"
+                    />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '9px' }}>
+                    <span>Pos Y: {referenceDrawSettings.stampOffsetYPercent}%</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={referenceDrawSettings.stampOffsetYPercent}
+                      onChange={(e) =>
+                        updateReferenceDrawSettings({ stampOffsetYPercent: Number(e.target.value) })
+                      }
+                      className="pf-slider"
+                      aria-label="Posição vertical do carimbo de referência"
+                      data-testid="ref-stamp-y-slider"
+                    />
+                  </label>
+                </div>
+              </div>
+
               {/* Ordem do Auto-Desenho Animado */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                 <span style={{ fontSize: '9.5px', color: 'var(--pf-text-secondary)' }}>

@@ -108,17 +108,38 @@ export const editorRuntime = {
   overlayPixelBuffer: createPixelBuffer(32, 32) as PixelBuffer,
   copiedCelClipboard: null as PixelBuffer | null,
   selectionPixelClipboard: null as PixelBuffer | null,
+  customBrushBuffer: null as PixelBuffer | null,
   assistantPreviewBuffer: null as PixelBuffer | null,
   commandHistory: new CommandHistory({ maxEntries: 100, maxBytes: 64 * 1024 * 1024 }),
   strokeBeforeBuffer: null as PixelBuffer | null,
   strokeAccumulatedDirty: null as DirtyRect | null,
   strokeRawPoints: [] as Point2D[],
+  strokeShadedPixels: new Set<string>(),
   savedCommandId: null as string | null,
   editSequence: 0,
   savedSequence: 0,
 };
 
 getOrCreateCel(editorRuntime.currentDocument, 'layer-1', 'frame-1');
+
+/**
+ * Se a camada estiver marcada como Vinculada (Linked Cels), replica o buffer
+ * do frame de origem para todos os demais frames da animação.
+ */
+export function syncLinkedLayerAcrossFrames(layerId: string, sourceFrameId: string): boolean {
+  const doc = editorRuntime.currentDocument;
+  const layer = doc.layers.find((l) => l.id === layerId);
+  if (!layer?.linkedAcrossFrames) return false;
+  const sourceCel = getOrCreateCel(doc, layerId, sourceFrameId);
+  for (const frame of doc.frames) {
+    if (frame.id === sourceFrameId) continue;
+    const dstCel = getOrCreateCel(doc, layerId, frame.id);
+    if (dstCel.buffer.data.length === sourceCel.buffer.data.length) {
+      dstCel.buffer.data.set(sourceCel.buffer.data);
+    }
+  }
+  return true;
+}
 compositeFrameLayers(
   editorRuntime.currentDocument,
   'frame-1',

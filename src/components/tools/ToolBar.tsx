@@ -15,8 +15,11 @@ import {
   RotateCw,
   Shield,
   Square,
+  Stamp,
+  Wand2,
 } from 'lucide-react';
 import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
+import type { BrushInkMode } from '../../core/raster/proTools';
 import type { SymmetryMode } from '../../core/raster/transforms';
 import { TOOL_DEFINITIONS, type ToolId } from '../../core/types';
 import { useEditorStore } from '../../store/editorStore';
@@ -30,20 +33,42 @@ const TOOL_ICON_MAP: Record<ToolId, React.ReactNode> = {
   rectangle: <Square size={17} />,
   ellipse: <Circle size={17} />,
   select_rect: <BoxSelect size={17} />,
+  magic_wand: <Wand2 size={17} />,
   move: <Move size={17} />,
 };
 
-const SYMMETRY_CYCLE: readonly SymmetryMode[] = ['none', 'horizontal', 'vertical', 'both'];
+const SYMMETRY_CYCLE: readonly SymmetryMode[] = [
+  'none',
+  'horizontal',
+  'vertical',
+  'both',
+  'radial4',
+  'radial8',
+];
 const SYMMETRY_LABELS: Record<SymmetryMode, string> = {
   none: 'Off',
   horizontal: 'SimH',
   vertical: 'SimV',
   both: 'SimHV',
+  radial4: 'Rad4',
+  radial8: 'Rad8',
 };
+
+const INK_MODES: { id: BrushInkMode; label: string; title: string }[] = [
+  { id: 'normal', label: 'Normal', title: 'Tinta padrão do Lápis' },
+  { id: 'shade_lighten', label: 'Luz +', title: 'Shading Brush: clareia pela rampa / Hue-Shift quente' },
+  { id: 'shade_darken', label: 'Somb -', title: 'Shading Brush: escurece pela rampa / Hue-Shift frio' },
+  { id: 'dither_50', label: 'Dith 50', title: 'Pincel de Dithering 50% (Xadrez entre Primária e Secundária)' },
+  { id: 'dither_25', label: 'Dith 25', title: 'Pincel de Dithering 25% (Bayer 4×4)' },
+  { id: 'dither_75', label: 'Dith 75', title: 'Pincel de Dithering 75% (Bayer 4×4)' },
+];
 
 export const ToolBar: React.FC = () => {
   const activeTool = useEditorStore((s) => s.activeTool);
   const brushSize = useEditorStore((s) => s.brushSize);
+  const brushInkMode = useEditorStore((s) => s.brushInkMode);
+  const hasCustomBrush = useEditorStore((s) => s.hasCustomBrush);
+  const customBrushSize = useEditorStore((s) => s.customBrushSize);
   const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
@@ -53,6 +78,9 @@ export const ToolBar: React.FC = () => {
 
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
   const setBrushSize = useEditorStore((s) => s.setBrushSize);
+  const setBrushInkMode = useEditorStore((s) => s.setBrushInkMode);
+  const captureSelectionAsCustomBrush = useEditorStore((s) => s.captureSelectionAsCustomBrush);
+  const clearCustomBrush = useEditorStore((s) => s.clearCustomBrush);
   const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
   const setShapeFilled = useEditorStore((s) => s.setShapeFilled);
   const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
@@ -146,6 +174,39 @@ export const ToolBar: React.FC = () => {
           title="Lápis Pixel Perfect [Alt+P]: remove pixels duplos em L automaticamente em traços 1px"
         >
           {pixelPerfect ? 'PP: ON' : 'Pixel Perf'}
+        </button>
+
+        <select
+          className="pf-select"
+          aria-label="Modo de tinta do pincel (Normal, Luz/Sombra, Dither)"
+          data-testid="brush-ink-mode-select"
+          value={brushInkMode}
+          onChange={(e) => setBrushInkMode(e.target.value as BrushInkMode)}
+          style={{ width: '100%', marginTop: '4px', fontSize: '9.5px', padding: '2px 3px' }}
+          title="Modo de Tinta: Normal, Luz +, Sombra -, Dither 50% / 25% / 75%"
+        >
+          {INK_MODES.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          className={`pf-brush-btn ${hasCustomBrush ? 'pf-brush-btn--active' : ''}`}
+          style={{ width: '100%', marginTop: '4px', fontSize: '9px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}
+          onClick={hasCustomBrush ? clearCustomBrush : captureSelectionAsCustomBrush}
+          aria-pressed={hasCustomBrush}
+          data-testid="custom-brush-btn"
+          title={
+            hasCustomBrush
+              ? `Carimbo ativo (${customBrushSize?.width ?? 0}×${customBrushSize?.height ?? 0}px) — clique para voltar ao Lápis`
+              : 'Capturar área selecionada (ou camada) como Pincel Carimbo'
+          }
+        >
+          <Stamp size={10} />
+          <span>{hasCustomBrush ? 'Carimbo ON' : 'Carimbo'}</span>
         </button>
       </div>
 

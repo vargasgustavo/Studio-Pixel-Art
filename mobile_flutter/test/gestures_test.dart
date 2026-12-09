@@ -130,6 +130,8 @@ void main() {
       expect(find.byKey(const Key('btn-mobile-export-spritesheet-godot')), findsOneWidget);
       expect(find.byKey(const Key('btn-mobile-export-ase')), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const Key('btn-mobile-export-gif')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('btn-mobile-export-gif')));
       await tester.pump();
       expect(ctrl.statusMessage.contains('GIF89a'), isTrue);

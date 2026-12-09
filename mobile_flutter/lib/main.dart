@@ -112,7 +112,7 @@ class _PixelForgeMobileAppState extends State<PixelForgeMobileApp> {
     );
 
     return MaterialApp(
-      title: 'PixelForge Studio Mobile',
+      title: 'Studio Pixel Art',
       debugShowCheckedModeBanner: false,
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
       theme: themeData,
@@ -308,6 +308,10 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
               c.toggleTilemapMode();
               return KeyEventResult.handled;
             }
+            if (key == LogicalKeyboardKey.keyI) {
+              c.toggleIsometricGrid();
+              return KeyEventResult.handled;
+            }
             if (key == LogicalKeyboardKey.keyA && c.hasReferenceImage) {
               if (shiftPressed) {
                 c.startAnimatedReferenceAutoDraw();
@@ -384,6 +388,10 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
           }
           if (key == LogicalKeyboardKey.keyM) {
             c.setActiveTool(MobileToolId.selectRect);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyW) {
+            c.setActiveTool(MobileToolId.magicWand);
             return KeyEventResult.handled;
           }
           if (key == LogicalKeyboardKey.keyV) {

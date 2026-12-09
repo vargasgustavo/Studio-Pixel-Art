@@ -369,4 +369,113 @@ class PngSpritesheetExporter {
       metadataJson: const JsonEncoder.withIndent('  ').convert(metadata),
     );
   }
+
+  static int _readU32BE(Uint8List data, int offset) =>
+      ((data[offset] & 0xff) << 24) |
+      ((data[offset + 1] & 0xff) << 16) |
+      ((data[offset + 2] & 0xff) << 8) |
+      (data[offset + 3] & 0xff);
+
+  static int _paeth(int a, int b, int c) {
+    final p = a + b - c;
+    final pa = (p - a).abs();
+    final pb = (p - b).abs();
+    final pc = (p - c).abs();
+    if (pa <= pb && pa <= pc) return a;
+    if (pb <= pc) return b;
+    return c;
+  }
+
+  /// Decodifica PNG 8-bit (RGB, RGBA, Grayscale ou Grayscale+Alpha) para PixelBuffer RGBA.
+  static PixelBuffer decodePngRgba(Uint8List pngBytes) {
+    if (pngBytes.length < 33) {
+      throw const FormatException('PNG truncado ou inválido.');
+    }
+    for (int i = 0; i < 8; i++) {
+      if (pngBytes[i] != pngSignature[i]) {
+        throw const FormatException('Assinatura PNG inválida.');
+      }
+    }
+
+    int offset = 8;
+    int width = 0;
+    int height = 0;
+    int bitDepth = 8;
+    int colorType = 6;
+    final idatBytes = <int>[];
+
+    while (offset + 12 <= pngBytes.length) {
+      final length = _readU32BE(pngBytes, offset);
+      final type = String.fromCharCodes(pngBytes.sublist(offset + 4, offset + 8));
+      final dataStart = offset + 8;
+      final dataEnd = dataStart + length;
+      if (dataEnd + 4 > pngBytes.length) break;
+
+      if (type == 'IHDR' && length >= 13) {
+        width = _readU32BE(pngBytes, dataStart);
+        height = _readU32BE(pngBytes, dataStart + 4);
+        bitDepth = pngBytes[dataStart + 8];
+        colorType = pngBytes[dataStart + 9];
+      } else if (type == 'IDAT') {
+        idatBytes.addAll(pngBytes.sublist(dataStart, dataEnd));
+      } else if (type == 'IEND') {
+        break;
+      }
+      offset = dataEnd + 4;
+    }
+
+    if (width <= 0 || height <= 0 || bitDepth != 8) {
+      throw FormatException('PNG não suportado ($width×$height, ${bitDepth}bit).');
+    }
+
+    final bpp = switch (colorType) {
+      6 => 4,
+      2 => 3,
+      4 => 2,
+      0 => 1,
+      _ => throw FormatException('Tipo de cor PNG não suportado: $colorType.'),
+    };
+
+    final inflated = Uint8List.fromList(zlib.decode(idatBytes));
+    final stride = width * bpp;
+    final raw = Uint8List(height * stride);
+
+    for (int y = 0; y < height; y++) {
+      final filterType = inflated[y * (stride + 1)];
+      final srcRow = y * (stride + 1) + 1;
+      final dstRow = y * stride;
+      for (int x = 0; x < stride; x++) {
+        final filt = inflated[srcRow + x];
+        final a = x >= bpp ? raw[dstRow + x - bpp] : 0;
+        final b = y > 0 ? raw[dstRow - stride + x] : 0;
+        final c = (x >= bpp && y > 0) ? raw[dstRow - stride + x - bpp] : 0;
+        final recon = switch (filterType) {
+          0 => filt,
+          1 => (filt + a) & 0xff,
+          2 => (filt + b) & 0xff,
+          3 => (filt + ((a + b) >> 1)) & 0xff,
+          4 => (filt + _paeth(a, b, c)) & 0xff,
+          _ => filt,
+        };
+        raw[dstRow + x] = recon;
+      }
+    }
+
+    final out = PixelBuffer(width, height);
+    for (int y = 0; y < height; y++) {
+      for (int x = 0; x < width; x++) {
+        final i = y * stride + x * bpp;
+        if (colorType == 6) {
+          out.setPixel(x, y, RGBA(raw[i], raw[i + 1], raw[i + 2], raw[i + 3]));
+        } else if (colorType == 2) {
+          out.setPixel(x, y, RGBA(raw[i], raw[i + 1], raw[i + 2], 255));
+        } else if (colorType == 4) {
+          out.setPixel(x, y, RGBA(raw[i], raw[i], raw[i], raw[i + 1]));
+        } else {
+          out.setPixel(x, y, RGBA(raw[i], raw[i], raw[i], 255));
+        }
+      }
+    }
+    return out;
+  }
 }

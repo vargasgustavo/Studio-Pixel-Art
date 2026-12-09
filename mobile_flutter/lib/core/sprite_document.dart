@@ -6,13 +6,14 @@ import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
 
 const String kPxForgeSupportedSchemaVersion = '2.0.0';
-const String kPxForgeAppVersion = '3.0.0';
+const String kPxForgeAppVersion = '3.1.0';
 
 class LayerModel {
   final String id;
   String name;
   bool visible;
   bool locked;
+  bool linkedAcrossFrames;
   int opacity; // 0..100
   String blendMode;
 
@@ -21,6 +22,7 @@ class LayerModel {
     required this.name,
     this.visible = true,
     this.locked = false,
+    this.linkedAcrossFrames = false,
     this.opacity = 100,
     this.blendMode = 'normal',
   });
@@ -30,6 +32,7 @@ class LayerModel {
         name: name,
         visible: visible,
         locked: locked,
+        linkedAcrossFrames: linkedAcrossFrames,
         opacity: opacity,
         blendMode: blendMode,
       );
@@ -39,6 +42,7 @@ class LayerModel {
         'name': name,
         'visible': visible,
         'locked': locked,
+        if (linkedAcrossFrames) 'linkedAcrossFrames': true,
         'opacity': opacity,
         'blendMode': blendMode,
       };
@@ -48,6 +52,7 @@ class LayerModel {
         name: json['name'] as String,
         visible: (json['visible'] as bool?) ?? true,
         locked: (json['locked'] as bool?) ?? false,
+        linkedAcrossFrames: (json['linkedAcrossFrames'] as bool?) ?? false,
         opacity: ((json['opacity'] as num?) ?? 100).toInt().clamp(0, 100),
         blendMode: (json['blendMode'] as String?) ?? 'normal',
       );
@@ -166,7 +171,7 @@ class PalettePreset {
   PalettePreset({
     required this.id,
     required this.name,
-    this.author = 'PixelForge Studio',
+    this.author = 'Studio Pixel Art',
     this.license = 'CC0-1.0',
     required this.colors,
   });
@@ -505,6 +510,71 @@ final List<PalettePreset> kDefaultPalettes = [
       RGBA(215, 223, 236),
       RGBA(237, 242, 248),
       RGBA(255, 255, 255),
+    ],
+  ),
+  PalettePreset(
+    id: 'classic-pico8-16',
+    name: 'PICO-8 Clássica (16)',
+    colors: const [
+      RGBA(0, 0, 0), RGBA(29, 43, 83), RGBA(126, 37, 83), RGBA(0, 135, 81),
+      RGBA(171, 82, 54), RGBA(95, 87, 79), RGBA(194, 195, 199), RGBA(255, 241, 232),
+      RGBA(255, 0, 77), RGBA(255, 163, 0), RGBA(255, 236, 39), RGBA(0, 228, 54),
+      RGBA(41, 173, 255), RGBA(131, 118, 156), RGBA(255, 119, 168), RGBA(255, 204, 170),
+    ],
+  ),
+  PalettePreset(
+    id: 'classic-sweetie16',
+    name: 'Sweetie 16 (Clássica)',
+    colors: const [
+      RGBA(26, 28, 44), RGBA(93, 39, 93), RGBA(177, 62, 83), RGBA(239, 125, 87),
+      RGBA(255, 205, 117), RGBA(167, 240, 112), RGBA(56, 183, 100), RGBA(37, 113, 121),
+      RGBA(41, 54, 111), RGBA(59, 93, 201), RGBA(65, 166, 246), RGBA(115, 239, 247),
+      RGBA(244, 244, 244), RGBA(148, 176, 194), RGBA(86, 108, 134), RGBA(51, 60, 87),
+    ],
+  ),
+  PalettePreset(
+    id: 'classic-endesga32',
+    name: 'Endesga 32 (Lospec)',
+    colors: const [
+      RGBA(190, 74, 47), RGBA(215, 118, 67), RGBA(234, 212, 170), RGBA(228, 166, 114),
+      RGBA(184, 111, 80), RGBA(115, 62, 57), RGBA(62, 39, 49), RGBA(162, 38, 51),
+      RGBA(228, 59, 68), RGBA(247, 118, 34), RGBA(254, 174, 52), RGBA(254, 231, 97),
+      RGBA(99, 199, 77), RGBA(62, 137, 72), RGBA(38, 92, 66), RGBA(25, 60, 62),
+      RGBA(18, 78, 137), RGBA(0, 153, 219), RGBA(44, 232, 245), RGBA(255, 255, 255),
+      RGBA(192, 203, 220), RGBA(139, 155, 180), RGBA(90, 105, 136), RGBA(58, 68, 102),
+      RGBA(38, 43, 68), RGBA(24, 20, 37), RGBA(255, 0, 68), RGBA(104, 56, 108),
+      RGBA(181, 80, 136), RGBA(246, 117, 122), RGBA(232, 183, 150), RGBA(194, 133, 105),
+    ],
+  ),
+  PalettePreset(
+    id: 'classic-apollo',
+    name: 'Apollo 24 (Rampas)',
+    colors: const [
+      RGBA(23, 32, 56), RGBA(37, 58, 94), RGBA(60, 94, 139), RGBA(79, 143, 186), RGBA(115, 190, 211), RGBA(164, 221, 219),
+      RGBA(25, 51, 45), RGBA(37, 86, 46), RGBA(70, 130, 50), RGBA(117, 167, 67), RGBA(168, 202, 88), RGBA(208, 218, 145),
+      RGBA(77, 43, 50), RGBA(122, 72, 65), RGBA(173, 119, 87), RGBA(192, 148, 115), RGBA(215, 181, 148), RGBA(231, 213, 179),
+      RGBA(52, 28, 39), RGBA(96, 44, 44), RGBA(136, 75, 43), RGBA(190, 119, 43), RGBA(222, 158, 65), RGBA(232, 193, 112),
+    ],
+  ),
+  PalettePreset(
+    id: 'classic-gb-pocket',
+    name: 'GameBoy Pocket (4)',
+    colors: const [
+      RGBA(27, 38, 32), RGBA(74, 93, 82), RGBA(143, 160, 147), RGBA(213, 224, 213),
+    ],
+  ),
+  PalettePreset(
+    id: 'classic-resurrect32',
+    name: 'Resurrect 32 (Indie)',
+    colors: const [
+      RGBA(46, 34, 47), RGBA(62, 53, 70), RGBA(98, 85, 101), RGBA(150, 108, 108),
+      RGBA(171, 148, 122), RGBA(105, 79, 98), RGBA(127, 112, 138), RGBA(155, 171, 178),
+      RGBA(199, 220, 208), RGBA(255, 255, 255), RGBA(110, 39, 39), RGBA(179, 56, 49),
+      RGBA(234, 79, 54), RGBA(245, 125, 74), RGBA(174, 35, 52), RGBA(232, 59, 59),
+      RGBA(251, 107, 29), RGBA(247, 150, 23), RGBA(249, 194, 43), RGBA(122, 48, 69),
+      RGBA(158, 69, 57), RGBA(205, 104, 61), RGBA(230, 144, 78), RGBA(251, 185, 84),
+      RGBA(76, 62, 36), RGBA(103, 102, 51), RGBA(162, 169, 71), RGBA(213, 224, 75),
+      RGBA(30, 188, 115), RGBA(145, 219, 105), RGBA(77, 101, 180), RGBA(77, 155, 230),
     ],
   ),
 ];

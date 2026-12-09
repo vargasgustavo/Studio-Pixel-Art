@@ -23,7 +23,7 @@ import {
   importAsepriteBinary,
 } from '../../core/io/asepriteCodec';
 import { decodePng, encodePng } from '../../core/io/pngCodec';
-import { encodeAnimatedGif } from '../../core/io/gifCodec';
+import { decodeAnimatedGif, encodeAnimatedGif, type GifFrameInput } from '../../core/io/gifCodec';
 import {
   generatePngSequence,
   generateSpritesheet,
@@ -33,8 +33,22 @@ import {
   deserializePxForgeProject,
   serializePxForgeProject,
 } from '../../core/io/pxforgeFormat';
+import {
+  buildThumbnailDataUrl,
+  deleteGalleryProject,
+  duplicateGalleryProject,
+  upsertGalleryProject,
+  type ProjectGalleryItem,
+} from '../../core/recovery/projectGallery';
+import {
+  captureDocumentSnapshot as captureDocSnapForTimelapse,
+  restoreDocumentSnapshot,
+} from '../../core/document/spriteDocument';
 import { createPixelBuffer, getPixel, setPixel } from '../../core/raster/pixelBuffer';
-import { prepareBufferForScaledExport } from '../../core/raster/proTools';
+import {
+  prepareBufferForScaledExport,
+  sliceSpritesheetToFrames,
+} from '../../core/raster/proTools';
 import { DEFAULT_IMAGE_TO_PIXEL_OPTIONS } from '../../core/raster/imageReference';
 import type { LayerSummary } from '../../core/types';
 import {
@@ -83,6 +97,13 @@ export type ProjectPersistenceActions = Pick<
   | 'exportAnimatedGif'
   | 'exportSpritesheetBundle'
   | 'exportPngSequenceFiles'
+  | 'exportTimelapseGif'
+  | 'importAnimatedGifBytes'
+  | 'importSpritesheetPngBytes'
+  | 'saveCurrentToGallery'
+  | 'openProjectFromGallery'
+  | 'duplicateGalleryEntry'
+  | 'deleteGalleryEntry'
   | 'toggleFavoriteTemplate'
   | 'createProjectFromTemplate'
   | 'importPngBatch'
@@ -931,6 +952,290 @@ export const createProjectPersistenceSlice: EditorSliceCreator<ProjectPersistenc
       set({ statusMessage: `Erro ao exportar sequência PNG: ${msg}` });
       return { ok: false, error: msg };
     }
+  },
+
+  exportTimelapseGif: async (scale = 4, backgroundColor = null) => {
+    const state = get();
+    try {
+      const safeScale = Math.max(1, Math.min(16, Math.round(scale)));
+      const doc = editorRuntime.currentDocument;
+      const undoEntries = editorRuntime.commandHistory.getUndoEntries();
+
+      // Clona o documento atual em memória para reconstruir os passos sem alterar o estado vivo
+      const originalSnap = captureDocSnapForTimelapse(doc, state.activeLayerId, state.activeFrameId);
+      const tempDoc = createSpriteDocument({
+        name: doc.name,
+        width: doc.width,
+        height: doc.height,
+        paletteId: doc.activePaletteId,
+        initialLayers: doc.layers.map((l) => ({ ...l })),
+        initialFrames: doc.frames.map((f) => ({ ...f })),
+      });
+      restoreDocumentSnapshot(tempDoc, originalSnap);
+
+      const reversedFrames: GifFrameInput[] = [];
+      const captureComposite = (durationMs: number) => {
+        const comp = createPixelBuffer(tempDoc.width, tempDoc.height);
+        const fId = tempDoc.frames.some((f) => f.id === state.activeFrameId)
+          ? state.activeFrameId
+          : (tempDoc.frames[0]?.id ?? '');
+        if (fId) {
+          compositeFrameLayers(tempDoc, fId, comp);
+        }
+        const prepared =
+          safeScale > 1 || backgroundColor
+            ? prepareBufferForScaledExport(comp, safeScale, backgroundColor)
+            : comp;
+        reversedFrames.push({ buffer: prepared, durationMs });
+      };
+
+      // Estado final (com pausa de 700ms para admirar a arte pronta)
+      captureComposite(700);
+
+      // Volta pelo histórico até 39 passos anteriores (amostrando uniformemente se houver muitos)
+      const maxSteps = 39;
+      const stride = Math.max(1, Math.ceil(undoEntries.length / maxSteps));
+      for (let i = undoEntries.length - 1; i >= 0; i--) {
+        const cmd = undoEntries[i];
+        if (!cmd) continue;
+        try {
+          cmd.undo(tempDoc);
+          if (
+            tempDoc.width === doc.width &&
+            tempDoc.height === doc.height &&
+            (i === 0 || (undoEntries.length - i) % stride === 0)
+          ) {
+            captureComposite(120);
+          }
+        } catch {
+          break;
+        }
+      }
+
+      const timelapseFrames = reversedFrames.reverse();
+      const gifBytes = encodeAnimatedGif(timelapseFrames, true);
+      const targetPath = `${state.projectName}_timelapse_${safeScale}x.gif`;
+      const receipt = await exportGifNative(targetPath, gifBytes);
+
+      set({
+        statusMessage: `Timelapse GIF exportado (${timelapseFrames.length} etapas, ${safeScale}x): "${receipt.filePath}"!`,
+      });
+      return { ok: true, gifBytes, frameCount: timelapseFrames.length, filePath: receipt.filePath };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao gerar Timelapse GIF: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  importAnimatedGifBytes: (gifBytes, name = 'GIF_Importado') => {
+    const state = get();
+    try {
+      const decoded = decodeAnimatedGif(gifBytes);
+      const cleanName = name.replace(/\.gif$/i, '').trim() || 'GIF_Importado';
+      const layerId = nextUniqueId('layer-gif');
+      const frames = decoded.frames.map((fr, idx) => ({
+        id: nextUniqueId(`frame-gif-${idx}`),
+        index: idx,
+        durationMs: fr.durationMs,
+      }));
+
+      editorRuntime.currentDocument = createSpriteDocument({
+        name: cleanName,
+        width: decoded.width,
+        height: decoded.height,
+        paletteId: state.activePaletteId,
+        initialLayers: [
+          {
+            id: layerId,
+            name: 'GIF Animado',
+            visible: true,
+            locked: false,
+            opacity: 100,
+            blendMode: 'normal',
+          },
+        ],
+        initialFrames: frames,
+      });
+
+      decoded.frames.forEach((fr, idx) => {
+        const cel = getOrCreateCel(editorRuntime.currentDocument, layerId, frames[idx]!.id);
+        cel.buffer.data.set(fr.buffer.data);
+      });
+
+      const firstFrameId = frames[0]!.id;
+      editorRuntime.compositedFrameBuffer = createPixelBuffer(decoded.width, decoded.height);
+      editorRuntime.onionSkinBuffer = createPixelBuffer(decoded.width, decoded.height);
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(decoded.width, decoded.height);
+      editorRuntime.commandHistory.clear();
+      resetSavedStateTracking();
+      bumpEditSequence();
+      recompositeCurrentFrame(firstFrameId, state.onionSkinConfig);
+      const autoZoom = computeAutoFitZoomPercent(decoded.width, decoded.height);
+
+      set((prev) => ({
+        projectName: cleanName,
+        currentFilePath: null,
+        width: decoded.width,
+        height: decoded.height,
+        zoom: autoZoom,
+        pan: { x: 0, y: 0 },
+        layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+        activeLayerId: layerId,
+        frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+        activeFrameId: firstFrameId,
+        selectedFrameIds: [firstFrameId],
+        tags: [],
+        activeTagId: null,
+        selectionRect: null,
+        timelineVisible: true,
+        isDirty: true,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        validationInfo: computeLocalProjectValidation(
+          decoded.width,
+          decoded.height,
+          1,
+          frames.length
+        ),
+        statusMessage: `GIF "${cleanName}" importado com ${frames.length} frame(s) editáveis (${decoded.width}×${decoded.height}px)!`,
+      }));
+      return { ok: true, frameCount: frames.length };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao importar GIF: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  importSpritesheetPngBytes: (pngBytes, cols, rows, name = 'Spritesheet') => {
+    const state = get();
+    try {
+      const decoded = decodePng(pngBytes);
+      const sliced = sliceSpritesheetToFrames(decoded, cols, rows);
+      if (sliced.length === 0) {
+        return { ok: false, error: 'Nenhum frame encontrado ao fatiar Spritesheet.' };
+      }
+      const frameW = sliced[0]!.width;
+      const frameH = sliced[0]!.height;
+      const cleanName = name.replace(/\.png$/i, '').trim() || 'Spritesheet';
+      const layerId = nextUniqueId('layer-sheet');
+      const frames = sliced.map((_, idx) => ({
+        id: nextUniqueId(`frame-sheet-${idx}`),
+        index: idx,
+        durationMs: 110,
+      }));
+
+      editorRuntime.currentDocument = createSpriteDocument({
+        name: cleanName,
+        width: frameW,
+        height: frameH,
+        paletteId: state.activePaletteId,
+        initialLayers: [
+          {
+            id: layerId,
+            name: 'Spritesheet',
+            visible: true,
+            locked: false,
+            opacity: 100,
+            blendMode: 'normal',
+          },
+        ],
+        initialFrames: frames,
+      });
+
+      sliced.forEach((buf, idx) => {
+        const cel = getOrCreateCel(editorRuntime.currentDocument, layerId, frames[idx]!.id);
+        cel.buffer.data.set(buf.data);
+      });
+
+      const firstFrameId = frames[0]!.id;
+      editorRuntime.compositedFrameBuffer = createPixelBuffer(frameW, frameH);
+      editorRuntime.onionSkinBuffer = createPixelBuffer(frameW, frameH);
+      editorRuntime.overlayPixelBuffer = createPixelBuffer(frameW, frameH);
+      editorRuntime.commandHistory.clear();
+      resetSavedStateTracking();
+      bumpEditSequence();
+      recompositeCurrentFrame(firstFrameId, state.onionSkinConfig);
+      const autoZoom = computeAutoFitZoomPercent(frameW, frameH);
+
+      set((prev) => ({
+        projectName: cleanName,
+        currentFilePath: null,
+        width: frameW,
+        height: frameH,
+        zoom: autoZoom,
+        pan: { x: 0, y: 0 },
+        layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+        activeLayerId: layerId,
+        frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+        activeFrameId: firstFrameId,
+        selectedFrameIds: [firstFrameId],
+        tags: [],
+        activeTagId: null,
+        selectionRect: null,
+        timelineVisible: true,
+        isDirty: true,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        validationInfo: computeLocalProjectValidation(frameW, frameH, 1, frames.length),
+        statusMessage: `Spritesheet "${cleanName}" fatiado em ${frames.length} frames (${frameW}×${frameH}px)!`,
+      }));
+      return { ok: true, frameCount: frames.length };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ statusMessage: `Erro ao importar Spritesheet: ${msg}` });
+      return { ok: false, error: msg };
+    }
+  },
+
+  saveCurrentToGallery: () => {
+    const state = get();
+    const doc = editorRuntime.currentDocument;
+    doc.name = state.projectName;
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    const serializedPxForge = serializePxForgeProject(doc, state.palettes, {
+      referenceImage: state.referenceImage,
+    });
+    const entry: ProjectGalleryItem = {
+      id: `gal-${doc.id}`,
+      name: doc.name,
+      width: doc.width,
+      height: doc.height,
+      frameCount: doc.frames.length,
+      layerCount: doc.layers.length,
+      updatedAt: new Date().toISOString(),
+      thumbnailDataUrl: buildThumbnailDataUrl(editorRuntime.compositedFrameBuffer),
+      serializedPxForge,
+    };
+    const updated = upsertGalleryProject(entry);
+    set({
+      galleryProjects: updated,
+      statusMessage: `Projeto "${doc.name}" salvo na Galeria Visual (${updated.length} projeto(s))!`,
+    });
+    return entry;
+  },
+
+  openProjectFromGallery: (id) => {
+    const entry = get().galleryProjects.find((e) => e.id === id);
+    if (!entry) return { ok: false, error: 'Projeto não encontrado na galeria.' };
+    return get().openProjectFromContent(entry.serializedPxForge, `${entry.name}.pxforge`);
+  },
+
+  duplicateGalleryEntry: (id) => {
+    const updated = duplicateGalleryProject(id);
+    set({
+      galleryProjects: updated,
+      statusMessage: 'Cópia do projeto criada na Galeria Visual!',
+    });
+  },
+
+  deleteGalleryEntry: (id) => {
+    const updated = deleteGalleryProject(id);
+    set({
+      galleryProjects: updated,
+      statusMessage: 'Projeto removido da Galeria Visual.',
+    });
   },
 
   toggleFavoriteTemplate: (templateId) =>

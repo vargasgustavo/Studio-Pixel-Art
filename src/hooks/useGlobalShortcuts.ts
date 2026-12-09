@@ -2,7 +2,14 @@ import { useEffect } from 'react';
 import type { SymmetryMode } from '../core/raster/transforms';
 import { useEditorStore } from '../store/editorStore';
 
-const SYMMETRY_ORDER: readonly SymmetryMode[] = ['none', 'horizontal', 'vertical', 'both'];
+const SYMMETRY_ORDER: readonly SymmetryMode[] = [
+  'none',
+  'horizontal',
+  'vertical',
+  'both',
+  'radial4',
+  'radial8',
+];
 
 export function useGlobalShortcuts(): void {
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
@@ -248,6 +255,11 @@ export function useGlobalShortcuts(): void {
           useEditorStore.getState().toggleTilemapMode();
           return;
         }
+        if (lower === 'i') {
+          event.preventDefault();
+          useEditorStore.getState().toggleIsometricGrid();
+          return;
+        }
         if (lower === 'a') {
           event.preventDefault();
           const st = useEditorStore.getState();
@@ -432,6 +444,9 @@ export function useGlobalShortcuts(): void {
           break;
         case 'M':
           setActiveTool('select_rect');
+          break;
+        case 'W':
+          setActiveTool('magic_wand');
           break;
         case 'V':
           setActiveTool('move');

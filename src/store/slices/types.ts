@@ -31,7 +31,9 @@ import type {
   ReferenceDrawSettings,
 } from '../../core/raster/referenceAutoDraw';
 import type { DirtyRect, PixelBuffer } from '../../core/raster/pixelBuffer';
+import type { BrushInkMode } from '../../core/raster/proTools';
 import type { SymmetryMode } from '../../core/raster/transforms';
+import type { ProjectGalleryItem } from '../../core/recovery/projectGallery';
 import type {
   AutosaveSnapshotEntry,
   PerformanceBenchmarkResult,
@@ -105,6 +107,9 @@ export interface EditorState {
   activeTool: ToolId;
   brushSize: number;
   pixelPerfect: boolean;
+  brushInkMode: BrushInkMode;
+  hasCustomBrush: boolean;
+  customBrushSize: { width: number; height: number } | null;
   shapeFilled: boolean;
   symmetryMode: SymmetryMode;
   selectionRect: DirtyRect | null;
@@ -123,6 +128,7 @@ export interface EditorState {
   zoom: number;
   pan: Point2D;
   showGrid: boolean;
+  showIsometricGrid: boolean;
   tilemapMode: boolean;
   showOnionSkin: boolean;
   onionSkinConfig: OnionSkinConfig;
@@ -162,6 +168,7 @@ export interface EditorState {
   // Autosave, Recuperação e Qualidade (Fase 12)
   availableRecovery: AutosaveSnapshotEntry | null;
   lastBenchmark: PerformanceBenchmarkResult | null;
+  galleryProjects: ProjectGalleryItem[];
 
   // Conversor Imagem Real -> Pixel Art & Guia de Referência (Do Lado / Por Baixo)
   referenceImage: ReferenceImageState;
@@ -241,6 +248,9 @@ export interface EditorState {
   setBrushSize: (size: number) => void;
   setPixelPerfect: (enabled: boolean) => void;
   togglePixelPerfect: () => void;
+  setBrushInkMode: (mode: BrushInkMode) => void;
+  captureSelectionAsCustomBrush: () => boolean;
+  clearCustomBrush: () => void;
   setShapeFilled: (filled: boolean) => void;
   setSymmetryMode: (mode: SymmetryMode) => void;
   setPrimaryColor: (color: RGBA) => void;
@@ -282,6 +292,7 @@ export interface EditorState {
   setPan: (pan: Point2D) => void;
   panBy: (dx: number, dy: number) => void;
   toggleGrid: () => void;
+  toggleIsometricGrid: () => void;
   toggleTilemapMode: () => void;
   toggleOnionSkin: () => void;
   setOnionSkinConfig: (partial: Partial<OnionSkinConfig>) => void;
@@ -303,6 +314,7 @@ export interface EditorState {
   mergeLayerDown: (layerId: string) => boolean;
   toggleLayerVisibility: (layerId: string) => void;
   toggleLayerLock: (layerId: string) => void;
+  toggleLayerLinked: (layerId: string) => void;
   setLayerOpacity: (layerId: string, opacity: number) => void;
   setLayerBlendMode: (layerId: string, blendMode: LayerSummary['blendMode']) => void;
   renameLayer: (layerId: string, name: string) => void;
@@ -379,6 +391,24 @@ export interface EditorState {
     scale?: number,
     backgroundColor?: RGBA | null
   ) => Promise<{ ok: boolean; items?: PngSequenceItem[]; error?: string }>;
+  exportTimelapseGif: (
+    scale?: number,
+    backgroundColor?: RGBA | null
+  ) => Promise<{ ok: boolean; gifBytes?: Uint8Array; frameCount?: number; filePath?: string; error?: string }>;
+  importAnimatedGifBytes: (
+    gifBytes: Uint8Array,
+    name?: string
+  ) => { ok: boolean; frameCount?: number; error?: string };
+  importSpritesheetPngBytes: (
+    pngBytes: Uint8Array,
+    cols: number,
+    rows: number,
+    name?: string
+  ) => { ok: boolean; frameCount?: number; error?: string };
+  saveCurrentToGallery: () => ProjectGalleryItem;
+  openProjectFromGallery: (id: string) => { ok: boolean; error?: string };
+  duplicateGalleryEntry: (id: string) => void;
+  deleteGalleryEntry: (id: string) => void;
 
   // Ações de Gestão de Assets e Compatibilidade Aseprite (Fase 10)
   toggleFavoriteTemplate: (templateId: string) => void;

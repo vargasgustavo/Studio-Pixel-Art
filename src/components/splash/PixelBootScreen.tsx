@@ -386,7 +386,7 @@ export const PixelBootScreen: React.FC<PixelBootScreenProps> = ({
         >
           <div className="pf-boot-res-pill" data-testid="boot-resolution-badge">
             <Cpu size={11} />
-            <span>PIXELFORGE • v{appConfig.version}</span>
+            <span>STUDIO PIXEL ART • v{appConfig.version}</span>
           </div>
 
           <span

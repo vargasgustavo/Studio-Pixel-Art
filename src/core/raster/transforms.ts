@@ -11,10 +11,17 @@ import {
   type PixelBuffer,
 } from './pixelBuffer';
 
-export type SymmetryMode = 'none' | 'horizontal' | 'vertical' | 'both';
+export type SymmetryMode =
+  | 'none'
+  | 'horizontal'
+  | 'vertical'
+  | 'both'
+  | 'radial4'
+  | 'radial8';
 
 /**
- * Calcula todos os pontos espelhados segundo o modo de simetria ativo (RF-036).
+ * Calcula todos os pontos espelhados/rotacionados segundo o modo de simetria ativo
+ * (Horizontal, Vertical, 4x Espelho, Radial 4x e Mandala Radial 8x).
  */
 export function computeSymmetryPoints(
   x: number,
@@ -37,6 +44,36 @@ export function computeSymmetryPoints(
   }
   if (mode === 'both') {
     candidates.push({ x: mirrorX, y: mirrorY });
+  }
+
+  if (mode === 'radial4' || mode === 'radial8') {
+    const cx = (width - 1) / 2;
+    const cy = (height - 1) / 2;
+    const dx = px - cx;
+    const dy = py - cy;
+
+    // 4 rotações (0°, 90°, 180°, 270°)
+    const rots: [number, number][] = [
+      [dx, dy],
+      [-dy, dx],
+      [-dx, -dy],
+      [dy, -dx],
+    ];
+    for (const [rx, ry] of rots) {
+      const tx = Math.round(cx + rx);
+      const ty = Math.round(cy + ry);
+      if (tx >= 0 && tx < width && ty >= 0 && ty < height) {
+        candidates.push({ x: tx, y: ty });
+      }
+      if (mode === 'radial8') {
+        // Reflexão diagonal/espelhada de cada quadrante -> 8 eixos (Mandala)
+        const mx = Math.round(cx - rx);
+        const my = Math.round(cy + ry);
+        if (mx >= 0 && mx < width && my >= 0 && my < height) {
+          candidates.push({ x: mx, y: my });
+        }
+      }
+    }
   }
 
   const seen = new Set<string>();
@@ -294,6 +331,67 @@ export function selectBoundsByColor(
   }
 
   if (maxX < minX || maxY < minY) return null;
+  return {
+    x: minX,
+    y: minY,
+    width: maxX - minX + 1,
+    height: maxY - minY + 1,
+  };
+}
+
+/**
+ * Varinha Mágica (Magic Wand): seleciona via BFS 4-conectado apenas a região contígua
+ * de mesma cor conectada ao pixel clicado `(startX, startY)`.
+ */
+export function selectMagicWandConnected(
+  buffer: PixelBuffer,
+  startX: number,
+  startY: number
+): DirtyRect | null {
+  const sx = Math.floor(startX);
+  const sy = Math.floor(startY);
+  if (!isWithinBounds(buffer, sx, sy)) return null;
+
+  const targetColor = getPixel(buffer, sx, sy);
+  if (targetColor.a === 0) return null;
+
+  const visited = new Uint8Array(buffer.width * buffer.height);
+  const queue: number[] = [sy * buffer.width + sx];
+  visited[sy * buffer.width + sx] = 1;
+
+  let minX = sx;
+  let maxX = sx;
+  let minY = sy;
+  let maxY = sy;
+
+  let head = 0;
+  while (head < queue.length) {
+    const idx = queue[head++]!;
+    const cx = idx % buffer.width;
+    const cy = Math.floor(idx / buffer.width);
+
+    if (cx < minX) minX = cx;
+    if (cx > maxX) maxX = cx;
+    if (cy < minY) minY = cy;
+    if (cy > maxY) maxY = cy;
+
+    const neighbors = [
+      [cx - 1, cy],
+      [cx + 1, cy],
+      [cx, cy - 1],
+      [cx, cy + 1],
+    ];
+    for (const [nx, ny] of neighbors) {
+      if (nx === undefined || ny === undefined) continue;
+      if (nx < 0 || ny < 0 || nx >= buffer.width || ny >= buffer.height) continue;
+      const nIdx = ny * buffer.width + nx;
+      if (visited[nIdx]) continue;
+      if (!rgbaEquals(getPixel(buffer, nx, ny), targetColor)) continue;
+      visited[nIdx] = 1;
+      queue.push(nIdx);
+    }
+  }
+
   return {
     x: minX,
     y: minY,
