@@ -2,6 +2,17 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.4.2] - 2026-12-09
+### Redesign da Central de Ajuda & Tutoriais para Leitura Clara e Sem Poluição Visual (Desktop & Mobile Android)
+- **Cartões Expansíveis (Acordeão Inteligente) sem "Parede de Texto":**
+  - Cada tópico agora aparece como um cartão limpo e fácil de escanear (número + título em alto contraste + resumo em 1 linha + atalho + contagem de passos), mantendo apenas o 1º tópico aberto por padrão (e abrindo automaticamente ao pesquisar ou clicar em **`Expandir tudo`**).
+  - Removida a barra duplicada de tags rápidas no topo do Desktop para dar mais área livre de leitura.
+- **Tipografia de Alto Contraste & Linha do Tempo Visual de Passos:**
+  - Títulos mudaram de vermelho sobre roxo para texto primário nítido (`14.5px`), largura de linha confortável (`72ch`), espaçamento generoso (`line-height: 1.62`) e trilha vertical conectando os passos numerados (`1 → 2 → 3 → 4`) sem caixas pesadas em volta de cada frase.
+  - Destaque automático em **negrito** do termo inicial antes de `:` e realce em chips sutis para nomes de botões entre aspas (`"Enquadrar"`, `"Novo Quadro"`).
+- **Blocos de Exemplo e Dica Mais Calmos:**
+  - `Exemplo Prático` e `Dica de Estúdio` redesenhados com borda lateral discreta e fundo suave de baixa saturação, tanto no Desktop quanto no Mobile Android.
+
 ## [3.4.1] - 2026-12-09
 ### Redesign da Barra Lateral de Ferramentas Desktop (Grade 2 Colunas `124px`)
 - **Barra Lateral Esquerda Espaçosa & Organizada (`124px` em 2 Colunas):**

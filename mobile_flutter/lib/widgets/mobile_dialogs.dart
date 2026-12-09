@@ -1925,8 +1925,46 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
 
   Future<void> _showMobileHelpDialog(BuildContext context) async {
     int selectedHelpTab = 0;
+    final Set<String> expandedCards = {'gestures'};
+
+    Widget buildRichStepText(String raw) {
+      final colonIdx = raw.indexOf(':');
+      final hasLead = colonIdx > 0 && colonIdx <= 42;
+      if (!hasLead) {
+        return Text(
+          raw,
+          style: TextStyle(
+            fontSize: 11.5,
+            color: t.textSecondary,
+            height: 1.48,
+          ),
+        );
+      }
+      return RichText(
+        text: TextSpan(
+          style: TextStyle(
+            fontSize: 11.5,
+            color: t.textSecondary,
+            height: 1.48,
+          ),
+          children: [
+            TextSpan(
+              text: raw.substring(0, colonIdx + 1),
+              style: TextStyle(
+                color: t.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            TextSpan(text: raw.substring(colonIdx + 1)),
+          ],
+        ),
+      );
+    }
 
     Widget buildTopicCard({
+      required String id,
+      required bool forceOpen,
+      required VoidCallback onToggle,
       required IconData icon,
       required String badge,
       required String title,
@@ -1936,168 +1974,222 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
       String? tryLabel,
       VoidCallback? onTryNow,
     }) {
+      final isOpen = forceOpen || expandedCards.contains(id);
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
           color: t.bgElevated,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: t.border),
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color: isOpen ? t.accentBorder : t.border,
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: t.accentSoft,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: t.accentBorder),
-                  ),
-                  child: Icon(icon, size: 14, color: t.accent),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: t.accent,
+            InkWell(
+              onTap: onToggle,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: isOpen ? t.accentSoft : t.bgPanelHeader,
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(
+                          color: isOpen ? t.accentBorder : t.borderSubtle,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: t.turquoiseSoft,
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(
-                              color: t.turquoise.withValues(alpha: 0.45)),
-                        ),
-                        child: Text(
-                          badge,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                            color: t.turquoise,
+                      child: Icon(
+                        icon,
+                        size: 15,
+                        color: isOpen ? t.accent : t.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: t.textPrimary,
+                              height: 1.3,
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 3),
+                          Text(
+                            summary,
+                            maxLines: isOpen ? 4 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: t.textSecondary,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: t.turquoiseSoft,
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                      color: t.turquoise.withValues(alpha: 0.4)),
+                                ),
+                                child: Text(
+                                  badge,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: t.turquoise,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: t.bgPanelHeader,
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(color: t.borderSubtle),
+                                ),
+                                child: Text(
+                                  '${steps.length} ${c.tr('passos', 'steps')}',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    color: t.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      isOpen ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                      color: t.textSecondary,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              summary,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: t.textPrimary,
-                height: 1.35,
               ),
             ),
-            const SizedBox(height: 8),
-            for (int i = 0; i < steps.length; i++)
+            if (isOpen) ...[
+              Divider(height: 1, color: t.borderSubtle),
               Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: t.bgPanelHeader,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: t.borderSubtle),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 18,
-                        height: 18,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: t.accentSoft,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: t.accentBorder),
-                        ),
-                        child: Text(
-                          '${i + 1}',
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                            color: t.accent,
-                          ),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (int i = 0; i < steps.length; i++)
+                      Padding(
+                        padding: EdgeInsets.only(
+                            bottom: i == steps.length - 1 ? 0 : 9),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 20,
+                              height: 20,
+                              margin: const EdgeInsets.only(top: 1),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: t.bgPanelHeader,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: t.border),
+                              ),
+                              child: Text(
+                                '${i + 1}',
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: t.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(child: buildRichStepText(steps[i])),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                          steps[i],
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: t.turquoiseSoft.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border(
+                          left: BorderSide(color: t.turquoise, width: 3),
+                        ),
+                      ),
+                      child: RichText(
+                        text: TextSpan(
                           style: TextStyle(
                             fontSize: 11,
                             color: t.textSecondary,
-                            height: 1.3,
+                            height: 1.42,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '${c.tr('Dica:', 'Tip:')} ',
+                              style: TextStyle(
+                                color: t.turquoise,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            TextSpan(text: tip),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (tryLabel != null && onTryNow != null) ...[
+                      const SizedBox(height: 9),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.tonalIcon(
+                          onPressed: onTryNow,
+                          icon: Icon(Icons.play_arrow_rounded,
+                              size: 16, color: t.accent),
+                          label: Text(
+                            tryLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: t.accent,
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: t.accentSoft,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 5),
+                            minimumSize: const Size(0, 32),
                           ),
                         ),
                       ),
                     ],
-                  ),
-                ),
-              ),
-            const SizedBox(height: 3),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: t.turquoiseSoft,
-                borderRadius: BorderRadius.circular(6),
-                border:
-                    Border.all(color: t.turquoise.withValues(alpha: 0.35)),
-              ),
-              child: Text(
-                'Dica: $tip',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: t.turquoise,
-                  fontWeight: FontWeight.w500,
-                  height: 1.3,
-                ),
-              ),
-            ),
-            if (tryLabel != null && onTryNow != null) ...[
-              const SizedBox(height: 7),
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: onTryNow,
-                  icon: Icon(Icons.play_arrow_rounded, size: 15, color: t.accent),
-                  label: Text(
-                    tryLabel,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: t.accent,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: t.accentBorder),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    minimumSize: const Size(0, 30),
-                  ),
+                  ],
                 ),
               ),
             ],
@@ -2190,6 +2282,15 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                               MobileGesturePlayground(palette: t),
                             if (showGestures)
                               buildTopicCard(
+                                id: 'gestures',
+                                forceOpen: selectedHelpTab != 0,
+                                onToggle: () => setDialogState(() {
+                                  if (expandedCards.contains('gestures')) {
+                                    expandedCards.remove('gestures');
+                                  } else {
+                                    expandedCards.add('gestures');
+                                  }
+                                }),
                                 icon: Icons.pinch_outlined,
                                 badge: 'Multi-Toque + Modo Canhoto',
                                 title:
@@ -2211,6 +2312,15 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                               ),
                             if (showImage)
                               buildTopicCard(
+                                id: 'image',
+                                forceOpen: selectedHelpTab != 0,
+                                onToggle: () => setDialogState(() {
+                                  if (expandedCards.contains('image')) {
+                                    expandedCards.remove('image');
+                                  } else {
+                                    expandedCards.add('image');
+                                  }
+                                }),
                                 icon: Icons.auto_fix_high,
                                 badge: 'Auto-Desenho + Paleta #HEX',
                                 title:
@@ -2236,6 +2346,15 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                               ),
                             if (showTools)
                               buildTopicCard(
+                                id: 'tools',
+                                forceOpen: selectedHelpTab != 0,
+                                onToggle: () => setDialogState(() {
+                                  if (expandedCards.contains('tools')) {
+                                    expandedCards.remove('tools');
+                                  } else {
+                                    expandedCards.add('tools');
+                                  }
+                                }),
                                 icon: Icons.palette_outlined,
                                 badge: 'Texto + Laço + Clipping + Paleta Viva',
                                 title:
@@ -2259,6 +2378,15 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                               ),
                             if (showProFinish)
                               buildTopicCard(
+                                id: 'pro_finish',
+                                forceOpen: selectedHelpTab != 0,
+                                onToggle: () => setDialogState(() {
+                                  if (expandedCards.contains('pro_finish')) {
+                                    expandedCards.remove('pro_finish');
+                                  } else {
+                                    expandedCards.add('pro_finish');
+                                  }
+                                }),
                                 icon: Icons.auto_awesome,
                                 badge: 'RotSprite + Filtros + Normal Map 2D',
                                 title:
@@ -2284,6 +2412,15 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                               ),
                             if (showAnim)
                               buildTopicCard(
+                                id: 'anim',
+                                forceOpen: selectedHelpTab != 0,
+                                onToggle: () => setDialogState(() {
+                                  if (expandedCards.contains('anim')) {
+                                    expandedCards.remove('anim');
+                                  } else {
+                                    expandedCards.add('anim');
+                                  }
+                                }),
                                 icon: Icons.movie_creation_outlined,
                                 badge: 'Tween + Áudio + Game Dev + .pxbackup',
                                 title:

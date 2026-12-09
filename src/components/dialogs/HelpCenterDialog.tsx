@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -13,7 +14,6 @@ import {
   Keyboard,
   Layers,
   Lightbulb,
-  ListFilter,
   Paintbrush,
   Play,
   Search,
@@ -610,7 +610,32 @@ export const HelpCenterDialog: React.FC = () => {
   const [viewAllCategories, setViewAllCategories] = useState(false);
   const [testedCombo, setTestedCombo] = useState<string | null>(null);
   const [practicedTourSteps, setPracticedTourSteps] = useState<number[]>([]);
+  const [expandedTopicIds, setExpandedTopicIds] = useState<string[]>([]);
+  const [expandAllMode, setExpandAllMode] = useState(false);
   const topicsContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const renderFormattedStep = (raw: string): React.ReactNode => {
+    const colonIdx = raw.indexOf(':');
+    const hasLead = colonIdx > 0 && colonIdx <= 46 && !raw.slice(0, colonIdx).includes('http');
+    const leadText = hasLead ? raw.slice(0, colonIdx + 1) : '';
+    const bodyText = hasLead ? raw.slice(colonIdx + 1) : raw;
+
+    const parts = bodyText.split(/("[^"]{1,42}")/g);
+    return (
+      <>
+        {leadText && <strong className="pf-help-step-lead">{leadText}</strong>}
+        {parts.map((part, i) =>
+          part.startsWith('"') && part.endsWith('"') ? (
+            <span key={i} className="pf-help-ui-chip">
+              {part.slice(1, -1)}
+            </span>
+          ) : (
+            <React.Fragment key={i}>{part}</React.Fragment>
+          )
+        )}
+      </>
+    );
+  };
 
   const handleTryTopicAction = (actionId?: HelpTopicEntry['tryActionId']) => {
     if (!actionId) return;
@@ -769,6 +794,28 @@ export const HelpCenterDialog: React.FC = () => {
     helpCategoryId === 'shortcuts' ||
     searchQuery.trim().toLowerCase().includes('atalho');
 
+  // Ao trocar de categoria ou abrir o modal, abre automaticamente apenas o 1º tópico (evita parede de texto)
+  useEffect(() => {
+    if (!isHelpDialogOpen) return;
+    setExpandAllMode(false);
+    const firstId = filteredTopics[0]?.id;
+    setExpandedTopicIds(firstId ? [firstId] : []);
+  }, [helpCategoryId, viewAllCategories, isHelpDialogOpen]);
+
+  const isTopicOpen = (topicId: string) =>
+    expandAllMode || searchQuery.trim().length > 0 || expandedTopicIds.includes(topicId);
+
+  const toggleTopicOpen = (topicId: string) => {
+    if (expandAllMode) {
+      setExpandAllMode(false);
+      setExpandedTopicIds(filteredTopics.map((t) => t.id).filter((id) => id !== topicId));
+      return;
+    }
+    setExpandedTopicIds((prev) =>
+      prev.includes(topicId) ? prev.filter((id) => id !== topicId) : [...prev, topicId]
+    );
+  };
+
   return (
     <>
       {/* 1. Modal da Central de Ajuda, Tutoriais e Manual do Sistema (F1) */}
@@ -856,57 +903,23 @@ export const HelpCenterDialog: React.FC = () => {
                 </div>
 
                 <span className="pf-badge pf-badge--ok" style={{ flexShrink: 0, padding: '4px 10px', fontSize: '10.5px' }}>
-                  {filteredTopics.length} {filteredTopics.length === 1 ? tr('tópico visível', 'topic shown') : tr('tópicos visíveis', 'topics shown')}
-                </span>
-              </div>
-
-              <div className="pf-help-quick-tags">
-                <span style={{ fontSize: '10.5px', color: 'var(--pf-text-muted)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <ListFilter size={11} />
-                  <span>{tr('Acesso Rápido:', 'Quick Access:')}</span>
+                  {filteredTopics.length} {filteredTopics.length === 1 ? tr('tópico', 'topic') : tr('tópicos', 'topics')}
                 </span>
                 <button
                   type="button"
-                  className={`pf-mini-btn ${viewAllCategories && !searchQuery ? 'pf-mini-btn--active' : ''}`}
+                  className={`pf-mini-btn ${expandAllMode ? 'pf-mini-btn--active' : ''}`}
+                  data-testid="help-toggle-expand-all-btn"
                   onClick={() => {
-                    setSearchQuery('');
-                    setViewAllCategories(true);
+                    if (expandAllMode) {
+                      setExpandAllMode(false);
+                      setExpandedTopicIds(filteredTopics[0] ? [filteredTopics[0].id] : []);
+                    } else {
+                      setExpandAllMode(true);
+                    }
                   }}
+                  style={{ flexShrink: 0, padding: '5px 10px', fontSize: '11px' }}
                 >
-                  <span>{tr(`Manual Completo (${HELP_TOPICS.length} Tópicos)`, `Full Manual (${HELP_TOPICS.length} Topics)`)}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`pf-mini-btn ${!viewAllCategories && !searchQuery && helpCategoryId === 'image_conversion' ? 'pf-mini-btn--active' : ''}`}
-                  onClick={() => {
-                    setSearchQuery('');
-                    setViewAllCategories(false);
-                    openHelpDialog('image_conversion');
-                  }}
-                >
-                  <span>{tr('Imagem Real → Pixel Art', 'Real Photo → Pixel Art')}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`pf-mini-btn ${!viewAllCategories && !searchQuery && helpCategoryId === 'layers_palette' ? 'pf-mini-btn--active' : ''}`}
-                  onClick={() => {
-                    setSearchQuery('');
-                    setViewAllCategories(false);
-                    openHelpDialog('layers_palette');
-                  }}
-                >
-                  <span>{tr('Círculo Cromático & Paletas', 'Color Wheel & Palettes')}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`pf-mini-btn ${!viewAllCategories && !searchQuery && helpCategoryId === 'shortcuts' ? 'pf-mini-btn--active' : ''}`}
-                  onClick={() => {
-                    setSearchQuery('');
-                    setViewAllCategories(false);
-                    openHelpDialog('shortcuts');
-                  }}
-                >
-                  <span>{tr('Mapa de Atalhos & Gestos', 'Shortcuts & Gestures Map')}</span>
+                  {expandAllMode ? tr('Recolher tudo', 'Collapse all') : tr('Expandir tudo', 'Expand all')}
                 </button>
               </div>
             </div>
@@ -1061,132 +1074,136 @@ export const HelpCenterDialog: React.FC = () => {
                 ) : (
                   filteredTopics.map((topic, topicIdx) => {
                     const catObj = HELP_CATEGORIES.find((c) => c.id === topic.categoryId);
+                    const open = isTopicOpen(topic.id);
                     return (
-                      <article key={topic.id} className="pf-help-topic-card">
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                            flexWrap: 'wrap',
-                          }}
+                      <article
+                        key={topic.id}
+                        className={`pf-help-topic-card ${open ? 'pf-help-topic-card--open' : ''}`}
+                        data-testid={`help-topic-card-${topic.id}`}
+                      >
+                        <button
+                          type="button"
+                          className="pf-help-topic-header"
+                          onClick={() => toggleTopicOpen(topic.id)}
+                          aria-expanded={open}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span
-                              className="pf-badge pf-badge--warn"
-                              style={{ fontFamily: 'JetBrains Mono, Consolas, monospace' }}
-                            >
-                              #{topicIdx + 1}
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', flex: 1, minWidth: 0 }}>
+                            <span className="pf-help-topic-num">
+                              {String(topicIdx + 1).padStart(2, '0')}
                             </span>
-                            <h3 style={{ margin: 0, fontSize: '13.5px', color: 'var(--pf-accent)' }}>
-                              {topic.title}
-                            </h3>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '7px' }}>
+                                <h3 className="pf-help-topic-title">{topic.title}</h3>
+                                {catObj && (viewAllCategories || searchQuery.trim().length > 0) && (
+                                  <span
+                                    className="pf-badge"
+                                    style={{
+                                      backgroundColor: 'var(--pf-bg-elevated)',
+                                      border: '1px solid var(--pf-border)',
+                                      color: 'var(--pf-text-secondary)',
+                                      fontSize: '9.5px',
+                                    }}
+                                  >
+                                    {catObj.label}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="pf-help-topic-summary">{topic.summary}</p>
+                            </div>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            {catObj && (viewAllCategories || searchQuery.trim().length > 0) && (
-                              <span
-                                className="pf-badge"
-                                style={{
-                                  backgroundColor: 'var(--pf-bg-elevated)',
-                                  border: '1px solid var(--pf-border)',
-                                  color: 'var(--pf-text-secondary)',
-                                }}
-                              >
-                                {catObj.label}
-                              </span>
-                            )}
+
+                          <div className="pf-help-topic-meta">
                             {topic.shortcut && (
-                              <span className="pf-badge pf-badge--ok">Atalho: {topic.shortcut}</span>
+                              <kbd className="pf-help-kbd">{topic.shortcut}</kbd>
                             )}
-                          </div>
-                        </div>
-
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: '12px',
-                            color: 'var(--pf-text-primary)',
-                            lineHeight: 1.5,
-                          }}
-                        >
-                          {topic.summary}
-                        </p>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          <div
-                            style={{
-                              fontSize: '10.5px',
-                              fontWeight: 700,
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.04em',
-                              color: 'var(--pf-text-secondary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                            }}
-                          >
-                            <CheckCircle2 size={12} style={{ color: 'var(--pf-accent)' }} />
-                            <span>Passo a Passo ({topic.steps.length} etapas):</span>
-                          </div>
-                          <ol className="pf-help-steps-list">
-                            {topic.steps.map((step, idx) => (
-                              <li key={idx} className="pf-help-step-item">
-                                <span className="pf-help-step-num">{idx + 1}</span>
-                                <span style={{ flex: 1 }}>{step}</span>
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-
-                        <div className="pf-help-callouts-grid">
-                          <div className="pf-help-callout pf-help-callout--example">
-                            <div
+                            <span
+                              className="pf-badge"
                               style={{
-                                fontWeight: 700,
-                                color: 'var(--pf-cyan)',
-                                marginBottom: '3px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '5px',
+                                backgroundColor: 'var(--pf-bg-elevated)',
+                                border: '1px solid var(--pf-border)',
+                                color: 'var(--pf-text-muted)',
+                                fontSize: '9.5px',
                               }}
                             >
-                              <Sparkles size={12} />
-                              <span>Exemplo Prático</span>
-                            </div>
-                            <div>{topic.example}</div>
+                              {topic.steps.length} {tr('passos', 'steps')}
+                            </span>
+                            <span style={{ color: 'var(--pf-text-secondary)', display: 'inline-flex' }}>
+                              {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                            </span>
                           </div>
+                        </button>
 
-                          <div className="pf-help-callout pf-help-callout--tip">
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                color: 'var(--pf-accent)',
-                                marginBottom: '3px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                              }}
-                            >
-                              <Lightbulb size={12} />
-                              <span>Dica de Estúdio</span>
+                        {open && (
+                          <div className="pf-help-topic-body">
+                            <div>
+                              <div className="pf-help-steps-heading">
+                                <CheckCircle2 size={12} style={{ color: 'var(--pf-accent)' }} />
+                                <span>
+                                  {tr(`Como fazer (${topic.steps.length} passos)`, `How to do it (${topic.steps.length} steps)`)}
+                                </span>
+                              </div>
+                              <ol className="pf-help-steps-list">
+                                {topic.steps.map((step, idx) => (
+                                  <li key={idx} className="pf-help-step-item">
+                                    <span className="pf-help-step-num">{idx + 1}</span>
+                                    <span style={{ flex: 1 }}>{renderFormattedStep(step)}</span>
+                                  </li>
+                                ))}
+                              </ol>
                             </div>
-                            <div>{topic.tips}</div>
-                          </div>
-                        </div>
 
-                        {topic.tryActionId && topic.tryActionLabel && (
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                            <button
-                              type="button"
-                              className="pf-mini-btn pf-mini-btn--active"
-                              data-testid={`help-try-action-${topic.id}`}
-                              onClick={() => handleTryTopicAction(topic.tryActionId)}
-                              style={{ padding: '5px 11px', fontSize: '11px', fontWeight: 700 }}
-                            >
-                              <Play size={11} />
-                              <span>{topic.tryActionLabel}</span>
-                            </button>
+                            <div className="pf-help-callouts-grid">
+                              <div className="pf-help-callout pf-help-callout--example">
+                                <div
+                                  style={{
+                                    fontWeight: 700,
+                                    color: 'var(--pf-cyan)',
+                                    marginBottom: '4px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    fontSize: '11.5px',
+                                  }}
+                                >
+                                  <Sparkles size={12} />
+                                  <span>{tr('Exemplo Prático', 'Practical Example')}</span>
+                                </div>
+                                <div>{renderFormattedStep(topic.example)}</div>
+                              </div>
+
+                              <div className="pf-help-callout pf-help-callout--tip">
+                                <div
+                                  style={{
+                                    fontWeight: 700,
+                                    color: 'var(--pf-accent)',
+                                    marginBottom: '4px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    fontSize: '11.5px',
+                                  }}
+                                >
+                                  <Lightbulb size={12} />
+                                  <span>{tr('Dica de Estúdio', 'Studio Tip')}</span>
+                                </div>
+                                <div>{renderFormattedStep(topic.tips)}</div>
+                              </div>
+                            </div>
+
+                            {topic.tryActionId && topic.tryActionLabel && (
+                              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                <button
+                                  type="button"
+                                  className="pf-btn pf-btn--primary"
+                                  data-testid={`help-try-action-${topic.id}`}
+                                  onClick={() => handleTryTopicAction(topic.tryActionId)}
+                                  style={{ padding: '6px 13px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                >
+                                  <Play size={12} />
+                                  <span>{topic.tryActionLabel}</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
                         )}
                       </article>
