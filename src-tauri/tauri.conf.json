@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PixelForge Studio",
-  "version": "3.3.1",
+  "productName": "Studio Pixel Art",
+  "version": "3.3.2",
   "identifier": "studio.pixelforge.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -29,9 +29,31 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Studio Pixel Art",
+    "shortDescription": "Studio Pixel Art — Editor e Animador 2D de Pixel Art",
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/setup-icon.ico",
+        "uninstallerIcon": "icons/uninstall-icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "uninstallerHeaderImage": "icons/nsis-uninstaller-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
+        "languages": [
+          "PortugueseBR"
+        ],
+        "displayLanguageSelector": false,
+        "installMode": "both",
+        "startMenuFolder": "Studio Pixel Art"
+      },
+      "wix": {
+        "language": "pt-BR",
+        "bannerPath": "icons/wix-banner.bmp",
+        "dialogImagePath": "icons/wix-dialog.bmp"
+      }
+    }
   }
 }

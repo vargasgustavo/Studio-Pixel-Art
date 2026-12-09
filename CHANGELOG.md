@@ -2,6 +2,16 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.3.2] - 2026-12-09
+### Instalador Windows Personalizado (Setup NSIS & MSI) — Ícone Exclusivo, Arte Espírito do Pixel e Idioma PT-BR
+- **Ícones Exclusivos de Instalação & Desinstalação (`setup-icon.ico` / `uninstall-icon.ico`):**
+  - Ícone multi-resolução (`16×16` até `256×256`) combinando o emblema oficial HD do **Studio Pixel Art** com borda luminosa dourado→ciano e selo de instalação dedicado (mais ícone coral dedicado para o desinstalador).
+- **Telas Personalizadas do Instalador Windows (NSIS `Setup.exe` & WiX `.msi`):**
+  - Arte lateral personalizada **Espírito do Pixel** (`nsis-sidebar.bmp` `164×314` e `wix-dialog.bmp` `493×312`) para as telas de Boas-Vindas e Conclusão.
+  - Cabeçalhos personalizados (`nsis-header.bmp`, `nsis-uninstaller-header.bmp` e `wix-banner.bmp`) com o emblema oficial HD.
+- **Português do Brasil & Marca Unificada no Windows:**
+  - Instaladores NSIS (`PortugueseBR`) e MSI (`pt-BR`) totalmente em Português do Brasil, com `productName: "Studio Pixel Art"`, pasta `"Studio Pixel Art"` no Menu Iniciar e opção de instalação para usuário atual ou todos os usuários (`installMode: "both"`).
+
 ## [3.3.1] - 2026-12-09
 ### Atualização Completa da Central de Ajuda, Tutoriais, Tour Guiado, Mapa de Atalhos & Configurações (Desktop & Mobile Android)
 - **Central de Ajuda & Manual Desktop (`HelpCenterDialog.tsx`):**
