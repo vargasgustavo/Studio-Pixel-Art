@@ -161,6 +161,35 @@ export class CommandHistory {
     return this.undoStack;
   }
 
+  public getRedoEntries(): readonly HistoryCommand[] {
+    return this.redoStack;
+  }
+
+  public getTimeline(): {
+    entries: { index: number; id: string; label: string; applied: boolean }[];
+    activeIndex: number;
+  } {
+    const entries: { index: number; id: string; label: string; applied: boolean }[] = [];
+    for (let i = 0; i < this.undoStack.length; i++) {
+      const cmd = this.undoStack[i]!;
+      entries.push({ index: i, id: cmd.id, label: cmd.label, applied: true });
+    }
+    // redoStack tem o próximo redo no topo (último elemento)
+    for (let j = this.redoStack.length - 1; j >= 0; j--) {
+      const cmd = this.redoStack[j]!;
+      entries.push({
+        index: entries.length,
+        id: cmd.id,
+        label: cmd.label,
+        applied: false,
+      });
+    }
+    return {
+      entries,
+      activeIndex: this.undoStack.length - 1,
+    };
+  }
+
   public getStats(): CommandHistoryStats {
     let totalBytes = 0;
     for (const cmd of this.undoStack) totalBytes += cmd.byteSize;

@@ -2,6 +2,34 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.2.0] - 2026-12-09
+### Mega Atualização — Alpha Lock, Gradiente Dither, Curva Bézier, Skins HSL, Rampas, Eixo de Simetria Arrastável, Tolerância/Inverter Seleção, Tweening/Partículas, Spritesheet Auto-Trim, Preview Cenário/CRT, Tilemap Painter & Histórico Visual (Desktop & Mobile Android)
+- **Trava de Transparência (*Alpha Lock*) por Camada:**
+  - Novo botão de gota (`Alpha Lock`) em cada camada no Desktop e Mobile: restringe pintura, balde, formas, curvas e gradientes aos pixels já desenhados (sem nunca borrar fora da silhueta), com preservação no formato `.pxforge`.
+- **Ferramenta Gradiente Pixel Art (`D`) — Linear & Radial + Dithering Bayer 4×4:**
+  - Arraste com preview ao vivo entre Cor Primária e Secundária, escolhendo modo **Linear** ou **Radial** e **Dithering Bayer 4×4** ou transição sólida suave.
+- **Curva Bézier / Arco Pixelado (`C`):**
+  - Traça arcos e curvas Bézier quadráticas nítidas com controle de curvatura (`-100%` a `+100%`) e preview em tempo real antes de confirmar.
+- **Eixo de Simetria Arrastável / Customizável:**
+  - Linhas guia visuais sobre o canvas e controles rápidos (`◀` / `▶` / `Centro`) para posicionar o eixo de simetria em qualquer coordenada X/Y.
+- **Ajuste de Matiz / Saturação / Brilho (*Skins HSL*) + Gerador Automático de Rampas (*Hue-Shifting*):**
+  - Recolorir camada, frame ou animação inteira ao vivo para criar *skins* e variações de inimigos em segundos.
+  - Botões **`+ Rampa 5`** e **`+ Rampa 7`** geram automaticamente rampas harmoniosas com sombras frias e luzes quentes na paleta ativa.
+- **Tolerância no Balde & Varinha (`0–64`) + Inverter Seleção (`Ctrl+Shift+I`):**
+  - Preenche ou seleciona áreas com variações leves de cor e permite inverter a região selecionada para apagar, pintar gradientes ou recolorir a área externa.
+- **Gerador de *Tweening* & Partículas (4–12 Frames):**
+  - 5 presets instantâneos (**Flutuar**, **Quicar**, **Pulso**, **Brilho Metálico** e **Fumaça/Partículas**) com 1 único passo de Undo.
+- **Spritesheet Empacotado (*Auto-Trim / Crop*):**
+  - Opção para remover automaticamente bordas transparentes desperdiçadas de cada frame ao exportar para Godot, Unity, Unreal e JSON (`trimmed: true`, `spriteSourceSize`, `sourceSize`).
+- **Preview em Cenário (*Dia / Noite / Caverna*) + Filtro Retrô CRT:**
+  - Teste animações sobre cenários prontos e com simulação opcional de scanlines CRT no painel de Preview (Desktop e Mobile).
+- **Editor de Mapa de Tiles (*Tilemap Painter*):**
+  - Modal interativo para pintar mapas de fase usando os frames do projeto como *tiles* e gerar o mapa completo em 1 clique.
+- **Histórico Visual Clicável & Comparador Antes/Depois:**
+  - Navegue por todos os passos da criação em 1 clique e compare o snapshot "Antes" com o estado atual de forma não-destrutiva.
+- **Regressão Automatizada:**
+  - Suíte expandida para **160 testes automatizados** (`98` Vitest + `6` Rust + `56` Flutter).
+
 ## [3.1.0] - 2026-12-09
 ### Super Atualização Pro — Pincéis Artísticos, Varinha, Carimbo, Radial/Iso, Linked Cels, GIF/Spritesheet, Timelapse & Galeria (Desktop & Mobile Android)
 - **Marca Unificada na UI (`Studio Pixel Art`) + 6 Paletas Clássicas Embutidas:**

@@ -187,7 +187,7 @@ class _PixelBootSplashOverlayState extends State<PixelBootSplashOverlay>
                                   color: palette.turquoise.withValues(alpha: 0.45)),
                             ),
                             child: Text(
-                              'STUDIO PIXEL ART • v3.1.0',
+                              'STUDIO PIXEL ART • v3.2.0',
                               style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 9.5,

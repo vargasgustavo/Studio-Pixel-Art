@@ -44,6 +44,7 @@ export const AssistantPanel: React.FC = () => {
   const rejectAssistantProposal = useEditorStore((s) => s.rejectAssistantProposal);
 
   const applyAnimationTemplate = useEditorStore((s) => s.applyAnimationTemplate);
+  const applyTweenAnimationPreset = useEditorStore((s) => s.applyTweenAnimationPreset);
   const insertDiscreteInBetweenFrame = useEditorStore((s) => s.insertDiscreteInBetweenFrame);
   const runAnimationStabilityAnalysis = useEditorStore((s) => s.runAnimationStabilityAnalysis);
   const stabilizeFramesGroundLine = useEditorStore((s) => s.stabilizeFramesGroundLine);
@@ -71,6 +72,7 @@ export const AssistantPanel: React.FC = () => {
   const [lightDir, setLightDir] = useState<LightDirection>('top_left');
   const [animTemplate, setAnimTemplate] = useState<AnimationTemplateId>('walk');
   const [animAmplitude, setAnimAmplitude] = useState(1);
+  const [tweenFrames, setTweenFrames] = useState(6);
   const [aiPrompt, setAiPrompt] = useState(
     'Guerreiro medieval 32x32 com armadura e espada'
   );
@@ -638,6 +640,52 @@ export const AssistantPanel: React.FC = () => {
             <span className="pf-metric-box__label">Ocupação</span>
             <strong className="pf-metric-box__value">{stats.coveragePercent}%</strong>
           </div>
+        </div>
+      </div>
+
+      {/* Gerador de Tweening & Partículas (v3.2.0) */}
+      <div
+        className="pf-assistant-card"
+        style={{ display: showAnimate ? 'flex' : 'none' }}
+        data-testid="tween-particles-card"
+      >
+        <div className="pf-assistant-card__title" style={{ justifyContent: 'space-between', width: '100%' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <Wand2 size={14} />
+            <span>Tweening & Partículas ({tweenFrames} frames)</span>
+          </span>
+          <input
+            type="number"
+            min={4}
+            max={12}
+            className="pf-input"
+            style={{ width: '48px', padding: '1px 4px', fontSize: '10px' }}
+            value={tweenFrames}
+            onChange={(e) => setTweenFrames(Math.max(4, Math.min(12, Number(e.target.value))))}
+            aria-label="Quantidade de frames do Tweening"
+          />
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+          {(
+            [
+              ['float', 'Flutuar'],
+              ['bounce', 'Quicar'],
+              ['pulse', 'Pulso'],
+              ['spin_shimmer', 'Brilho'],
+              ['smoke', 'Fumaça'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyTweenAnimationPreset(id, tweenFrames)}
+              data-testid={`tween-preset-${id}`}
+              style={{ flex: '1 1 auto' }}
+            >
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
       </div>
     </div>

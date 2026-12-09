@@ -26,6 +26,7 @@ export interface SpritesheetConfig {
   scale: number;
   enginePreset: EngineExportPreset;
   imageFileName?: string;
+  trimTransparent?: boolean;
 }
 
 export interface SpritesheetFrameRect {
@@ -171,35 +172,184 @@ export function computeSpritesheetLayout(
   };
 }
 
+function computeOpaqueBounds(buf: PixelBuffer): {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  trimmed: boolean;
+} {
+  let minX = buf.width;
+  let minY = buf.height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < buf.height; y++) {
+    for (let x = 0; x < buf.width; x++) {
+      if (getPixel(buf, x, y).a > 0) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) {
+    return { x: 0, y: 0, w: 1, h: 1, trimmed: true };
+  }
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  return {
+    x: minX,
+    y: minY,
+    w,
+    h,
+    trimmed: minX > 0 || minY > 0 || w < buf.width || h < buf.height,
+  };
+}
+
 /**
  * Gera o Spritesheet completo (PixelBuffer, PNG binário e Metadados JSON com presets de Engine) (RF-085..RF-092).
+ * Suporta Auto-Trim (empacotamento removendo bordas transparentes desperdiçadas).
  */
 export function generateSpritesheet(
   doc: SpriteDocument,
   config: SpritesheetConfig
 ): GeneratedSpritesheetBundle {
-  const layout = computeSpritesheetLayout(doc, config);
-  const sheetBuffer = createPixelBuffer(layout.sheetWidth, layout.sheetHeight);
+  const baseLayout = computeSpritesheetLayout(doc, config);
   const rawFrameBuffer = createPixelBuffer(doc.width, doc.height);
+  const scale = baseLayout.scale;
+  const padding = baseLayout.padding;
+  const spacing = baseLayout.spacing;
+  const sourceW = doc.width * scale;
+  const sourceH = doc.height * scale;
+
+  const preparedFrames: {
+    frameId: string;
+    frameIndex: number;
+    durationMs: number;
+    scaled: PixelBuffer;
+    bounds: { x: number; y: number; w: number; h: number; trimmed: boolean };
+  }[] = [];
 
   for (let idx = 0; idx < doc.frames.length; idx++) {
     const frame = doc.frames[idx]!;
-    const slot = layout.frameRects[idx]!;
-
     compositeFrameLayers(doc, frame.id, rawFrameBuffer);
-    const scaledFrame =
-      layout.scale > 1
-        ? scalePixelBufferNearestNeighbor(rawFrameBuffer, layout.scale)
-        : rawFrameBuffer;
+    const scaled =
+      scale > 1
+        ? scalePixelBufferNearestNeighbor(rawFrameBuffer, scale)
+        : createPixelBuffer(doc.width, doc.height, new Uint8ClampedArray(rawFrameBuffer.data));
+    const bounds = config.trimTransparent
+      ? computeOpaqueBounds(scaled)
+      : { x: 0, y: 0, w: scaled.width, h: scaled.height, trimmed: false };
+    preparedFrames.push({
+      frameId: frame.id,
+      frameIndex: idx,
+      durationMs: frame.durationMs,
+      scaled,
+      bounds,
+    });
+  }
 
-    for (let fy = 0; fy < scaledFrame.height; fy++) {
-      for (let fx = 0; fx < scaledFrame.width; fx++) {
-        const px = getPixel(scaledFrame, fx, fy);
-        if (px.a > 0) {
-          setPixel(sheetBuffer, slot.x + fx, slot.y + fy, px);
+  let layout = baseLayout;
+  let sheetBuffer: PixelBuffer;
+  let frameMetaEntries: SpritesheetMetadata['frames'];
+
+  if (config.trimTransparent) {
+    // Empacotamento por prateleiras (shelf packing) respeitando columns
+    const cols = baseLayout.columns;
+    const rows = Math.max(1, Math.ceil(preparedFrames.length / cols));
+    const rowHeights: number[] = new Array(rows).fill(1);
+    const rowWidths: number[] = new Array(rows).fill(padding * 2);
+
+    for (let i = 0; i < preparedFrames.length; i++) {
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      const b = preparedFrames[i]!.bounds;
+      if (b.h > rowHeights[r]!) rowHeights[r] = b.h;
+      rowWidths[r] = rowWidths[r]! + b.w + (c > 0 ? spacing : 0);
+    }
+
+    const sheetWidth = Math.max(1, ...rowWidths);
+    const sheetHeight = Math.max(
+      1,
+      padding * 2 +
+        rowHeights.reduce((s, h) => s + h, 0) +
+        Math.max(0, rows - 1) * spacing
+    );
+    sheetBuffer = createPixelBuffer(sheetWidth, sheetHeight);
+
+    const frameRects: SpritesheetFrameRect[] = [];
+    frameMetaEntries = [];
+    let curY = padding;
+    for (let r = 0; r < rows; r++) {
+      let curX = padding;
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        if (idx >= preparedFrames.length) break;
+        const pf = preparedFrames[idx]!;
+        const b = pf.bounds;
+        for (let fy = 0; fy < b.h; fy++) {
+          for (let fx = 0; fx < b.w; fx++) {
+            const px = getPixel(pf.scaled, b.x + fx, b.y + fy);
+            if (px.a > 0) {
+              setPixel(sheetBuffer, curX + fx, curY + fy, px);
+            }
+          }
+        }
+        frameRects.push({
+          frameId: pf.frameId,
+          frameIndex: pf.frameIndex,
+          x: curX,
+          y: curY,
+          w: b.w,
+          h: b.h,
+          durationMs: pf.durationMs,
+        });
+        frameMetaEntries.push({
+          filename: `${doc.name}_${String(pf.frameIndex + 1).padStart(3, '0')}.png`,
+          frameIndex: pf.frameIndex,
+          frame: { x: curX, y: curY, w: b.w, h: b.h },
+          rotated: false,
+          trimmed: b.trimmed,
+          spriteSourceSize: { x: b.x, y: b.y, w: b.w, h: b.h },
+          sourceSize: { w: sourceW, h: sourceH },
+          duration: pf.durationMs,
+        });
+        curX += b.w + spacing;
+      }
+      curY += rowHeights[r]! + spacing;
+    }
+
+    layout = {
+      ...baseLayout,
+      sheetWidth,
+      sheetHeight,
+      frameRects,
+    };
+  } else {
+    sheetBuffer = createPixelBuffer(baseLayout.sheetWidth, baseLayout.sheetHeight);
+    for (let idx = 0; idx < preparedFrames.length; idx++) {
+      const pf = preparedFrames[idx]!;
+      const slot = baseLayout.frameRects[idx]!;
+      for (let fy = 0; fy < pf.scaled.height; fy++) {
+        for (let fx = 0; fx < pf.scaled.width; fx++) {
+          const px = getPixel(pf.scaled, fx, fy);
+          if (px.a > 0) {
+            setPixel(sheetBuffer, slot.x + fx, slot.y + fy, px);
+          }
         }
       }
     }
+    frameMetaEntries = baseLayout.frameRects.map((rect) => ({
+      filename: `${doc.name}_${String(rect.frameIndex + 1).padStart(3, '0')}.png`,
+      frameIndex: rect.frameIndex,
+      frame: { x: rect.x, y: rect.y, w: rect.w, h: rect.h },
+      rotated: false,
+      trimmed: false,
+      spriteSourceSize: { x: 0, y: 0, w: rect.w, h: rect.h },
+      sourceSize: { w: rect.w, h: rect.h },
+      duration: rect.durationMs,
+    }));
   }
 
   const pngBytes = encodePng(sheetBuffer, 1);
@@ -229,16 +379,7 @@ export function generateSpritesheet(
         direction: t.direction,
       })),
     },
-    frames: layout.frameRects.map((rect) => ({
-      filename: `${doc.name}_${String(rect.frameIndex + 1).padStart(3, '0')}.png`,
-      frameIndex: rect.frameIndex,
-      frame: { x: rect.x, y: rect.y, w: rect.w, h: rect.h },
-      rotated: false,
-      trimmed: false,
-      spriteSourceSize: { x: 0, y: 0, w: rect.w, h: rect.h },
-      sourceSize: { w: rect.w, h: rect.h },
-      duration: rect.durationMs,
-    })),
+    frames: frameMetaEntries,
   };
 
   if (config.enginePreset !== 'generic_json') {

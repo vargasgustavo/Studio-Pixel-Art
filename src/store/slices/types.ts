@@ -31,7 +31,12 @@ import type {
   ReferenceDrawSettings,
 } from '../../core/raster/referenceAutoDraw';
 import type { DirtyRect, PixelBuffer } from '../../core/raster/pixelBuffer';
-import type { BrushInkMode } from '../../core/raster/proTools';
+import type {
+  BrushInkMode,
+  GradientMode,
+  PreviewBackdropMode,
+  TweenAnimationPreset,
+} from '../../core/raster/proTools';
 import type { SymmetryMode } from '../../core/raster/transforms';
 import type { ProjectGalleryItem } from '../../core/recovery/projectGallery';
 import type {
@@ -102,17 +107,29 @@ export interface EditorState {
   isGuidedTourOpen: boolean;
   guidedTourStep: number;
   previewScale: 1 | 2 | 4;
+  previewBackdrop: PreviewBackdropMode;
+  previewCrtFilter: boolean;
+  isTilemapEditorOpen: boolean;
+  isHistoryPanelOpen: boolean;
+  isComparingBefore: boolean;
 
-  // Ferramentas, Seleções, Simetria e Cores (Fase 6)
+  // Ferramentas, Seleções, Simetria e Cores (Fase 6 + v3.2.0)
   activeTool: ToolId;
   brushSize: number;
   pixelPerfect: boolean;
   brushInkMode: BrushInkMode;
+  gradientMode: GradientMode;
+  gradientDither: boolean;
+  curveBendPercent: number;
+  fillTolerance: number;
   hasCustomBrush: boolean;
   customBrushSize: { width: number; height: number } | null;
   shapeFilled: boolean;
   symmetryMode: SymmetryMode;
+  symmetryAxisX: number | null;
+  symmetryAxisY: number | null;
   selectionRect: DirtyRect | null;
+  selectionInverted: boolean;
   hasSelectionClipboard: boolean;
   primaryColor: RGBA;
   secondaryColor: RGBA;
@@ -249,10 +266,16 @@ export interface EditorState {
   setPixelPerfect: (enabled: boolean) => void;
   togglePixelPerfect: () => void;
   setBrushInkMode: (mode: BrushInkMode) => void;
+  setGradientMode: (mode: GradientMode) => void;
+  setGradientDither: (enabled: boolean) => void;
+  setCurveBendPercent: (bend: number) => void;
+  setFillTolerance: (tolerance: number) => void;
   captureSelectionAsCustomBrush: () => boolean;
   clearCustomBrush: () => void;
   setShapeFilled: (filled: boolean) => void;
   setSymmetryMode: (mode: SymmetryMode) => void;
+  setSymmetryAxis: (axisX: number | null, axisY: number | null) => void;
+  resetSymmetryAxis: () => void;
   setPrimaryColor: (color: RGBA) => void;
   setSecondaryColor: (color: RGBA) => void;
   swapColors: () => void;
@@ -269,11 +292,27 @@ export interface EditorState {
     toColor: RGBA,
     scope?: 'cel' | 'frame' | 'document'
   ) => number;
+  adjustHslColors: (options: {
+    hueShiftDeg: number;
+    satDelta: number;
+    lightDelta: number;
+    scope?: 'cel' | 'frame' | 'document';
+  }) => number;
+  generateColorRampToPalette: (steps?: 5 | 7, baseColor?: RGBA) => RGBA[];
   quantizeActiveCelColors: (maxColors: number) => RGBA[];
 
-  // Ações de Seleção e Transformação (Fase 6)
+  // Ações de Seleção e Transformação (Fase 6 + v3.2.0)
   setSelectionRect: (rect: DirtyRect | null) => void;
   clearSelection: () => void;
+  invertSelection: () => void;
+  setPreviewBackdrop: (mode: PreviewBackdropMode) => void;
+  togglePreviewCrtFilter: () => void;
+  setTilemapEditorOpen: (open: boolean) => void;
+  setHistoryPanelOpen: (open: boolean) => void;
+  setComparingBefore: (comparing: boolean) => void;
+  captureCompareBaselineNow: () => void;
+  jumpToHistoryIndex: (targetIndex: number) => void;
+  applyTilemapMapAsProject: (buffer: PixelBuffer, name?: string) => void;
   selectByColorAt: (x: number, y: number) => DirtyRect | null;
   copySelection: () => boolean;
   cutSelection: () => boolean;
@@ -314,7 +353,12 @@ export interface EditorState {
   mergeLayerDown: (layerId: string) => boolean;
   toggleLayerVisibility: (layerId: string) => void;
   toggleLayerLock: (layerId: string) => void;
+  toggleLayerAlphaLock: (layerId: string) => void;
   toggleLayerLinked: (layerId: string) => void;
+  applyTweenAnimationPreset: (
+    preset: TweenAnimationPreset,
+    frameCount?: number
+  ) => { ok: boolean; frameCount: number };
   setLayerOpacity: (layerId: string, opacity: number) => void;
   setLayerBlendMode: (layerId: string, blendMode: LayerSummary['blendMode']) => void;
   renameLayer: (layerId: string, name: string) => void;

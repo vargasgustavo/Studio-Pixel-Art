@@ -11,7 +11,12 @@ import {
   type SpriteDocument,
 } from '../core/document/spriteDocument';
 import { DEFAULT_PALETTES } from '../core/palettes/defaultPalettes';
-import { drawBresenhamLine, drawEllipse, drawRectangle } from '../core/raster/algorithms';
+import {
+  drawBresenhamLine,
+  drawEllipse,
+  drawQuadraticBezierCurve,
+  drawRectangle,
+} from '../core/raster/algorithms';
 import {
   createPixelBuffer,
   mergeDirtyRects,
@@ -115,6 +120,7 @@ export const editorRuntime = {
   strokeAccumulatedDirty: null as DirtyRect | null,
   strokeRawPoints: [] as Point2D[],
   strokeShadedPixels: new Set<string>(),
+  compareBaselineBuffer: null as PixelBuffer | null,
   savedCommandId: null as string | null,
   editSequence: 0,
   savedSequence: 0,
@@ -242,6 +248,10 @@ export function resolveTargetColor(
   return button === 'secondary' ? state.secondaryColor : state.primaryColor;
 }
 
+export function getCompareBaselineBuffer(): PixelBuffer | null {
+  return editorRuntime.compareBaselineBuffer;
+}
+
 export function drawShapeOnBuffer(
   buffer: PixelBuffer,
   tool: ToolId,
@@ -251,10 +261,21 @@ export function drawShapeOnBuffer(
   y1: number,
   color: RGBA,
   filled: boolean,
-  brushSize: number
+  brushSize: number,
+  curveBendPercent = 35
 ): DirtyRect | null {
   if (tool === 'line') {
     return drawBresenhamLine(buffer, x0, y0, x1, y1, color, brushSize);
+  }
+  if (tool === 'curve') {
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const bend = (curveBendPercent / 100) * 0.6;
+    const cx = Math.round(mx - dy * bend);
+    const cy = Math.round(my + dx * bend);
+    return drawQuadraticBezierCurve(buffer, x0, y0, cx, cy, x1, y1, color, brushSize);
   }
   if (tool === 'rectangle') {
     return drawRectangle(buffer, x0, y0, x1, y1, color, filled, brushSize);
@@ -271,9 +292,19 @@ export function paintSymmetricalPoint(
   y: number,
   brushSize: number,
   color: RGBA,
-  symmetry: SymmetryMode
+  symmetry: SymmetryMode,
+  axisX?: number | null,
+  axisY?: number | null
 ): DirtyRect | null {
-  const points = computeSymmetryPoints(x, y, buffer.width, buffer.height, symmetry);
+  const points = computeSymmetryPoints(
+    x,
+    y,
+    buffer.width,
+    buffer.height,
+    symmetry,
+    axisX,
+    axisY
+  );
   let dirty: DirtyRect | null = null;
   for (const pt of points) {
     const r =
@@ -293,10 +324,28 @@ export function paintSymmetricalSegment(
   y1: number,
   brushSize: number,
   color: RGBA,
-  symmetry: SymmetryMode
+  symmetry: SymmetryMode,
+  axisX?: number | null,
+  axisY?: number | null
 ): DirtyRect | null {
-  const startPts = computeSymmetryPoints(x0, y0, buffer.width, buffer.height, symmetry);
-  const endPts = computeSymmetryPoints(x1, y1, buffer.width, buffer.height, symmetry);
+  const startPts = computeSymmetryPoints(
+    x0,
+    y0,
+    buffer.width,
+    buffer.height,
+    symmetry,
+    axisX,
+    axisY
+  );
+  const endPts = computeSymmetryPoints(
+    x1,
+    y1,
+    buffer.width,
+    buffer.height,
+    symmetry,
+    axisX,
+    axisY
+  );
   let dirty: DirtyRect | null = null;
 
   const count = Math.min(startPts.length, endPts.length);

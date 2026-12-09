@@ -427,8 +427,15 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                               key: _canvasPaintKey,
                               size: Size(displayW, displayH),
                               painter: PixelCanvasPainter(
-                                composited: c.compositedFrameBuffer,
-                                compositedImage: _compositedSlot.image,
+                                composited: (c.isComparingBefore &&
+                                        c.compareBaselineBuffer != null &&
+                                        c.compareBaselineBuffer!.width == c.width &&
+                                        c.compareBaselineBuffer!.height == c.height)
+                                    ? c.compareBaselineBuffer!
+                                    : c.compositedFrameBuffer,
+                                compositedImage: c.isComparingBefore
+                                    ? null
+                                    : _compositedSlot.image,
                                 referenceUnderlay:
                                     showUnderlayRef ? refBuf : null,
                                 referenceUnderlayImage: showUnderlayRef
@@ -444,10 +451,14 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                                 overlayImage: _overlaySlot.image,
                                 checkerTile: _checkerCache.tileFor(t.isDark),
                                 selectionRect: c.selectionRect,
+                                selectionInverted: c.selectionInverted,
                                 scale: c.zoomScale,
                                 showGrid: c.showGrid,
                                 showIsometricGrid: c.showIsometricGrid,
                                 tilemapMode: c.tilemapMode,
+                                symmetryMode: c.symmetryMode,
+                                symmetryAxisX: c.symmetryAxisX,
+                                symmetryAxisY: c.symmetryAxisY,
                                 isDark: t.isDark,
                                 renderRevision: c.renderRevision,
                               ),
@@ -1000,24 +1011,76 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: t.bgViewport,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: t.border),
+              color: switch (c.previewBackdrop) {
+                MobilePreviewBackdrop.checker => t.bgViewport,
+                MobilePreviewBackdrop.day => const Color(0xFF38BDF8),
+                MobilePreviewBackdrop.night => const Color(0xFF0F172A),
+                MobilePreviewBackdrop.dungeon => const Color(0xFF27272A),
+              },
+              gradient: switch (c.previewBackdrop) {
+                MobilePreviewBackdrop.checker => null,
+                MobilePreviewBackdrop.day => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF38BDF8), Color(0xFF93C5FD), Color(0xFF15803D)],
+                    stops: [0.0, 0.62, 1.0],
+                  ),
+                MobilePreviewBackdrop.night => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF020617)],
+                    stops: [0.0, 0.62, 1.0],
+                  ),
+                MobilePreviewBackdrop.dungeon => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF3F3F46), Color(0xFF18181B)],
+                  ),
+              },
+              borderRadius: BorderRadius.circular(c.previewCrtFilter ? 10 : 6),
+              border: Border.all(
+                  color: c.previewCrtFilter ? t.accent : t.border),
             ),
             child: SizedBox(
               width: pvW,
               height: pvH,
-              child: CustomPaint(
-                size: Size(pvW, pvH),
-                painter: PixelCanvasPainter(
-                  composited: c.compositedFrameBuffer,
-                  compositedImage: _compositedSlot.image,
-                  checkerTile: _checkerCache.tileFor(t.isDark),
-                  scale: clampedScale,
-                  showGrid: false,
-                  isDark: t.isDark,
-                  renderRevision: c.renderRevision,
-                ),
+              child: Stack(
+                children: [
+                  CustomPaint(
+                    size: Size(pvW, pvH),
+                    painter: PixelCanvasPainter(
+                      composited: c.compositedFrameBuffer,
+                      compositedImage: _compositedSlot.image,
+                      checkerTile: c.previewBackdrop == MobilePreviewBackdrop.checker
+                          ? _checkerCache.tileFor(t.isDark)
+                          : null,
+                      scale: clampedScale,
+                      showGrid: false,
+                      isDark: t.isDark,
+                      renderRevision: c.renderRevision,
+                    ),
+                  ),
+                  if (c.previewCrtFilter)
+                    IgnorePointer(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            width: 1.5,
+                          ),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.14),
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.22),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

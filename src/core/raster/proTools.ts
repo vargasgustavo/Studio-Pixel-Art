@@ -333,3 +333,317 @@ export function prepareBufferForScaledExport(
 
   return out;
 }
+
+export type GradientMode = 'linear' | 'radial';
+
+export type TweenAnimationPreset =
+  | 'float'
+  | 'bounce'
+  | 'pulse'
+  | 'spin_shimmer'
+  | 'smoke';
+
+export type PreviewBackdropMode = 'checker' | 'day' | 'night' | 'dungeon';
+
+/**
+ * Verifica se o pixel (x, y) pertence à seleção ativa (suportando Inverter Seleção).
+ */
+export function isPointInSelection(
+  x: number,
+  y: number,
+  selectionRect?: DirtyRect | null,
+  selectionInverted = false
+): boolean {
+  if (!selectionRect) return true;
+  const inside =
+    x >= selectionRect.x &&
+    x < selectionRect.x + selectionRect.width &&
+    y >= selectionRect.y &&
+    y < selectionRect.y + selectionRect.height;
+  return selectionInverted ? !inside : inside;
+}
+
+/**
+ * Aplica a máscara de Alpha Lock (Trava de Transparência):
+ * qualquer pixel que era transparente (a === 0) em `beforeBuffer` volta a ficar transparente em `targetBuffer`.
+ */
+export function applyAlphaLockMask(beforeBuffer: PixelBuffer, targetBuffer: PixelBuffer): void {
+  const len = Math.min(beforeBuffer.data.length, targetBuffer.data.length);
+  for (let i = 0; i < len; i += 4) {
+    if (beforeBuffer.data[i + 3] === 0) {
+      targetBuffer.data[i] = 0;
+      targetBuffer.data[i + 1] = 0;
+      targetBuffer.data[i + 2] = 0;
+      targetBuffer.data[i + 3] = 0;
+    }
+  }
+}
+
+/**
+ * Desenha um Gradiente Pixel Art (Linear ou Radial) entre (x0, y0) e (x1, y1),
+ * com opção de Dithering ordenado Bayer 4×4 ou transição suave quantizada.
+ */
+export function drawPixelGradient(
+  buffer: PixelBuffer,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  startColor: RGBA,
+  endColor: RGBA,
+  options: {
+    mode: GradientMode;
+    dither: boolean;
+    selectionRect?: DirtyRect | null;
+    selectionInverted?: boolean;
+    alphaLockSource?: PixelBuffer | null;
+  }
+): DirtyRect | null {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const distSq = dx * dx + dy * dy;
+  const radius = Math.max(1, Math.sqrt(distSq));
+  let dirty: DirtyRect | null = null;
+
+  for (let y = 0; y < buffer.height; y++) {
+    for (let x = 0; x < buffer.width; x++) {
+      if (!isPointInSelection(x, y, options.selectionRect, options.selectionInverted)) {
+        continue;
+      }
+      if (options.alphaLockSource && getPixel(options.alphaLockSource, x, y).a === 0) {
+        continue;
+      }
+
+      let t = 0;
+      if (options.mode === 'radial') {
+        t = Math.hypot(x - x0, y - y0) / radius;
+      } else {
+        t = distSq > 0 ? ((x - x0) * dx + (y - y0) * dy) / distSq : 0;
+      }
+      t = Math.max(0, Math.min(1, t));
+
+      let color: RGBA;
+      if (options.dither) {
+        const threshold = ((BAYER_4X4[y & 3]?.[x & 3] ?? 0) + 0.5) / 16;
+        color = t >= threshold ? endColor : startColor;
+      } else {
+        color = {
+          r: Math.round(startColor.r + (endColor.r - startColor.r) * t),
+          g: Math.round(startColor.g + (endColor.g - startColor.g) * t),
+          b: Math.round(startColor.b + (endColor.b - startColor.b) * t),
+          a: Math.round(startColor.a + (endColor.a - startColor.a) * t),
+        };
+      }
+      dirty = mergeDirtyRects(dirty, setPixel(buffer, x, y, color));
+    }
+  }
+  return dirty;
+}
+
+/**
+ * Ajuste de Matiz, Saturação e Brilho (HSL / HSV) para recolorir Skins & Palette Swaps.
+ */
+export function adjustBufferHsl(
+  buffer: PixelBuffer,
+  options: {
+    hueShiftDeg: number; // -180..180
+    satDelta: number; // -100..100
+    lightDelta: number; // -100..100
+    selectionRect?: DirtyRect | null;
+    selectionInverted?: boolean;
+  }
+): number {
+  let changed = 0;
+  for (let y = 0; y < buffer.height; y++) {
+    for (let x = 0; x < buffer.width; x++) {
+      if (!isPointInSelection(x, y, options.selectionRect, options.selectionInverted)) {
+        continue;
+      }
+      const px = getPixel(buffer, x, y);
+      if (px.a === 0) continue;
+      const hsv = rgbaToHsv(px);
+      const nextH = (hsv.h + options.hueShiftDeg + 720) % 360;
+      const nextS = Math.max(0, Math.min(1, hsv.s + options.satDelta / 100));
+      const nextV = Math.max(0, Math.min(1, hsv.v + options.lightDelta / 100));
+      const nextRgba = hsvToRgba(nextH, nextS, nextV, px.a);
+      if (setPixel(buffer, x, y, nextRgba)) {
+        changed++;
+      }
+    }
+  }
+  return changed;
+}
+
+/**
+ * Gerador Automático de Rampas (Hue-Shifting Ramp Builder):
+ * cria uma rampa de 5 ou 7 tons a partir de `baseColor` com sombras frias e luzes quentes.
+ */
+export function generateHueShiftedRamp(baseColor: RGBA, steps: 5 | 7 = 5): RGBA[] {
+  const hsv = rgbaToHsv(baseColor);
+  const mid = Math.floor(steps / 2);
+  const ramp: RGBA[] = [];
+
+  for (let i = 0; i < steps; i++) {
+    const offset = i - mid; // negativo = sombra, 0 = base, positivo = destaque
+    if (offset === 0) {
+      ramp.push({ r: baseColor.r, g: baseColor.g, b: baseColor.b, a: 255 });
+      continue;
+    }
+    const factor = Math.abs(offset) / mid;
+    if (offset < 0) {
+      // Sombra mais fria (rumo a 250°)
+      const diff = ((250 - hsv.h + 540) % 360) - 180;
+      const h = (hsv.h + Math.max(-28, Math.min(28, diff * 0.35 * factor)) + 360) % 360;
+      const s = Math.min(1, hsv.s + 0.14 * factor);
+      const v = Math.max(0.08, hsv.v * (1 - 0.62 * factor));
+      ramp.push(hsvToRgba(h, s, v, 255));
+    } else {
+      // Luz mais quente (rumo a 55°)
+      const diff = ((55 - hsv.h + 540) % 360) - 180;
+      const h = (hsv.h + Math.max(-28, Math.min(28, diff * 0.35 * factor)) + 360) % 360;
+      const s = Math.max(0.05, hsv.s * (1 - 0.45 * factor));
+      const v = Math.min(1, hsv.v + (1 - hsv.v) * 0.75 * factor);
+      ramp.push(hsvToRgba(h, s, v, 255));
+    }
+  }
+  return ramp;
+}
+
+/**
+ * Gerador de Tweening & Partículas (Flutuar, Quicar, Pulso, Brilho Metálico, Fumaça).
+ */
+export function generateTweenFrames(
+  source: PixelBuffer,
+  preset: TweenAnimationPreset,
+  frameCount = 6
+): PixelBuffer[] {
+  const count = Math.max(2, Math.min(16, Math.round(frameCount)));
+  const w = source.width;
+  const h = source.height;
+  const frames: PixelBuffer[] = [];
+
+  for (let f = 0; f < count; f++) {
+    const phase = (f / count) * Math.PI * 2;
+    const out = createPixelBuffer(w, h);
+
+    if (preset === 'float') {
+      const dy = Math.round(Math.sin(phase) * Math.max(1, Math.min(3, Math.round(h / 12))));
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const px = getPixel(source, x, y);
+          if (px.a > 0 && isWithinBounds(out, x, y + dy)) {
+            setPixel(out, x, y + dy, px);
+          }
+        }
+      }
+    } else if (preset === 'bounce') {
+      const lift = Math.round(Math.abs(Math.sin(phase)) * Math.max(1, Math.min(5, Math.round(h / 7))));
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const px = getPixel(source, x, y);
+          if (px.a > 0 && isWithinBounds(out, x, y - lift)) {
+            setPixel(out, x, y - lift, px);
+          }
+        }
+      }
+    } else if (preset === 'pulse') {
+      const boost = Math.sin(phase) * 0.22;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const px = getPixel(source, x, y);
+          if (px.a === 0) continue;
+          const hsv = rgbaToHsv(px);
+          const nextV = Math.max(0.05, Math.min(1, hsv.v + boost));
+          setPixel(out, x, y, hsvToRgba(hsv.h, hsv.s, nextV, px.a));
+        }
+      }
+    } else if (preset === 'spin_shimmer') {
+      // Faixa diagonal de brilho metálico percorrendo o sprite
+      const bandPos = Math.round(((f / count) * (w + h)) - 2);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const px = getPixel(source, x, y);
+          if (px.a === 0) continue;
+          const diag = x + y;
+          if (Math.abs(diag - bandPos) <= 1) {
+            setPixel(out, x, y, {
+              r: Math.min(255, px.r + 75),
+              g: Math.min(255, px.g + 75),
+              b: Math.min(255, px.b + 65),
+              a: px.a,
+            });
+          } else {
+            setPixel(out, x, y, px);
+          }
+        }
+      }
+    } else {
+      // smoke: preserva o sprite e adiciona partículas suaves subindo
+      out.data.set(source.data);
+      let topY = h - 1;
+      let sumX = 0;
+      let cnt = 0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (getPixel(source, x, y).a > 0) {
+            if (y < topY) topY = y;
+            sumX += x;
+            cnt++;
+          }
+        }
+      }
+      const originX = cnt > 0 ? Math.round(sumX / cnt) : Math.floor(w / 2);
+      const originY = Math.max(1, topY - 1);
+      for (let p = 0; p < 3; p++) {
+        const life = ((f + p * 2) % count) / count;
+        const px = Math.round(originX + Math.sin(phase + p * 2.1) * 2);
+        const py = Math.round(originY - life * Math.max(2, Math.min(6, Math.floor(h / 4))));
+        const shade = Math.round(215 - life * 70);
+        const alpha = Math.round(220 * (1 - life * 0.7));
+        if (isWithinBounds(out, px, py)) {
+          setPixel(out, px, py, { r: shade, g: shade, b: Math.min(255, shade + 12), a: alpha });
+        }
+      }
+    }
+
+    frames.push(out);
+  }
+
+  return frames;
+}
+
+/**
+ * Renderiza uma grade do Editor de Mapa de Tiles (Tilemap Painter) para um PixelBuffer único.
+ * Cada célula em `grid` guarda o índice do tile (`-1` = vazio).
+ */
+export function renderTilemapGridToBuffer(
+  tiles: readonly PixelBuffer[],
+  grid: readonly number[],
+  cols: number,
+  rows: number
+): PixelBuffer {
+  const safeCols = Math.max(1, Math.min(32, Math.floor(cols)));
+  const safeRows = Math.max(1, Math.min(32, Math.floor(rows)));
+  const tileW = tiles[0]?.width ?? 16;
+  const tileH = tiles[0]?.height ?? 16;
+  const out = createPixelBuffer(safeCols * tileW, safeRows * tileH);
+
+  for (let r = 0; r < safeRows; r++) {
+    for (let c = 0; c < safeCols; c++) {
+      const tileIdx = grid[r * safeCols + c] ?? -1;
+      if (tileIdx < 0 || tileIdx >= tiles.length) continue;
+      const tile = tiles[tileIdx]!;
+      const baseX = c * tileW;
+      const baseY = r * tileH;
+      for (let y = 0; y < tile.height; y++) {
+        for (let x = 0; x < tile.width; x++) {
+          const px = getPixel(tile, x, y);
+          if (px.a > 0) {
+            setPixel(out, baseX + x, baseY + y, px);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}

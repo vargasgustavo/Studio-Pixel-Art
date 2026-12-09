@@ -22,6 +22,7 @@ class SpritesheetExportConfig {
   final int scale;
   final EngineExportPreset enginePreset;
   final String? imageFileName;
+  final bool trimTransparent;
 
   const SpritesheetExportConfig({
     this.layoutMode = SpritesheetLayoutMode.grid,
@@ -31,6 +32,7 @@ class SpritesheetExportConfig {
     this.scale = 1,
     this.enginePreset = EngineExportPreset.godotSpriteframes,
     this.imageFileName,
+    this.trimTransparent = false,
   });
 }
 
@@ -225,25 +227,169 @@ class PngSpritesheetExporter {
     SpriteDocument doc,
     SpritesheetExportConfig config,
   ) {
-    final layout = computeSpritesheetLayout(doc, config);
-    final sheetBuffer = PixelBuffer(layout.sheetWidth, layout.sheetHeight);
+    final baseLayout = computeSpritesheetLayout(doc, config);
+    final sourceW = doc.width * baseLayout.scale;
+    final sourceH = doc.height * baseLayout.scale;
 
-    for (int i = 0; i < doc.frames.length; i++) {
-      final frame = doc.frames[i];
-      final slot = layout.frameRects[i];
-      final rawFrame = doc.compositeFrame(frame.id);
-      final scaled = layout.scale > 1
-          ? scaleNearestNeighbor(rawFrame, layout.scale)
-          : rawFrame;
-
-      for (int fy = 0; fy < scaled.height; fy++) {
-        for (int fx = 0; fx < scaled.width; fx++) {
-          final px = scaled.getPixel(fx, fy);
-          if (px.a > 0) {
-            sheetBuffer.setPixel(slot.x + fx, slot.y + fy, px);
+    ({int x, int y, int w, int h, bool trimmed}) computeOpaqueBounds(PixelBuffer buf) {
+      int minX = buf.width, minY = buf.height, maxX = -1, maxY = -1;
+      for (int y = 0; y < buf.height; y++) {
+        for (int x = 0; x < buf.width; x++) {
+          if (buf.getPixel(x, y).a > 0) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
           }
         }
       }
+      if (maxX < minX || maxY < minY) {
+        return (x: 0, y: 0, w: 1, h: 1, trimmed: true);
+      }
+      final w = maxX - minX + 1;
+      final h = maxY - minY + 1;
+      return (
+        x: minX,
+        y: minY,
+        w: w,
+        h: h,
+        trimmed: minX > 0 || minY > 0 || w < buf.width || h < buf.height,
+      );
+    }
+
+    final prepared = <({
+      String frameId,
+      int frameIndex,
+      int durationMs,
+      PixelBuffer scaled,
+      ({int x, int y, int w, int h, bool trimmed}) bounds,
+    })>[];
+
+    for (int i = 0; i < doc.frames.length; i++) {
+      final frame = doc.frames[i];
+      final rawFrame = doc.compositeFrame(frame.id);
+      final scaled = baseLayout.scale > 1
+          ? scaleNearestNeighbor(rawFrame, baseLayout.scale)
+          : rawFrame;
+      final b = config.trimTransparent
+          ? computeOpaqueBounds(scaled)
+          : (x: 0, y: 0, w: scaled.width, h: scaled.height, trimmed: false);
+      prepared.add((
+        frameId: frame.id,
+        frameIndex: i,
+        durationMs: frame.durationMs,
+        scaled: scaled,
+        bounds: b,
+      ));
+    }
+
+    SpritesheetLayoutPlan layout = baseLayout;
+    PixelBuffer sheetBuffer;
+    List<Map<String, dynamic>> frameMetaEntries;
+
+    if (config.trimTransparent) {
+      final cols = baseLayout.columns;
+      final rows = math.max(1, (prepared.length / cols).ceil());
+      final rowHeights = List<int>.filled(rows, 1);
+      final rowWidths = List<int>.filled(rows, baseLayout.padding * 2);
+
+      for (int i = 0; i < prepared.length; i++) {
+        final r = i ~/ cols;
+        final c = i % cols;
+        final b = prepared[i].bounds;
+        if (b.h > rowHeights[r]) rowHeights[r] = b.h;
+        rowWidths[r] += b.w + (c > 0 ? baseLayout.spacing : 0);
+      }
+
+      final sheetW = math.max(1, rowWidths.reduce(math.max));
+      final sheetH = math.max(
+        1,
+        baseLayout.padding * 2 +
+            rowHeights.fold<int>(0, (s, h) => s + h) +
+            math.max(0, rows - 1) * baseLayout.spacing,
+      );
+      sheetBuffer = PixelBuffer(sheetW, sheetH);
+
+      final rects = <SpritesheetFrameRect>[];
+      frameMetaEntries = [];
+      int curY = baseLayout.padding;
+      for (int r = 0; r < rows; r++) {
+        int curX = baseLayout.padding;
+        for (int c = 0; c < cols; c++) {
+          final idx = r * cols + c;
+          if (idx >= prepared.length) break;
+          final pf = prepared[idx];
+          final b = pf.bounds;
+          for (int fy = 0; fy < b.h; fy++) {
+            for (int fx = 0; fx < b.w; fx++) {
+              final px = pf.scaled.getPixel(b.x + fx, b.y + fy);
+              if (px.a > 0) sheetBuffer.setPixel(curX + fx, curY + fy, px);
+            }
+          }
+          rects.add(SpritesheetFrameRect(
+            frameId: pf.frameId,
+            frameIndex: pf.frameIndex,
+            x: curX,
+            y: curY,
+            w: b.w,
+            h: b.h,
+            durationMs: pf.durationMs,
+          ));
+          frameMetaEntries.add({
+            'filename':
+                '${doc.name}_${pf.frameIndex.toString().padLeft(3, '0')}.png',
+            'frameIndex': pf.frameIndex,
+            'frame': {'x': curX, 'y': curY, 'w': b.w, 'h': b.h},
+            'rotated': false,
+            'trimmed': b.trimmed,
+            'spriteSourceSize': {'x': b.x, 'y': b.y, 'w': b.w, 'h': b.h},
+            'sourceSize': {'w': sourceW, 'h': sourceH},
+            'duration': pf.durationMs,
+          });
+          curX += b.w + baseLayout.spacing;
+        }
+        curY += rowHeights[r] + baseLayout.spacing;
+      }
+
+      layout = SpritesheetLayoutPlan(
+        columns: baseLayout.columns,
+        rows: rows,
+        sheetWidth: sheetW,
+        sheetHeight: sheetH,
+        cellWidth: baseLayout.cellWidth,
+        cellHeight: baseLayout.cellHeight,
+        padding: baseLayout.padding,
+        spacing: baseLayout.spacing,
+        scale: baseLayout.scale,
+        frameRects: rects,
+      );
+    } else {
+      sheetBuffer = PixelBuffer(baseLayout.sheetWidth, baseLayout.sheetHeight);
+      for (int i = 0; i < prepared.length; i++) {
+        final pf = prepared[i];
+        final slot = baseLayout.frameRects[i];
+        for (int fy = 0; fy < pf.scaled.height; fy++) {
+          for (int fx = 0; fx < pf.scaled.width; fx++) {
+            final px = pf.scaled.getPixel(fx, fy);
+            if (px.a > 0) {
+              sheetBuffer.setPixel(slot.x + fx, slot.y + fy, px);
+            }
+          }
+        }
+      }
+      frameMetaEntries = baseLayout.frameRects
+          .map((r) => {
+                'filename':
+                    '${doc.name}_${r.frameIndex.toString().padLeft(3, '0')}.png',
+                'frameIndex': r.frameIndex,
+                'frame': {'x': r.x, 'y': r.y, 'w': r.w, 'h': r.h},
+                'rotated': false,
+                'trimmed': false,
+                'spriteSourceSize': {'x': 0, 'y': 0, 'w': r.w, 'h': r.h},
+                'sourceSize': {'w': r.w, 'h': r.h},
+                'duration': r.durationMs,
+              })
+          .toList();
     }
 
     final pngBytes = encodePngRgba(sheetBuffer, scale: 1);
@@ -260,7 +406,7 @@ class PngSpritesheetExporter {
 
     final metadata = <String, dynamic>{
       'meta': {
-        'app': 'PixelForge Studio Mobile',
+        'app': 'Studio Pixel Art Mobile',
         'version': kPxForgeAppVersion,
         'image': imageName,
         'format': 'RGBA8888',
@@ -283,19 +429,7 @@ class PngSpritesheetExporter {
                 })
             .toList(),
       },
-      'frames': layout.frameRects
-          .map((r) => {
-                'filename':
-                    '${doc.name}_${r.frameIndex.toString().padLeft(3, '0')}.png',
-                'frameIndex': r.frameIndex,
-                'frame': {'x': r.x, 'y': r.y, 'w': r.w, 'h': r.h},
-                'rotated': false,
-                'trimmed': false,
-                'spriteSourceSize': {'x': 0, 'y': 0, 'w': r.w, 'h': r.h},
-                'sourceSize': {'w': r.w, 'h': r.h},
-                'duration': r.durationMs,
-              })
-          .toList(),
+      'frames': frameMetaEntries,
     };
 
     if (config.enginePreset != EngineExportPreset.genericJson) {

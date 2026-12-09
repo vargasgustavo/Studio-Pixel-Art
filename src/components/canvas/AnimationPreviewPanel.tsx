@@ -1,6 +1,21 @@
 import React, { useEffect, useRef } from 'react';
-import { Eye, Pause, Play, RotateCcw } from 'lucide-react';
+import { Eye, Monitor, Pause, Play, RotateCcw } from 'lucide-react';
+import type { PreviewBackdropMode } from '../../core/raster/proTools';
 import { getActiveCelBuffer, useEditorStore } from '../../store/editorStore';
+
+const BACKDROP_STYLES: Record<PreviewBackdropMode, React.CSSProperties> = {
+  checker: {},
+  day: {
+    background: 'linear-gradient(180deg, #38bdf8 0%, #93c5fd 62%, #4ade80 62%, #15803d 100%)',
+  },
+  night: {
+    background: 'linear-gradient(180deg, #0f172a 0%, #1e1b4b 64%, #1e293b 64%, #020617 100%)',
+  },
+  dungeon: {
+    background:
+      'repeating-linear-gradient(90deg, #27272a 0 14px, #18181b 14px 16px), linear-gradient(180deg, #3f3f46 0%, #18181b 100%)',
+  },
+};
 
 export const AnimationPreviewPanel: React.FC = () => {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -9,11 +24,15 @@ export const AnimationPreviewPanel: React.FC = () => {
   const height = useEditorStore((s) => s.height);
   const canvasRevision = useEditorStore((s) => s.canvasRevision);
   const previewScale = useEditorStore((s) => s.previewScale);
+  const previewBackdrop = useEditorStore((s) => s.previewBackdrop);
+  const previewCrtFilter = useEditorStore((s) => s.previewCrtFilter);
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const frames = useEditorStore((s) => s.frames);
   const activeFrameId = useEditorStore((s) => s.activeFrameId);
 
   const setPreviewScale = useEditorStore((s) => s.setPreviewScale);
+  const setPreviewBackdrop = useEditorStore((s) => s.setPreviewBackdrop);
+  const togglePreviewCrtFilter = useEditorStore((s) => s.togglePreviewCrtFilter);
   const togglePlayback = useEditorStore((s) => s.togglePlayback);
   const restartPlayback = useEditorStore((s) => s.restartPlayback);
 
@@ -121,9 +140,27 @@ export const AnimationPreviewPanel: React.FC = () => {
             position: 'relative',
             width: `${displayW}px`,
             height: `${displayH}px`,
+            overflow: 'hidden',
+            borderRadius: previewCrtFilter ? '8px' : '2px',
+            boxShadow: previewCrtFilter ? 'inset 0 0 14px rgba(0,0,0,0.65)' : undefined,
           }}
+          data-testid="animation-preview-backdrop"
+          data-backdrop={previewBackdrop}
+          data-crt={previewCrtFilter ? 'true' : 'false'}
         >
-          <div className="pf-canvas-checkerboard" aria-hidden="true" />
+          {previewBackdrop === 'checker' ? (
+            <div className="pf-canvas-checkerboard" aria-hidden="true" />
+          ) : (
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                backgroundPosition: `${(activeFrameIdx * -8) % 64}px 0`,
+                ...BACKDROP_STYLES[previewBackdrop],
+              }}
+            />
+          )}
           <canvas
             ref={previewCanvasRef}
             width={width}
@@ -133,9 +170,66 @@ export const AnimationPreviewPanel: React.FC = () => {
             style={{
               width: `${displayW}px`,
               height: `${displayH}px`,
+              filter: previewCrtFilter ? 'contrast(1.12) saturate(1.15)' : undefined,
             }}
           />
+          {previewCrtFilter && (
+            <div
+              aria-hidden="true"
+              data-testid="animation-preview-crt-overlay"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+                backgroundImage:
+                  'repeating-linear-gradient(0deg, rgba(0,0,0,0.28) 0px, rgba(0,0,0,0.28) 1px, transparent 1px, transparent 3px)',
+              }}
+            />
+          )}
         </div>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '4px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'inline-flex', gap: '3px' }}>
+          {(
+            [
+              ['checker', 'Grade'],
+              ['day', 'Dia'],
+              ['night', 'Noite'],
+              ['dungeon', 'Caverna'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`pf-mini-btn ${previewBackdrop === id ? 'pf-mini-btn--active' : ''}`}
+              onClick={() => setPreviewBackdrop(id)}
+              style={{ fontSize: '9px', padding: '1px 5px' }}
+              data-testid={`preview-backdrop-${id}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={`pf-mini-btn ${previewCrtFilter ? 'pf-mini-btn--active' : ''}`}
+          onClick={togglePreviewCrtFilter}
+          style={{ fontSize: '9px', padding: '1px 6px' }}
+          data-testid="toggle-preview-crt-btn"
+          title="Simular tela retrô CRT (scanlines)"
+        >
+          <Monitor size={10} />
+          <span>CRT</span>
+        </button>
       </div>
 
       <div className="pf-color-readout">

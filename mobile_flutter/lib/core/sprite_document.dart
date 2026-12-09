@@ -6,13 +6,14 @@ import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
 
 const String kPxForgeSupportedSchemaVersion = '2.0.0';
-const String kPxForgeAppVersion = '3.1.0';
+const String kPxForgeAppVersion = '3.2.0';
 
 class LayerModel {
   final String id;
   String name;
   bool visible;
   bool locked;
+  bool alphaLocked;
   bool linkedAcrossFrames;
   int opacity; // 0..100
   String blendMode;
@@ -22,6 +23,7 @@ class LayerModel {
     required this.name,
     this.visible = true,
     this.locked = false,
+    this.alphaLocked = false,
     this.linkedAcrossFrames = false,
     this.opacity = 100,
     this.blendMode = 'normal',
@@ -32,6 +34,7 @@ class LayerModel {
         name: name,
         visible: visible,
         locked: locked,
+        alphaLocked: alphaLocked,
         linkedAcrossFrames: linkedAcrossFrames,
         opacity: opacity,
         blendMode: blendMode,
@@ -42,6 +45,7 @@ class LayerModel {
         'name': name,
         'visible': visible,
         'locked': locked,
+        if (alphaLocked) 'alphaLocked': true,
         if (linkedAcrossFrames) 'linkedAcrossFrames': true,
         'opacity': opacity,
         'blendMode': blendMode,
@@ -52,6 +56,7 @@ class LayerModel {
         name: json['name'] as String,
         visible: (json['visible'] as bool?) ?? true,
         locked: (json['locked'] as bool?) ?? false,
+        alphaLocked: (json['alphaLocked'] as bool?) ?? false,
         linkedAcrossFrames: (json['linkedAcrossFrames'] as bool?) ?? false,
         opacity: ((json['opacity'] as num?) ?? 100).toInt().clamp(0, 100),
         blendMode: (json['blendMode'] as String?) ?? 'normal',

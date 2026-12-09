@@ -14,9 +14,11 @@ import {
   pruneOrphanCels,
   type AnimationTagModel,
 } from '../../core/document/spriteDocument';
+import { generateTweenFrames } from '../../core/raster/proTools';
 import {
   clearPixelBuffer,
   clonePixelBuffer,
+  createPixelBuffer,
   extractSubBuffer,
   getPixel,
   setPixel,
@@ -42,7 +44,12 @@ export type LayersTimelineActions = Pick<
   | 'mergeLayerDown'
   | 'toggleLayerVisibility'
   | 'toggleLayerLock'
+  | 'toggleLayerAlphaLock'
   | 'toggleLayerLinked'
+  | 'applyTweenAnimationPreset'
+  | 'jumpToHistoryIndex'
+  | 'setComparingBefore'
+  | 'captureCompareBaselineNow'
   | 'setLayerOpacity'
   | 'setLayerBlendMode'
   | 'renameLayer'
@@ -333,6 +340,168 @@ export const createLayersTimelineSlice: EditorSliceCreator<LayersTimelineActions
     set({
       layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
       isDirty: true,
+    });
+  },
+
+  toggleLayerAlphaLock: (layerId) => {
+    const target = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+    if (!target) return;
+    const nextAlpha = !target.alphaLocked;
+    editorRuntime.currentDocument.layers = editorRuntime.currentDocument.layers.map((l) =>
+      l.id === layerId ? { ...l, alphaLocked: nextAlpha } : l
+    );
+    set({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      isDirty: true,
+      statusMessage: nextAlpha
+        ? `Alpha Lock ATIVO em "${target.name}" — pintura restrita aos pixels já desenhados!`
+        : `Alpha Lock desativado em "${target.name}".`,
+    });
+  },
+
+  applyTweenAnimationPreset: (preset, frameCount = 6) => {
+    const state = get();
+    const activeCel = getOrCreateCel(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    let hasPixels = false;
+    for (let i = 3; i < activeCel.buffer.data.length; i += 4) {
+      if (activeCel.buffer.data[i]! > 0) {
+        hasPixels = true;
+        break;
+      }
+    }
+    if (!hasPixels) {
+      set({
+        statusMessage: 'Desenhe na camada ativa antes de gerar Tweening / Partículas.',
+      });
+      return { ok: false, frameCount: 0 };
+    }
+
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    const generated = generateTweenFrames(activeCel.buffer, preset, frameCount);
+    const startIdx = Math.max(
+      0,
+      editorRuntime.currentDocument.frames.findIndex((f) => f.id === state.activeFrameId)
+    );
+
+    while (editorRuntime.currentDocument.frames.length < startIdx + generated.length) {
+      const fId = nextUniqueId('frame-tween');
+      const idx = editorRuntime.currentDocument.frames.length;
+      editorRuntime.currentDocument.frames.push({
+        id: fId,
+        index: idx,
+        durationMs: 110,
+      });
+      for (const l of editorRuntime.currentDocument.layers) {
+        const cel = getOrCreateCel(editorRuntime.currentDocument, l.id, fId);
+        if (l.linkedAcrossFrames) {
+          const src = getOrCreateCel(editorRuntime.currentDocument, l.id, state.activeFrameId);
+          cel.buffer.data.set(src.buffer.data);
+        }
+      }
+    }
+
+    for (let i = 0; i < generated.length; i++) {
+      const targetFrame = editorRuntime.currentDocument.frames[startIdx + i]!;
+      const dstCel = getOrCreateCel(
+        editorRuntime.currentDocument,
+        state.activeLayerId,
+        targetFrame.id
+      );
+      dstCel.buffer.data.set(generated[i]!.data);
+    }
+
+    bumpEditSequence();
+    const after = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    const presetLabels: Record<typeof preset, string> = {
+      float: 'Flutuar',
+      bounce: 'Quicar',
+      pulse: 'Pulso',
+      spin_shimmer: 'Brilho Metálico',
+      smoke: 'Fumaça / Partículas',
+    };
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'TweenAnimationCommand',
+        label: `Tween ${presetLabels[preset]} (${generated.length} frames)`,
+        before,
+        after,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      timelineVisible: true,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      validationInfo: computeLocalProjectValidation(
+        prev.width,
+        prev.height,
+        editorRuntime.currentDocument.layers.length,
+        editorRuntime.currentDocument.frames.length
+      ),
+      statusMessage: `Animação Tween "${presetLabels[preset]}" gerada em ${generated.length} frames!`,
+    }));
+    return { ok: true, frameCount: generated.length };
+  },
+
+  jumpToHistoryIndex: (targetIndex) => {
+    const timeline = editorRuntime.commandHistory.getTimeline();
+    const clampedTarget = Math.max(-1, Math.min(timeline.entries.length - 1, Math.floor(targetIndex)));
+    const delta = clampedTarget - timeline.activeIndex;
+    if (delta === 0) return;
+
+    if (delta < 0) {
+      for (let i = 0; i < Math.abs(delta); i++) {
+        get().undo();
+      }
+    } else {
+      for (let i = 0; i < delta; i++) {
+        get().redo();
+      }
+    }
+    set({
+      statusMessage:
+        clampedTarget < 0
+          ? 'Histórico: voltou ao estado inicial.'
+          : `Histórico: saltou para passo #${clampedTarget + 1}.`,
+    });
+  },
+
+  captureCompareBaselineNow: () => {
+    editorRuntime.compareBaselineBuffer = clonePixelBuffer(
+      editorRuntime.compositedFrameBuffer
+    );
+    set({
+      statusMessage: 'Snapshot "Antes" capturado! Segure ou ative "Antes/Depois" para comparar.',
+    });
+  },
+
+  setComparingBefore: (comparing) => {
+    if (comparing && !editorRuntime.compareBaselineBuffer) {
+      editorRuntime.compareBaselineBuffer = createPixelBuffer(
+        editorRuntime.currentDocument.width,
+        editorRuntime.currentDocument.height
+      );
+    }
+    set({
+      isComparingBefore: comparing,
+      statusMessage: comparing
+        ? 'Visualizando estado "Antes" (comparação não-destrutiva).'
+        : 'Voltando à visualização atual ("Depois").',
     });
   },
 

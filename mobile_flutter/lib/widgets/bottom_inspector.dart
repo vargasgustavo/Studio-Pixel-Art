@@ -586,6 +586,21 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                               ),
                             ),
                             InkWell(
+                              key: Key('btn-mobile-layer-alphalock-${layer.id}'),
+                              onTap: () => c.toggleLayerAlphaLock(layer.id),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  Icons.water_drop_outlined,
+                                  size: 15,
+                                  color: layer.alphaLocked
+                                      ? t.turquoise
+                                      : t.textSecondary.withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ),
+                            InkWell(
                               key: Key('btn-mobile-layer-link-${layer.id}'),
                               onTap: () => c.toggleLayerLinked(layer.id),
                               borderRadius: BorderRadius.circular(6),
@@ -724,6 +739,27 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 icon: Icons.color_lens_outlined,
                 active: true,
                 onTap: () => _showChromaticWheelDialog(context),
+              ),
+              const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-ramp-5'),
+                label: '+ Rampa 5',
+                icon: Icons.gradient,
+                onTap: () => c.generateColorRampToPalette(steps: 5),
+              ),
+              const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-ramp-7'),
+                label: '+ Rampa 7',
+                icon: Icons.gradient,
+                onTap: () => c.generateColorRampToPalette(steps: 7),
+              ),
+              const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-hsl-skins'),
+                label: 'Skins HSL',
+                icon: Icons.palette_outlined,
+                onTap: () => _showMobileHslDialog(context),
               ),
               const SizedBox(width: 4),
               _actionChip(
@@ -1028,6 +1064,54 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
               ),
             ),
           ],
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                Text(
+                  'Tween:',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: t.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                _actionChip(
+                  key: const Key('btn-mobile-tween-float'),
+                  label: 'Flutuar',
+                  icon: Icons.air,
+                  onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.float),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-tween-bounce'),
+                  label: 'Quicar',
+                  icon: Icons.sports_basketball_outlined,
+                  onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.bounce),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-tween-pulse'),
+                  label: 'Pulso',
+                  icon: Icons.flare,
+                  onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.pulse),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-tween-shimmer'),
+                  label: 'Brilho',
+                  icon: Icons.auto_awesome,
+                  onTap: () =>
+                      c.applyTweenAnimationPreset(MobileTweenPreset.spinShimmer),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-tween-smoke'),
+                  label: 'Fumaça',
+                  icon: Icons.cloud_outlined,
+                  onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.smoke),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

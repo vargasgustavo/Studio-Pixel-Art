@@ -94,6 +94,8 @@ export const PalettePanel: React.FC = () => {
   const setSecondaryColor = useEditorStore((s) => s.setSecondaryColor);
   const addColorToActivePalette = useEditorStore((s) => s.addColorToActivePalette);
   const replaceColorGlobal = useEditorStore((s) => s.replaceColorGlobal);
+  const adjustHslColors = useEditorStore((s) => s.adjustHslColors);
+  const generateColorRampToPalette = useEditorStore((s) => s.generateColorRampToPalette);
   const quantizeActiveCelColors = useEditorStore((s) => s.quantizeActiveCelColors);
   const importPaletteFromText = useEditorStore((s) => s.importPaletteFromText);
   const exportActivePaletteToText = useEditorStore((s) => s.exportActivePaletteToText);
@@ -103,6 +105,11 @@ export const PalettePanel: React.FC = () => {
   const [exportedText, setExportedText] = useState<string | null>(null);
   const [replaceScope, setReplaceScope] = useState<'cel' | 'frame' | 'document'>('document');
   const [showReplaceCard, setShowReplaceCard] = useState(false);
+  const [showHslCard, setShowHslCard] = useState(false);
+  const [hueShift, setHueShift] = useState(0);
+  const [satDelta, setSatDelta] = useState(0);
+  const [lightDelta, setLightDelta] = useState(0);
+  const [hslScope, setHslScope] = useState<'cel' | 'frame' | 'document'>('cel');
   const [isWheelOpen, setIsWheelOpen] = useState(true);
   const [wheelTarget, setWheelTarget] = useState<'primary' | 'secondary'>('primary');
   const [isDraggingWheel, setIsDraggingWheel] = useState(false);
@@ -744,6 +751,135 @@ export const PalettePanel: React.FC = () => {
           </span>
         </button>
       </div>
+      )}
+
+      {/* Gerador Automático de Rampas (Hue-Shifting) + Skins / Ajuste HSL */}
+      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="pf-mini-btn"
+          style={{ flex: 1 }}
+          onClick={() => generateColorRampToPalette(5)}
+          data-testid="generate-ramp-5-btn"
+          title="Gera uma rampa Hue-Shifting de 5 tons a partir da Cor Primária"
+        >
+          <Plus size={11} />
+          <span>Rampa 5</span>
+        </button>
+        <button
+          type="button"
+          className="pf-mini-btn"
+          style={{ flex: 1 }}
+          onClick={() => generateColorRampToPalette(7)}
+          data-testid="generate-ramp-7-btn"
+          title="Gera uma rampa Hue-Shifting de 7 tons a partir da Cor Primária"
+        >
+          <Plus size={11} />
+          <span>Rampa 7</span>
+        </button>
+        <button
+          type="button"
+          className={`pf-mini-btn ${showHslCard ? 'pf-mini-btn--active' : ''}`}
+          style={{ flex: 1 }}
+          onClick={() => setShowHslCard((v) => !v)}
+          data-testid="toggle-hsl-skins-btn"
+          title="Recolorir camada/animação (Skins & Palette Swap — Matiz/Sat/Luz)"
+        >
+          <Sliders size={11} />
+          <span>Skins HSL</span>
+        </button>
+      </div>
+
+      {showHslCard && (
+        <div
+          className="pf-assistant-card"
+          style={{ padding: '6px 8px', gap: '5px' }}
+          data-testid="hsl-skins-card"
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px' }}>
+            <strong>Skins / Ajuste HSL</strong>
+            <select
+              className="pf-select"
+              value={hslScope}
+              onChange={(e) => setHslScope(e.target.value as 'cel' | 'frame' | 'document')}
+              style={{ fontSize: '9.5px', padding: '1px 4px' }}
+              aria-label="Escopo do ajuste HSL"
+            >
+              <option value="cel">Camada</option>
+              <option value="frame">Frame</option>
+              <option value="document">Animação</option>
+            </select>
+          </div>
+          <label style={{ fontSize: '9.5px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span>Matiz: {hueShift}°</span>
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              step={5}
+              value={hueShift}
+              onChange={(e) => setHueShift(Number(e.target.value))}
+              className="pf-slider"
+              data-testid="hsl-hue-slider"
+            />
+          </label>
+          <label style={{ fontSize: '9.5px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span>Saturação: {satDelta}%</span>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={5}
+              value={satDelta}
+              onChange={(e) => setSatDelta(Number(e.target.value))}
+              className="pf-slider"
+            />
+          </label>
+          <label style={{ fontSize: '9.5px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span>Brilho: {lightDelta}%</span>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={5}
+              value={lightDelta}
+              onChange={(e) => setLightDelta(Number(e.target.value))}
+              className="pf-slider"
+            />
+          </label>
+          <div style={{ display: 'flex', gap: '4px' }}>
+            <button
+              type="button"
+              className="pf-btn pf-btn--primary"
+              style={{ flex: 1, padding: '3px 6px', fontSize: '10px' }}
+              onClick={() => {
+                adjustHslColors({
+                  hueShiftDeg: hueShift,
+                  satDelta,
+                  lightDelta,
+                  scope: hslScope,
+                });
+                setHueShift(0);
+                setSatDelta(0);
+                setLightDelta(0);
+              }}
+              data-testid="apply-hsl-skins-btn"
+            >
+              Aplicar Skin
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => {
+                setHueShift(0);
+                setSatDelta(0);
+                setLightDelta(0);
+              }}
+            >
+              Zerar
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Operações de Paleta */}

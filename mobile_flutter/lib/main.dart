@@ -351,6 +351,10 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
               c.clearSelection();
               return KeyEventResult.handled;
             }
+            if (key == LogicalKeyboardKey.keyI && shiftPressed) {
+              c.invertSelection();
+              return KeyEventResult.handled;
+            }
             return KeyEventResult.ignored;
           }
 
@@ -374,8 +378,16 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
             }
             return KeyEventResult.handled;
           }
+          if (key == LogicalKeyboardKey.keyD) {
+            c.setActiveTool(MobileToolId.gradient);
+            return KeyEventResult.handled;
+          }
           if (key == LogicalKeyboardKey.keyL) {
             c.setActiveTool(MobileToolId.line);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.keyC) {
+            c.setActiveTool(MobileToolId.curve);
             return KeyEventResult.handled;
           }
           if (key == LogicalKeyboardKey.keyU) {

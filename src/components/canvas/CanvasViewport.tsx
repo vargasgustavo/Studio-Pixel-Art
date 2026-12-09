@@ -23,6 +23,7 @@ import { extractCroppedReferenceBuffer } from '../../core/raster/imageReference'
 import { TOOL_DEFINITIONS } from '../../core/types';
 import {
   getActiveCelBuffer,
+  getCompareBaselineBuffer,
   getOnionSkinCelBuffer,
   getOverlayCelBuffer,
   useEditorStore,
@@ -106,7 +107,14 @@ export const CanvasViewport: React.FC = () => {
   const isDirty = useEditorStore((s) => s.isDirty);
   const statusMessage = useEditorStore((s) => s.statusMessage);
   const selectionRect = useEditorStore((s) => s.selectionRect);
+  const selectionInverted = useEditorStore((s) => s.selectionInverted);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
+  const symmetryAxisX = useEditorStore((s) => s.symmetryAxisX);
+  const symmetryAxisY = useEditorStore((s) => s.symmetryAxisY);
+  const setSymmetryAxis = useEditorStore((s) => s.setSymmetryAxis);
+  const resetSymmetryAxis = useEditorStore((s) => s.resetSymmetryAxis);
+  const isComparingBefore = useEditorStore((s) => s.isComparingBefore);
+  const setComparingBefore = useEditorStore((s) => s.setComparingBefore);
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
   const setWorkspaceMode = useEditorStore((s) => s.setWorkspaceMode);
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
@@ -271,9 +279,14 @@ export const CanvasViewport: React.FC = () => {
     renderBufferToCanvas(onionCanvasRef.current, getOnionSkinCelBuffer(), width, height);
   }, [width, height, canvasRevision, showOnionSkin, onionSkinConfig]);
 
-  // Renderiza o buffer principal do Frame Ativo + preview Tilemap 3x3 ao vivo
+  // Renderiza o buffer principal do Frame Ativo + preview Tilemap 3x3 ao vivo (ou snapshot ANTES na comparação)
   useEffect(() => {
-    renderBufferToCanvas(canvasRef.current, getActiveCelBuffer(), width, height);
+    const compareBuf = isComparingBefore ? getCompareBaselineBuffer() : null;
+    const srcBytes =
+      compareBuf && compareBuf.width === width && compareBuf.height === height
+        ? compareBuf.data
+        : getActiveCelBuffer();
+    renderBufferToCanvas(canvasRef.current, srcBytes, width, height);
     if (tilemapMode && tilemapCanvasRef.current && canvasRef.current) {
       const tCtx = tilemapCanvasRef.current.getContext('2d');
       if (tCtx && typeof tCtx.drawImage === 'function') {
@@ -287,7 +300,7 @@ export const CanvasViewport: React.FC = () => {
         }
       }
     }
-  }, [width, height, canvasRevision, tilemapMode]);
+  }, [width, height, canvasRevision, tilemapMode, isComparingBefore]);
 
   // Renderiza o overlay temporário não destrutivo (Linha, Retângulo, Elipse)
   useEffect(() => {
@@ -807,7 +820,65 @@ export const CanvasViewport: React.FC = () => {
           {symmetryMode !== 'none' && (
             <>
               <span className="pf-viewport__sep">•</span>
-              <span className="pf-viewport__tag">Simetria: {symmetryMode.toUpperCase()}</span>
+              <span
+                className="pf-viewport__tag"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <span>Simetria: {symmetryMode.toUpperCase()}</span>
+                <button
+                  type="button"
+                  className="pf-mini-btn"
+                  style={{ padding: '0 4px', fontSize: '9px' }}
+                  onClick={() =>
+                    setSymmetryAxis(
+                      (symmetryAxisX ?? Math.floor(width / 2)) - 1,
+                      symmetryAxisY
+                    )
+                  }
+                  title="Mover eixo X de simetria para a esquerda"
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  className="pf-mini-btn"
+                  style={{ padding: '0 4px', fontSize: '9px' }}
+                  onClick={() =>
+                    setSymmetryAxis(
+                      (symmetryAxisX ?? Math.floor(width / 2)) + 1,
+                      symmetryAxisY
+                    )
+                  }
+                  title="Mover eixo X de simetria para a direita"
+                >
+                  ▶
+                </button>
+                {(symmetryAxisX !== null || symmetryAxisY !== null) && (
+                  <button
+                    type="button"
+                    className="pf-mini-btn"
+                    style={{ padding: '0 4px', fontSize: '9px' }}
+                    onClick={resetSymmetryAxis}
+                    title="Centralizar eixo de simetria"
+                  >
+                    Centro
+                  </button>
+                )}
+              </span>
+            </>
+          )}
+          {isComparingBefore && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                onClick={() => setComparingBefore(false)}
+                data-testid="viewport-comparing-before-badge"
+                style={{ padding: '1px 7px', fontSize: '10px' }}
+              >
+                Vendo: ANTES (Voltar)
+              </button>
             </>
           )}
           {pixelPerfect && (
@@ -1193,6 +1264,52 @@ export const CanvasViewport: React.FC = () => {
             </svg>
           )}
 
+          {symmetryMode !== 'none' && (
+            <div
+              data-testid="pixel-symmetry-axis-overlay"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+                zIndex: 4,
+              }}
+              aria-hidden="true"
+            >
+              {(symmetryMode === 'horizontal' ||
+                symmetryMode === 'both' ||
+                symmetryMode === 'radial4' ||
+                symmetryMode === 'radial8') && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: `${((symmetryAxisX ?? (width - 1) / 2) + 0.5) * scale}px`,
+                    width: '1px',
+                    borderLeft: '1.5px dashed var(--pf-accent)',
+                    opacity: 0.75,
+                  }}
+                />
+              )}
+              {(symmetryMode === 'vertical' ||
+                symmetryMode === 'both' ||
+                symmetryMode === 'radial4' ||
+                symmetryMode === 'radial8') && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: `${((symmetryAxisY ?? (height - 1) / 2) + 0.5) * scale}px`,
+                    height: '1px',
+                    borderTop: '1.5px dashed var(--pf-cyan)',
+                    opacity: 0.75,
+                  }}
+                />
+              )}
+            </div>
+          )}
+
           {selectionRect && (
             <div
               data-testid="pixel-selection-overlay"
@@ -1202,8 +1319,15 @@ export const CanvasViewport: React.FC = () => {
                 top: `${selectionRect.y * scale}px`,
                 width: `${selectionRect.width * scale}px`,
                 height: `${selectionRect.height * scale}px`,
-                border: '1px dashed var(--pf-cyan)',
-                backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                border: selectionInverted
+                  ? '1.5px dashed var(--pf-accent)'
+                  : '1px dashed var(--pf-cyan)',
+                backgroundColor: selectionInverted
+                  ? 'rgba(244, 63, 94, 0.08)'
+                  : 'rgba(56, 189, 248, 0.12)',
+                boxShadow: selectionInverted
+                  ? '0 0 0 9999px rgba(56, 189, 248, 0.12)'
+                  : undefined,
                 pointerEvents: 'none',
                 zIndex: 4,
               }}

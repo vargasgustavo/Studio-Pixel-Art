@@ -51,9 +51,11 @@ export type ToolId =
   | 'eraser'
   | 'eyedropper'
   | 'line'
+  | 'curve'
   | 'rectangle'
   | 'ellipse'
   | 'fill'
+  | 'gradient'
   | 'select_rect'
   | 'magic_wand'
   | 'move';
@@ -71,6 +73,7 @@ export interface LayerSummary {
   name: string;
   visible: boolean;
   locked: boolean;
+  alphaLocked?: boolean;
   opacity: number; // 0..100
   blendMode: 'normal' | 'multiply' | 'add' | 'overlay';
   linkedAcrossFrames?: boolean;
@@ -142,14 +145,28 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     label: 'Balde de Preenchimento',
     shortcut: 'G',
     category: 'draw',
-    description: 'Preenche área contígua de mesma cor sem recursão (RF-028)',
+    description: 'Preenche área contígua de mesma cor (com tolerância configurável)',
+  },
+  {
+    id: 'gradient',
+    label: 'Gradiente Pixel Art',
+    shortcut: 'D',
+    category: 'draw',
+    description: 'Gradiente Linear ou Radial com Dithering Bayer ou Sólido',
   },
   {
     id: 'line',
     label: 'Linha Reta',
     shortcut: 'L',
     category: 'shape',
-    description: 'Traça linha pixel-perfect pelo algoritmo de Bresenham (RF-025)',
+    description: 'Traça linha pixel-perfect pelo algoritmo de Bresenham',
+  },
+  {
+    id: 'curve',
+    label: 'Curva Bézier / Arco',
+    shortcut: 'C',
+    category: 'shape',
+    description: 'Desenha arco / curva Bézier quadrática pixelada com curvatura ajustável',
   },
   {
     id: 'rectangle',

@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   Copy,
+  Droplet,
   Edit3,
   Eye,
   EyeOff,
@@ -27,6 +28,7 @@ export const LayerPanel: React.FC = () => {
   const mergeLayerDown = useEditorStore((s) => s.mergeLayerDown);
   const toggleLayerVisibility = useEditorStore((s) => s.toggleLayerVisibility);
   const toggleLayerLock = useEditorStore((s) => s.toggleLayerLock);
+  const toggleLayerAlphaLock = useEditorStore((s) => s.toggleLayerAlphaLock);
   const toggleLayerLinked = useEditorStore((s) => s.toggleLayerLinked);
   const setLayerOpacity = useEditorStore((s) => s.setLayerOpacity);
   const setLayerBlendMode = useEditorStore((s) => s.setLayerBlendMode);
@@ -200,6 +202,33 @@ export const LayerPanel: React.FC = () => {
                 title={layer.locked ? 'Bloqueada' : 'Desbloqueada'}
               >
                 {layer.locked ? <Lock size={13} /> : <Unlock size={13} />}
+              </button>
+
+              <button
+                type="button"
+                className="pf-layer-toggle"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleLayerAlphaLock(layer.id);
+                }}
+                aria-pressed={Boolean(layer.alphaLocked)}
+                aria-label={
+                  layer.alphaLocked
+                    ? `Desativar Alpha Lock de ${layer.name}`
+                    : `Ativar Alpha Lock de ${layer.name}`
+                }
+                title={
+                  layer.alphaLocked
+                    ? 'Alpha Lock ATIVO: pinta somente sobre pixels existentes (não borra fora)'
+                    : 'Ativar Alpha Lock (Trava de Transparência)'
+                }
+                data-testid={`layer-alphalock-btn-${layer.id}`}
+                style={{
+                  color: layer.alphaLocked ? 'var(--pf-cyan)' : undefined,
+                  opacity: layer.alphaLocked ? 1 : 0.55,
+                }}
+              >
+                <Droplet size={12} />
               </button>
 
               <button

@@ -9,6 +9,8 @@ import { NewProjectDialog } from '../components/dialogs/NewProjectDialog';
 import { PersistenceDialog } from '../components/dialogs/PersistenceDialog';
 import { ImageCropDialog } from '../components/dialogs/ImageCropDialog';
 import { HelpCenterDialog } from '../components/dialogs/HelpCenterDialog';
+import { TilemapEditorDialog } from '../components/dialogs/TilemapEditorDialog';
+import { HistoryDialog } from '../components/dialogs/HistoryDialog';
 import { PixelBootScreen } from '../components/splash/PixelBootScreen';
 import { writeAutosaveSnapshot } from '../core/recovery/autosaveRecovery';
 import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
@@ -73,6 +75,8 @@ export const App: React.FC = () => {
       <PersistenceDialog />
       <ImageCropDialog />
       <HelpCenterDialog />
+      <TilemapEditorDialog />
+      <HistoryDialog />
       <PixelBootScreen
         isOpen={isBootScreenOpen}
         onComplete={() => setIsBootScreenOpen(false)}

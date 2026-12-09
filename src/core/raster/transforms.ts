@@ -28,27 +28,35 @@ export function computeSymmetryPoints(
   y: number,
   width: number,
   height: number,
-  mode: SymmetryMode
+  mode: SymmetryMode,
+  axisX?: number | null,
+  axisY?: number | null
 ): Point2D[] {
   const px = Math.floor(x);
   const py = Math.floor(y);
-  const mirrorX = width - 1 - px;
-  const mirrorY = height - 1 - py;
+  const cx = typeof axisX === 'number' && Number.isFinite(axisX) ? axisX : (width - 1) / 2;
+  const cy = typeof axisY === 'number' && Number.isFinite(axisY) ? axisY : (height - 1) / 2;
+  const mirrorX = Math.round(2 * cx - px);
+  const mirrorY = Math.round(2 * cy - py);
 
   const candidates: Point2D[] = [{ x: px, y: py }];
   if (mode === 'horizontal' || mode === 'both') {
-    candidates.push({ x: mirrorX, y: py });
+    if (mirrorX >= 0 && mirrorX < width) {
+      candidates.push({ x: mirrorX, y: py });
+    }
   }
   if (mode === 'vertical' || mode === 'both') {
-    candidates.push({ x: px, y: mirrorY });
+    if (mirrorY >= 0 && mirrorY < height) {
+      candidates.push({ x: px, y: mirrorY });
+    }
   }
   if (mode === 'both') {
-    candidates.push({ x: mirrorX, y: mirrorY });
+    if (mirrorX >= 0 && mirrorX < width && mirrorY >= 0 && mirrorY < height) {
+      candidates.push({ x: mirrorX, y: mirrorY });
+    }
   }
 
   if (mode === 'radial4' || mode === 'radial8') {
-    const cx = (width - 1) / 2;
-    const cy = (height - 1) / 2;
     const dx = px - cx;
     const dy = py - cy;
 
@@ -346,7 +354,8 @@ export function selectBoundsByColor(
 export function selectMagicWandConnected(
   buffer: PixelBuffer,
   startX: number,
-  startY: number
+  startY: number,
+  tolerance = 0
 ): DirtyRect | null {
   const sx = Math.floor(startX);
   const sy = Math.floor(startY);
@@ -354,6 +363,18 @@ export function selectMagicWandConnected(
 
   const targetColor = getPixel(buffer, sx, sy);
   if (targetColor.a === 0) return null;
+
+  const safeTol = Math.max(0, Math.min(128, Math.round(tolerance)));
+  const matchesColor = (c: RGBA): boolean => {
+    if (safeTol === 0) return rgbaEquals(c, targetColor);
+    if (c.a === 0) return false;
+    return (
+      Math.abs(c.r - targetColor.r) <= safeTol &&
+      Math.abs(c.g - targetColor.g) <= safeTol &&
+      Math.abs(c.b - targetColor.b) <= safeTol &&
+      Math.abs(c.a - targetColor.a) <= safeTol
+    );
+  };
 
   const visited = new Uint8Array(buffer.width * buffer.height);
   const queue: number[] = [sy * buffer.width + sx];
@@ -386,7 +407,7 @@ export function selectMagicWandConnected(
       if (nx < 0 || ny < 0 || nx >= buffer.width || ny >= buffer.height) continue;
       const nIdx = ny * buffer.width + nx;
       if (visited[nIdx]) continue;
-      if (!rgbaEquals(getPixel(buffer, nx, ny), targetColor)) continue;
+      if (!matchesColor(getPixel(buffer, nx, ny))) continue;
       visited[nIdx] = 1;
       queue.push(nIdx);
     }

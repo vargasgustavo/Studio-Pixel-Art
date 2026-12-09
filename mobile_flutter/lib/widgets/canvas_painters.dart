@@ -208,6 +208,10 @@ class PixelCanvasPainter extends CustomPainter {
   final bool showGrid;
   final bool showIsometricGrid;
   final bool tilemapMode;
+  final SymmetryMode symmetryMode;
+  final double? symmetryAxisX;
+  final double? symmetryAxisY;
+  final bool selectionInverted;
   final bool isDark;
   final int renderRevision;
 
@@ -227,6 +231,10 @@ class PixelCanvasPainter extends CustomPainter {
     required this.showGrid,
     this.showIsometricGrid = false,
     this.tilemapMode = false,
+    this.symmetryMode = SymmetryMode.none,
+    this.symmetryAxisX,
+    this.symmetryAxisY,
+    this.selectionInverted = false,
     required this.isDark,
     this.renderRevision = 0,
   });
@@ -398,6 +406,30 @@ class PixelCanvasPainter extends CustomPainter {
       canvas.restore();
     }
 
+    // 5C. Eixos de Simetria (arrastável / customizável)
+    if (symmetryMode != SymmetryMode.none) {
+      final axisPaintH = Paint()
+        ..color = palette.accent.withValues(alpha: 0.78)
+        ..strokeWidth = 1.4;
+      final axisPaintV = Paint()
+        ..color = palette.turquoise.withValues(alpha: 0.78)
+        ..strokeWidth = 1.4;
+      if (symmetryMode == SymmetryMode.horizontal ||
+          symmetryMode == SymmetryMode.both ||
+          symmetryMode == SymmetryMode.radial4 ||
+          symmetryMode == SymmetryMode.radial8) {
+        final ax = ((symmetryAxisX ?? (w - 1) / 2.0) + 0.5) * scale;
+        canvas.drawLine(Offset(ax, 0), Offset(ax, h * scale), axisPaintH);
+      }
+      if (symmetryMode == SymmetryMode.vertical ||
+          symmetryMode == SymmetryMode.both ||
+          symmetryMode == SymmetryMode.radial4 ||
+          symmetryMode == SymmetryMode.radial8) {
+        final ay = ((symmetryAxisY ?? (h - 1) / 2.0) + 0.5) * scale;
+        canvas.drawLine(Offset(0, ay), Offset(w * scale, ay), axisPaintV);
+      }
+    }
+
     // 6. Retângulo de Seleção (Marquee de alto contraste)
     if (selectionRect != null) {
       final sel = selectionRect!;
@@ -472,6 +504,10 @@ class PixelCanvasPainter extends CustomPainter {
         oldDelegate.showGrid != showGrid ||
         oldDelegate.showIsometricGrid != showIsometricGrid ||
         oldDelegate.tilemapMode != tilemapMode ||
+        oldDelegate.symmetryMode != symmetryMode ||
+        oldDelegate.symmetryAxisX != symmetryAxisX ||
+        oldDelegate.symmetryAxisY != symmetryAxisY ||
+        oldDelegate.selectionInverted != selectionInverted ||
         oldDelegate.isDark != isDark ||
         oldDelegate.referenceOpacity != referenceOpacity ||
         oldDelegate.compositedImage != compositedImage ||

@@ -350,7 +350,10 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                     MobileToolId.eyedropper, Icons.colorize, 'Conta-gotas'),
                 _toolButton(
                     MobileToolId.fill, Icons.format_color_fill, 'Balde'),
+                _toolButton(
+                    MobileToolId.gradient, Icons.gradient, 'Gradiente'),
                 _toolButton(MobileToolId.line, Icons.horizontal_rule, 'Linha'),
+                _toolButton(MobileToolId.curve, Icons.gesture, 'Curva'),
                 _toolButton(
                     MobileToolId.rectangle, Icons.crop_square, 'Retângulo'),
                 _toolButton(
@@ -391,13 +394,73 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                       active: true,
                       onTap: c.pasteSelection,
                     ),
-                  if (c.hasSelection)
+                  if (c.hasSelection) ...[
+                    _actionChip(
+                      key: const Key('btn-mobile-sel-invert'),
+                      label: c.selectionInverted ? 'Inv: ON' : 'Inverter',
+                      icon: Icons.flip_to_front,
+                      active: c.selectionInverted,
+                      onTap: c.invertSelection,
+                    ),
                     _actionChip(
                       key: const Key('btn-mobile-sel-clear'),
                       label: 'Desmarcar',
                       icon: Icons.deselect,
                       onTap: c.clearSelection,
                     ),
+                  ],
+                ],
+                if (c.activeTool == MobileToolId.gradient) ...[
+                  const SizedBox(width: 4),
+                  _actionChip(
+                    key: const Key('btn-mobile-gradient-mode'),
+                    label: c.gradientMode == MobileGradientMode.linear
+                        ? 'Grad: Lin'
+                        : 'Grad: Rad',
+                    icon: Icons.gradient,
+                    active: true,
+                    onTap: () => c.setGradientMode(
+                      c.gradientMode == MobileGradientMode.linear
+                          ? MobileGradientMode.radial
+                          : MobileGradientMode.linear,
+                    ),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-gradient-dither'),
+                    label: c.gradientDither ? 'Dither: ON' : 'Sólido',
+                    icon: Icons.grid_4x4,
+                    active: c.gradientDither,
+                    onTap: c.toggleGradientDither,
+                  ),
+                ],
+                if (c.activeTool == MobileToolId.curve) ...[
+                  const SizedBox(width: 4),
+                  _actionChip(
+                    key: const Key('btn-mobile-curve-bend'),
+                    label: 'Arco ${c.curveBendPercent}%',
+                    icon: Icons.gesture,
+                    active: true,
+                    onTap: () {
+                      const steps = [35, 70, -35, -70, 0];
+                      final idx = steps.indexOf(c.curveBendPercent);
+                      c.setCurveBendPercent(steps[(idx + 1) % steps.length]);
+                    },
+                  ),
+                ],
+                if (c.activeTool == MobileToolId.fill ||
+                    c.activeTool == MobileToolId.magicWand) ...[
+                  const SizedBox(width: 4),
+                  _actionChip(
+                    key: const Key('btn-mobile-fill-tolerance'),
+                    label: 'Tol: ${c.fillTolerance}',
+                    icon: Icons.tune,
+                    active: c.fillTolerance > 0,
+                    onTap: () {
+                      const steps = [0, 12, 24, 40, 64];
+                      final idx = steps.indexOf(c.fillTolerance);
+                      c.setFillTolerance(steps[(idx + 1) % steps.length]);
+                    },
+                  ),
                 ],
                 const SizedBox(width: 6),
                 _actionChip(
@@ -452,6 +515,26 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   active: c.symmetryMode != SymmetryMode.none,
                   onTap: c.cycleSymmetryMode,
                 ),
+                if (c.symmetryMode != SymmetryMode.none) ...[
+                  _actionChip(
+                    key: const Key('btn-mobile-sym-left'),
+                    label: 'Eixo ◀',
+                    icon: Icons.chevron_left,
+                    onTap: () => c.setSymmetryAxis(
+                      (c.symmetryAxisX ?? (c.width - 1) / 2.0) - 1,
+                      c.symmetryAxisY,
+                    ),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-sym-right'),
+                    label: 'Eixo ▶',
+                    icon: Icons.chevron_right,
+                    onTap: () => c.setSymmetryAxis(
+                      (c.symmetryAxisX ?? (c.width - 1) / 2.0) + 1,
+                      c.symmetryAxisY,
+                    ),
+                  ),
+                ],
                 _actionChip(
                   label: 'Flip H',
                   icon: Icons.flip,

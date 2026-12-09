@@ -9,6 +9,7 @@ import {
   Film,
   Grid,
   HelpCircle,
+  History,
   ImagePlus,
   Layers,
   LayoutGrid,
@@ -75,6 +76,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
   const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
   const toggleRightDock = useEditorStore((s) => s.toggleRightDock);
+  const setTilemapEditorOpen = useEditorStore((s) => s.setTilemapEditorOpen);
+  const setHistoryPanelOpen = useEditorStore((s) => s.setHistoryPanelOpen);
+  const isComparingBefore = useEditorStore((s) => s.isComparingBefore);
+  const setComparingBefore = useEditorStore((s) => s.setComparingBefore);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
   const resetViewport = useEditorStore((s) => s.resetViewport);
@@ -324,6 +329,47 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 <span>Linha do Tempo</span>
                 <kbd className="pf-kbd">Shift+T</kbd>
                 {timelineVisible && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pf-popover-item"
+                onClick={() => {
+                  setTilemapEditorOpen(true);
+                  setViewMenuOpen(false);
+                }}
+                data-testid="open-tilemap-editor-btn"
+              >
+                <LayoutGrid size={13} />
+                <span>Editor de Mapa de Tiles</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="pf-popover-item"
+                onClick={() => {
+                  setHistoryPanelOpen(true);
+                  setViewMenuOpen(false);
+                }}
+                data-testid="open-history-panel-btn"
+              >
+                <History size={13} />
+                <span>Histórico Visual & Antes/Depois</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={isComparingBefore}
+                className="pf-popover-item"
+                onClick={() => setComparingBefore(!isComparingBefore)}
+                data-testid="topbar-compare-before-btn"
+              >
+                <Eye size={13} />
+                <span>Comparar Antes / Depois</span>
+                {isComparingBefore && <Check size={12} className="pf-popover-check" />}
               </button>
 
               <div className="pf-popover-sep" />

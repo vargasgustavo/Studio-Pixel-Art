@@ -729,5 +729,130 @@ void main() {
       ctrl.deleteGalleryEntry(item.id);
       expect(ctrl.galleryProjects.any((g) => g.id == item.id), isFalse);
     });
+
+    test('Mega Pacote v3.2.0 Mobile: Alpha Lock, Gradiente Dither, Curva Bézier, Eixo Simetria, Skins HSL, Rampas, Tolerância/Inverter Seleção, Tweening, Auto-Trim, Preview CRT, Tilemap Painter e Histórico Visual', () {
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Mobile_Mega_v320', newWidth: 16, newHeight: 16);
+
+      const red = RGBA(220, 50, 50, 255);
+      const blue = RGBA(40, 120, 240, 255);
+      const nearRed = RGBA(210, 55, 55, 255);
+
+      // 1. Alpha Lock
+      ctrl.setPrimaryColor(red);
+      ctrl.beginStroke(4, 4);
+      ctrl.endStroke();
+      ctrl.toggleLayerAlphaLock(ctrl.activeLayerId);
+      ctrl.setPrimaryColor(blue);
+      ctrl.beginStroke(4, 4);
+      ctrl.endStroke();
+      ctrl.beginStroke(5, 5);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(4, 4), equals(blue));
+      expect(ctrl.compositedFrameBuffer.getPixel(5, 5).a, equals(0));
+      ctrl.toggleLayerAlphaLock(ctrl.activeLayerId);
+
+      // 2. Eixo de Simetria Arrastável
+      ctrl.symmetryMode = SymmetryMode.horizontal;
+      ctrl.setSymmetryAxis(3, null);
+      ctrl.beginStroke(2, 2);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(2, 2), equals(blue));
+      expect(ctrl.compositedFrameBuffer.getPixel(4, 2), equals(blue));
+      ctrl.symmetryMode = SymmetryMode.none;
+      ctrl.resetSymmetryAxis();
+
+      // 3. Gradiente Pixel Art (Linear + Bayer Dither)
+      ctrl.setPrimaryColor(red);
+      ctrl.setSecondaryColor(blue);
+      ctrl.setActiveTool(MobileToolId.gradient);
+      ctrl.setGradientMode(MobileGradientMode.linear);
+      ctrl.beginStroke(0, 0);
+      ctrl.updateStroke(15, 0);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(0, 0), equals(red));
+      expect(ctrl.compositedFrameBuffer.getPixel(15, 0), equals(blue));
+
+      // 4. Curva Bézier
+      ctrl.clearActiveCel();
+      ctrl.setActiveTool(MobileToolId.curve);
+      ctrl.setCurveBendPercent(60);
+      ctrl.beginStroke(1, 8);
+      ctrl.updateStroke(14, 8);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(1, 8), equals(red));
+      expect(ctrl.compositedFrameBuffer.getPixel(14, 8), equals(red));
+
+      // 5. Tolerância Varinha + Inverter Seleção
+      ctrl.clearActiveCel();
+      ctrl.setActiveTool(MobileToolId.pencil);
+      ctrl.setPrimaryColor(red);
+      ctrl.beginStroke(1, 1);
+      ctrl.endStroke();
+      ctrl.setPrimaryColor(nearRed);
+      ctrl.beginStroke(2, 1);
+      ctrl.endStroke();
+      ctrl.setPrimaryColor(blue);
+      ctrl.beginStroke(10, 10);
+      ctrl.endStroke();
+      ctrl.setFillTolerance(20);
+      ctrl.setActiveTool(MobileToolId.magicWand);
+      ctrl.beginStroke(1, 1);
+      expect(ctrl.selectionRect?.width, equals(2));
+      ctrl.invertSelection();
+      ctrl.deleteSelection();
+      expect(ctrl.compositedFrameBuffer.getPixel(1, 1), equals(red));
+      expect(ctrl.compositedFrameBuffer.getPixel(10, 10).a, equals(0));
+      ctrl.clearSelection();
+
+      // 6. Gerador de Rampas Hue-Shifting + Skins HSL
+      final ramp5 = ctrl.generateColorRampToPalette(steps: 5, baseColor: red);
+      expect(ramp5.length, equals(5));
+      final hslChanged = ctrl.adjustHslColors(
+        hueShiftDeg: 120,
+        satDelta: 0,
+        lightDelta: 0,
+        scope: MobileReplaceScope.cel,
+      );
+      expect(hslChanged, greaterThanOrEqualTo(2));
+      expect(ctrl.compositedFrameBuffer.getPixel(1, 1) != red, isTrue);
+
+      // 7. Tweening & Partículas (Flutuar 6 frames)
+      expect(ctrl.applyTweenAnimationPreset(MobileTweenPreset.float, frameCount: 6), isTrue);
+      expect(ctrl.document.frames.length, greaterThanOrEqualTo(6));
+
+      // 8. Spritesheet Auto-Trim
+      final bundle = ctrl.exportSpritesheetBundle(
+        config: const SpritesheetExportConfig(
+          columns: 3,
+          trimTransparent: true,
+        ),
+      );
+      expect(bundle.layout.sheetWidth, lessThan(16 * 3));
+      expect((bundle.metadata['frames'] as List).first['trimmed'], isTrue);
+
+      // 9. Preview Cenário + CRT + Histórico Visual Jump + Antes/Depois + Tilemap Painter
+      ctrl.setPreviewBackdrop(MobilePreviewBackdrop.night);
+      ctrl.togglePreviewCrtFilter();
+      ctrl.captureCompareBaselineNow();
+      ctrl.setComparingBefore(true);
+      expect(ctrl.previewBackdrop, equals(MobilePreviewBackdrop.night));
+      expect(ctrl.previewCrtFilter, isTrue);
+      expect(ctrl.isComparingBefore, isTrue);
+
+      ctrl.jumpToHistoryIndex(0);
+      expect(ctrl.undoCount, equals(1));
+
+      final mapBuf = ProToolsEngine.renderTilemapGridToBuffer(
+        [ctrl.compositedFrameBuffer],
+        [0, -1, 0, 0],
+        2,
+        2,
+      );
+      ctrl.applyTilemapMapAsProject(mapBuf, name: 'Fase_Mobile');
+      expect(ctrl.width, equals(32));
+      expect(ctrl.height, equals(32));
+      expect(ctrl.document.name, equals('Fase_Mobile'));
+    });
   });
 }

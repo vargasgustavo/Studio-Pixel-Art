@@ -77,6 +77,40 @@ export function drawBresenhamLine(
 }
 
 /**
+ * Desenha uma Curva Bézier Quadrática pixelada entre (x0, y0) e (x1, y1) com ponto de controle (cx, cy).
+ */
+export function drawQuadraticBezierCurve(
+  buffer: PixelBuffer,
+  x0: number,
+  y0: number,
+  cx: number,
+  cy: number,
+  x1: number,
+  y1: number,
+  color: RGBA,
+  brushSize = 1
+): DirtyRect | null {
+  const dist =
+    Math.hypot(cx - x0, cy - y0) + Math.hypot(x1 - cx, y1 - cy);
+  const steps = Math.max(8, Math.min(256, Math.ceil(dist * 2)));
+  let dirty: DirtyRect | null = null;
+  let prevX = Math.round(x0);
+  let prevY = Math.round(y0);
+
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const inv = 1 - t;
+    const px = Math.round(inv * inv * x0 + 2 * inv * t * cx + t * t * x1);
+    const py = Math.round(inv * inv * y0 + 2 * inv * t * cy + t * t * y1);
+    const segDirty = drawBresenhamLine(buffer, prevX, prevY, px, py, color, brushSize);
+    dirty = mergeDirtyRects(dirty, segDirty);
+    prevX = px;
+    prevY = py;
+  }
+  return dirty;
+}
+
+/**
  * Gera os pontos de um retângulo alinhado aos eixos (contorno ou preenchido).
  */
 export function plotRectanglePoints(
@@ -350,7 +384,8 @@ export function floodFillIterative(
   buffer: PixelBuffer,
   startX: number,
   startY: number,
-  fillColor: RGBA
+  fillColor: RGBA,
+  tolerance = 0
 ): DirtyRect | null {
   const sx = Math.floor(startX);
   const sy = Math.floor(startY);
@@ -371,6 +406,7 @@ export function floodFillIterative(
     return null;
   }
 
+  const safeTol = Math.max(0, Math.min(128, Math.round(tolerance)));
   const width = buffer.width;
   const height = buffer.height;
   const totalPixels = width * height;
@@ -392,11 +428,23 @@ export function floodFillIterative(
 
   const matchesTarget = (linearIdx: number): boolean => {
     const byteIdx = linearIdx * 4;
+    if (safeTol === 0) {
+      return (
+        data[byteIdx] === targetColor.r &&
+        data[byteIdx + 1] === targetColor.g &&
+        data[byteIdx + 2] === targetColor.b &&
+        data[byteIdx + 3] === targetColor.a
+      );
+    }
+    if (targetColor.a === 0) {
+      return data[byteIdx + 3] === 0;
+    }
+    if (data[byteIdx + 3] === 0) return false;
     return (
-      data[byteIdx] === targetColor.r &&
-      data[byteIdx + 1] === targetColor.g &&
-      data[byteIdx + 2] === targetColor.b &&
-      data[byteIdx + 3] === targetColor.a
+      Math.abs(data[byteIdx]! - targetColor.r) <= safeTol &&
+      Math.abs(data[byteIdx + 1]! - targetColor.g) <= safeTol &&
+      Math.abs(data[byteIdx + 2]! - targetColor.b) <= safeTol &&
+      Math.abs(data[byteIdx + 3]! - targetColor.a) <= safeTol
     );
   };
 

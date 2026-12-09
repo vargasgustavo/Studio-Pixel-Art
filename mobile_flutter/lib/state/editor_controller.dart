@@ -28,7 +28,9 @@ enum MobileToolId {
   eraser,
   eyedropper,
   fill,
+  gradient,
   line,
+  curve,
   rectangle,
   ellipse,
   selectRect,
@@ -92,11 +94,22 @@ class EditorController extends ChangeNotifier {
   MobileToolId activeTool = MobileToolId.pencil;
   int brushSize = 1;
   MobileBrushInkMode brushInkMode = MobileBrushInkMode.normal;
+  MobileGradientMode gradientMode = MobileGradientMode.linear;
+  bool gradientDither = true;
+  int curveBendPercent = 35;
+  int fillTolerance = 0;
   PixelBuffer? customBrushBuffer;
   bool get hasCustomBrush => customBrushBuffer != null;
   bool pixelPerfect = false;
   bool shapeFilled = false;
   SymmetryMode symmetryMode = SymmetryMode.none;
+  double? symmetryAxisX;
+  double? symmetryAxisY;
+  bool selectionInverted = false;
+  MobilePreviewBackdrop previewBackdrop = MobilePreviewBackdrop.checker;
+  bool previewCrtFilter = false;
+  bool isComparingBefore = false;
+  PixelBuffer? compareBaselineBuffer;
   bool panGestureMode = false;
   bool showIsometricGrid = false;
   bool tilemapMode = false;
@@ -633,6 +646,312 @@ class EditorController extends ChangeNotifier {
     _notifyViewportOnly();
   }
 
+  void setGradientMode(MobileGradientMode mode) {
+    gradientMode = mode;
+    statusMessage = 'Gradiente: ${mode == MobileGradientMode.linear ? "Linear" : "Radial"}.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void toggleGradientDither() {
+    gradientDither = !gradientDither;
+    statusMessage = gradientDither
+        ? 'Gradiente Dither Bayer 4×4 ativado.'
+        : 'Gradiente sólido suave ativado.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setCurveBendPercent(int bend) {
+    curveBendPercent = bend.clamp(-100, 100);
+    statusMessage = 'Curvatura Bézier: $curveBendPercent%.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setFillTolerance(int tolerance) {
+    fillTolerance = tolerance.clamp(0, 64);
+    statusMessage = 'Tolerância Balde/Varinha: $fillTolerance.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setSymmetryAxis(double? axisX, double? axisY) {
+    symmetryAxisX = axisX?.clamp(0.0, (width - 1).toDouble());
+    symmetryAxisY = axisY?.clamp(0.0, (height - 1).toDouble());
+    statusMessage =
+        'Eixo de simetria: X=${symmetryAxisX?.round() ?? "Centro"}, Y=${symmetryAxisY?.round() ?? "Centro"}.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void resetSymmetryAxis() {
+    symmetryAxisX = null;
+    symmetryAxisY = null;
+    statusMessage = 'Eixo de simetria centralizado.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void toggleLayerAlphaLock(String layerId) {
+    final idx = document.layers.indexWhere((l) => l.id == layerId);
+    if (idx < 0) return;
+    final layer = document.layers[idx];
+    layer.alphaLocked = !layer.alphaLocked;
+    statusMessage = layer.alphaLocked
+        ? 'Alpha Lock ATIVO em "${layer.name}" — não pinta fora da silhueta!'
+        : 'Alpha Lock desativado em "${layer.name}".';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void invertSelection() {
+    if (selectionRect == null) {
+      selectionRect = DirtyRect(x: 0, y: 0, width: width, height: height);
+      selectionInverted = false;
+      statusMessage = 'Seleção aplicada ao quadro inteiro.';
+    } else {
+      selectionInverted = !selectionInverted;
+      statusMessage = selectionInverted
+          ? 'Seleção invertida — edições afetam o exterior!'
+          : 'Seleção restaurada para o interior.';
+    }
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  int adjustHslColors({
+    required double hueShiftDeg,
+    required double satDelta,
+    required double lightDelta,
+    MobileReplaceScope scope = MobileReplaceScope.cel,
+  }) {
+    if (hueShiftDeg == 0 && satDelta == 0 && lightDelta == 0) return 0;
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    int total = 0;
+
+    void process(String lId, String fId) {
+      final layer = document.layers.firstWhere((l) => l.id == lId);
+      if (layer.locked) return;
+      total += ProToolsEngine.adjustBufferHsl(
+        document.getOrCreateCel(lId, fId).buffer,
+        hueShiftDeg: hueShiftDeg,
+        satDelta: satDelta,
+        lightDelta: lightDelta,
+        selectionRect: selectionRect,
+        selectionInverted: selectionInverted,
+      );
+    }
+
+    if (scope == MobileReplaceScope.cel) {
+      process(activeLayerId, activeFrameId);
+      _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    } else if (scope == MobileReplaceScope.frame) {
+      for (final l in document.layers) {
+        process(l.id, activeFrameId);
+      }
+    } else {
+      for (final l in document.layers) {
+        for (final f in document.frames) {
+          process(l.id, f.id);
+        }
+      }
+    }
+
+    if (total > 0) {
+      _pushHistory(
+        'Skin HSL (H:${hueShiftDeg.round()}° S:${satDelta.round()}% L:${lightDelta.round()}%)',
+        before,
+        document.captureSnapshot(activeLayerId, activeFrameId),
+      );
+      statusMessage = 'Skin HSL aplicada ($total px alterados)!';
+      feedbackRevision++;
+      notifyListeners();
+    }
+    return total;
+  }
+
+  List<RGBA> generateColorRampToPalette({int steps = 5, RGBA? baseColor}) {
+    final base = baseColor ?? primaryColor;
+    final ramp = ProToolsEngine.generateHueShiftedRamp(base, steps: steps);
+    for (final c in ramp) {
+      if (!activePalette.colors.contains(c)) {
+        activePalette.colors.add(c);
+      }
+    }
+    statusMessage = 'Rampa Hue-Shifting de $steps cores adicionada à paleta!';
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return ramp;
+  }
+
+  bool applyTweenAnimationPreset(
+    MobileTweenPreset preset, {
+    int frameCount = 6,
+  }) {
+    bool hasPixels = false;
+    for (int i = 3; i < activeCelBuffer.data.length; i += 4) {
+      if (activeCelBuffer.data[i] > 0) {
+        hasPixels = true;
+        break;
+      }
+    }
+    if (!hasPixels) {
+      statusMessage = 'Desenhe na camada ativa antes de gerar Tweening.';
+      feedbackRevision++;
+      _notifyViewportOnly();
+      return false;
+    }
+
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final generated = ProToolsEngine.generateTweenFrames(
+      activeCelBuffer,
+      preset,
+      frameCount: frameCount,
+    );
+    final startIdx = math.max(
+      0,
+      document.frames.indexWhere((f) => f.id == activeFrameId),
+    );
+    while (document.frames.length < startIdx + generated.length) {
+      final fId = _nextId('frame-tween');
+      document.frames.add(FrameModel(
+        id: fId,
+        index: document.frames.length,
+        durationMs: 110,
+      ));
+      for (final l in document.layers) {
+        final cel = document.getOrCreateCel(l.id, fId);
+        if (l.linkedAcrossFrames) {
+          final src = document.getOrCreateCel(l.id, activeFrameId).buffer;
+          cel.buffer.data.setAll(0, src.data);
+        }
+      }
+    }
+    for (int i = 0; i < generated.length; i++) {
+      final targetFrame = document.frames[startIdx + i];
+      final dst = document.getOrCreateCel(activeLayerId, targetFrame.id).buffer;
+      dst.data.setAll(0, generated[i].data);
+    }
+
+    _pushHistory(
+      'Tween ${preset.name} (${generated.length}f)',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = 'Animação Tween (${preset.name}) gerada em ${generated.length} frames!';
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  void setPreviewBackdrop(MobilePreviewBackdrop mode) {
+    previewBackdrop = mode;
+    statusMessage = 'Cenário Preview: ${mode.name.toUpperCase()}.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void togglePreviewCrtFilter() {
+    previewCrtFilter = !previewCrtFilter;
+    statusMessage = previewCrtFilter
+        ? 'Filtro Retrô CRT ativado no Preview!'
+        : 'Filtro Retrô CRT desativado.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  ({List<({int index, String label, bool applied})> entries, int activeIndex})
+      getHistoryTimeline() {
+    final entries = <({int index, String label, bool applied})>[];
+    for (int i = 0; i < _undoStack.length; i++) {
+      entries.add((index: i, label: _undoStack[i].label, applied: true));
+    }
+    for (int j = _redoStack.length - 1; j >= 0; j--) {
+      entries.add((
+        index: entries.length,
+        label: _redoStack[j].label,
+        applied: false,
+      ));
+    }
+    return (entries: entries, activeIndex: _undoStack.length - 1);
+  }
+
+  void jumpToHistoryIndex(int targetIndex) {
+    final tl = getHistoryTimeline();
+    final clamped = targetIndex.clamp(-1, tl.entries.length - 1);
+    final delta = clamped - tl.activeIndex;
+    if (delta == 0) return;
+    if (delta < 0) {
+      for (int i = 0; i < delta.abs(); i++) {
+        undo();
+      }
+    } else {
+      for (int i = 0; i < delta; i++) {
+        redo();
+      }
+    }
+    statusMessage = clamped < 0
+        ? 'Histórico: estado inicial.'
+        : 'Histórico: passo #${clamped + 1}.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void captureCompareBaselineNow() {
+    compareBaselineBuffer = compositedFrameBuffer.clone();
+    statusMessage = 'Snapshot "Antes" salvo! Ative "Comparar Antes" para comparar.';
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void setComparingBefore(bool comparing) {
+    if (comparing && compareBaselineBuffer == null) {
+      compareBaselineBuffer = PixelBuffer(width, height);
+    }
+    isComparingBefore = comparing;
+    statusMessage = comparing
+        ? 'Comparando: estado ANTES (não-destrutivo).'
+        : 'Voltando ao estado ATUAL.';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void applyTilemapMapAsProject(PixelBuffer mapBuffer, {String name = 'Mapa_Tilemap'}) {
+    stopPlayback();
+    final lId = _nextId('layer');
+    final fId = _nextId('frame');
+    document = SpriteDocument(
+      id: _nextId('doc'),
+      name: name,
+      width: mapBuffer.width,
+      height: mapBuffer.height,
+      activePaletteId: document.activePaletteId,
+      layers: [LayerModel(id: lId, name: 'Mapa de Tiles')],
+      frames: [FrameModel(id: fId, index: 0, durationMs: 100)],
+      cels: {
+        '$lId::$fId': CelModel(
+          id: _nextId('cel'),
+          layerId: lId,
+          frameId: fId,
+          buffer: mapBuffer.clone(),
+        ),
+      },
+      tags: [],
+    );
+    activeLayerId = lId;
+    activeFrameId = fId;
+    selectionRect = null;
+    selectionInverted = false;
+    _undoStack.clear();
+    _redoStack.clear();
+    resetViewport();
+    statusMessage =
+        'Mapa Tilemap criado (${mapBuffer.width}×${mapBuffer.height}px)!';
+    feedbackRevision++;
+    notifyListeners();
+  }
+
   void setReferenceStampSettings({
     int? scalePercent,
     int? offsetXPercent,
@@ -1073,10 +1392,15 @@ class EditorController extends ChangeNotifier {
     if (activeTool == MobileToolId.magicWand) {
       if (!activeCelBuffer.isWithinBounds(x, y)) return;
       stopPlayback();
-      final rect = activeCelBuffer.selectMagicWandConnected(x, y);
+      final rect = activeCelBuffer.selectMagicWandConnected(
+        x,
+        y,
+        tolerance: fillTolerance,
+      );
       selectionRect = rect;
+      selectionInverted = false;
       statusMessage = rect != null
-          ? 'Varinha Mágica: área conectada (${rect.width}×${rect.height}px em ${rect.x},${rect.y}).'
+          ? 'Varinha Mágica (tol $fillTolerance): área (${rect.width}×${rect.height}px em ${rect.x},${rect.y}).'
           : 'Varinha Mágica: nenhum pixel opaco nesse ponto.';
       feedbackRevision++;
       _notifyViewportOnly();
@@ -1100,7 +1424,15 @@ class EditorController extends ChangeNotifier {
 
     if (activeTool == MobileToolId.fill) {
       final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
-      final dirty = activeCelBuffer.floodFillIterative(x, y, targetColor);
+      final dirty = activeCelBuffer.floodFillIterative(
+        x,
+        y,
+        targetColor,
+        tolerance: fillTolerance,
+      );
+      if (dirty != null && activeLayer.alphaLocked) {
+        ProToolsEngine.applyAlphaLockMask(beforeBytes, activeCelBuffer);
+      }
       if (dirty != null) {
         final afterBytes = Uint8List.fromList(activeCelBuffer.data);
         _pushCelHistory(
@@ -1136,8 +1468,30 @@ class EditorController extends ChangeNotifier {
         targetColor,
         useSecondary: useSecondary,
       );
+      if (activeLayer.alphaLocked && _pendingStrokeCelBefore != null) {
+        ProToolsEngine.applyAlphaLockMask(_pendingStrokeCelBefore!, activeCelBuffer);
+      }
+      notifyListeners();
+    } else if (activeTool == MobileToolId.gradient) {
+      previewOverlayBuffer = PixelBuffer(width, height);
+      final endColor = useSecondary ? primaryColor : secondaryColor;
+      ProToolsEngine.drawPixelGradient(
+        previewOverlayBuffer!,
+        x,
+        y,
+        x,
+        y,
+        targetColor,
+        endColor,
+        mode: gradientMode,
+        dither: gradientDither,
+        selectionRect: selectionRect,
+        selectionInverted: selectionInverted,
+        alphaLockSource: activeLayer.alphaLocked ? activeCelBuffer : null,
+      );
       notifyListeners();
     } else if (activeTool == MobileToolId.line ||
+        activeTool == MobileToolId.curve ||
         activeTool == MobileToolId.rectangle ||
         activeTool == MobileToolId.ellipse) {
       previewOverlayBuffer = PixelBuffer(width, height);
@@ -1212,9 +1566,32 @@ class EditorController extends ChangeNotifier {
       } else {
         _paintSymmetricalLine(activeCelBuffer, last.x, last.y, cx, cy, targetColor);
       }
+      if (activeLayer.alphaLocked && _pendingStrokeCelBefore != null) {
+        ProToolsEngine.applyAlphaLockMask(_pendingStrokeCelBefore!, activeCelBuffer);
+      }
+      _lastStrokePt = math.Point(cx, cy);
+      notifyListeners();
+    } else if (activeTool == MobileToolId.gradient) {
+      previewOverlayBuffer = PixelBuffer(width, height);
+      final endColor = useSecondary ? primaryColor : secondaryColor;
+      ProToolsEngine.drawPixelGradient(
+        previewOverlayBuffer!,
+        start.x,
+        start.y,
+        cx,
+        cy,
+        targetColor,
+        endColor,
+        mode: gradientMode,
+        dither: gradientDither,
+        selectionRect: selectionRect,
+        selectionInverted: selectionInverted,
+        alphaLockSource: activeLayer.alphaLocked ? activeCelBuffer : null,
+      );
       _lastStrokePt = math.Point(cx, cy);
       notifyListeners();
     } else if (activeTool == MobileToolId.line ||
+        activeTool == MobileToolId.curve ||
         activeTool == MobileToolId.rectangle ||
         activeTool == MobileToolId.ellipse) {
       previewOverlayBuffer = PixelBuffer(width, height);
@@ -1263,10 +1640,33 @@ class EditorController extends ChangeNotifier {
         ? const RGBA(0, 0, 0, 0)
         : (useSecondary ? secondaryColor : primaryColor);
 
-    if (activeTool == MobileToolId.line ||
+    if (activeTool == MobileToolId.gradient) {
+      final endColor = useSecondary ? primaryColor : secondaryColor;
+      ProToolsEngine.drawPixelGradient(
+        activeCelBuffer,
+        start.x,
+        start.y,
+        last.x,
+        last.y,
+        targetColor,
+        endColor,
+        mode: gradientMode,
+        dither: gradientDither,
+        selectionRect: selectionRect,
+        selectionInverted: selectionInverted,
+        alphaLockSource: activeLayer.alphaLocked
+            ? PixelBuffer(width, height, Uint8List.fromList(beforeBytes))
+            : null,
+      );
+      previewOverlayBuffer = null;
+    } else if (activeTool == MobileToolId.line ||
+        activeTool == MobileToolId.curve ||
         activeTool == MobileToolId.rectangle ||
         activeTool == MobileToolId.ellipse) {
       _drawShapeOn(activeCelBuffer, start.x, start.y, last.x, last.y, targetColor);
+      if (activeLayer.alphaLocked) {
+        ProToolsEngine.applyAlphaLockMask(beforeBytes, activeCelBuffer);
+      }
       previewOverlayBuffer = null;
     } else if (activeTool == MobileToolId.move) {
       final dx = last.x - start.x;
@@ -1399,8 +1799,15 @@ class EditorController extends ChangeNotifier {
   }
 
   void _paintSymmetricalPoint(PixelBuffer buf, int x, int y, RGBA color) {
-    final pts =
-        PixelBuffer.computeSymmetryPoints(x, y, width, height, symmetryMode);
+    final pts = PixelBuffer.computeSymmetryPoints(
+      x,
+      y,
+      width,
+      height,
+      symmetryMode,
+      axisX: symmetryAxisX,
+      axisY: symmetryAxisY,
+    );
     for (final pt in pts) {
       buf.stampBrush(pt.x, pt.y, brushSize, color);
     }
@@ -1408,10 +1815,24 @@ class EditorController extends ChangeNotifier {
 
   void _paintSymmetricalLine(
       PixelBuffer buf, int x0, int y0, int x1, int y1, RGBA color) {
-    final sPts =
-        PixelBuffer.computeSymmetryPoints(x0, y0, width, height, symmetryMode);
-    final ePts =
-        PixelBuffer.computeSymmetryPoints(x1, y1, width, height, symmetryMode);
+    final sPts = PixelBuffer.computeSymmetryPoints(
+      x0,
+      y0,
+      width,
+      height,
+      symmetryMode,
+      axisX: symmetryAxisX,
+      axisY: symmetryAxisY,
+    );
+    final ePts = PixelBuffer.computeSymmetryPoints(
+      x1,
+      y1,
+      width,
+      height,
+      symmetryMode,
+      axisX: symmetryAxisX,
+      axisY: symmetryAxisY,
+    );
     for (int i = 0; i < math.min(sPts.length, ePts.length); i++) {
       buf.drawBresenhamLine(
           sPts[i].x, sPts[i].y, ePts[i].x, ePts[i].y, color, brushSize);
@@ -1422,6 +1843,15 @@ class EditorController extends ChangeNotifier {
       PixelBuffer buf, int x0, int y0, int x1, int y1, RGBA color) {
     if (activeTool == MobileToolId.line) {
       buf.drawBresenhamLine(x0, y0, x1, y1, color, brushSize);
+    } else if (activeTool == MobileToolId.curve) {
+      final mx = (x0 + x1) / 2.0;
+      final my = (y0 + y1) / 2.0;
+      final dx = x1 - x0;
+      final dy = y1 - y0;
+      final bend = (curveBendPercent / 100.0) * 0.6;
+      final cx = (mx - dy * bend).round();
+      final cy = (my + dx * bend).round();
+      buf.drawQuadraticBezierCurve(x0, y0, cx, cy, x1, y1, color, brushSize);
     } else if (activeTool == MobileToolId.rectangle) {
       buf.drawRectangle(x0, y0, x1, y1, color,
           filled: shapeFilled, brushSize: brushSize);
@@ -1435,6 +1865,7 @@ class EditorController extends ChangeNotifier {
   void clearSelection() {
     if (selectionRect == null) return;
     selectionRect = null;
+    selectionInverted = false;
     statusMessage = 'Seleção limpa.';
     feedbackRevision++;
     _notifyViewportOnly();
@@ -1489,13 +1920,24 @@ class EditorController extends ChangeNotifier {
     final sel = selectionRect;
     if (sel == null || activeLayer.locked || !activeLayer.visible) return;
     final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
-    for (int sy = 0; sy < sel.height; sy++) {
-      for (int sx = 0; sx < sel.width; sx++) {
-        activeCelBuffer.setPixel(
-          sel.x + sx,
-          sel.y + sy,
-          const RGBA(0, 0, 0, 0),
-        );
+    if (selectionInverted) {
+      for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+          if (ProToolsEngine.isPointInSelection(x, y,
+              selectionRect: sel, selectionInverted: true)) {
+            activeCelBuffer.setPixel(x, y, const RGBA(0, 0, 0, 0));
+          }
+        }
+      }
+    } else {
+      for (int sy = 0; sy < sel.height; sy++) {
+        for (int sx = 0; sx < sel.width; sx++) {
+          activeCelBuffer.setPixel(
+            sel.x + sx,
+            sel.y + sy,
+            const RGBA(0, 0, 0, 0),
+          );
+        }
       }
     }
     _pushCelHistory(

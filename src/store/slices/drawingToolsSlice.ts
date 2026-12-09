@@ -6,6 +6,7 @@ import {
 } from '../../core/commands/commandHistory';
 import {
   captureDocumentSnapshot,
+  createSpriteDocument,
   getOrCreateCel,
   rotateSpriteDocument90,
 } from '../../core/document/spriteDocument';
@@ -18,8 +19,13 @@ import {
 } from '../../core/palettes/paletteFormats';
 import { floodFillIterative } from '../../core/raster/algorithms';
 import {
+  adjustBufferHsl,
+  applyAlphaLockMask,
   computeShadedColor,
+  drawPixelGradient,
   filterPixelPerfectPath,
+  generateHueShiftedRamp,
+  isPointInSelection,
   sampleLinePoints,
   shouldPaintDitherPixel,
   stampCustomBrush,
@@ -82,12 +88,18 @@ export type DrawingToolsActions = Pick<
   | 'setActiveTool'
   | 'setBrushSize'
   | 'setBrushInkMode'
+  | 'setGradientMode'
+  | 'setGradientDither'
+  | 'setCurveBendPercent'
+  | 'setFillTolerance'
   | 'captureSelectionAsCustomBrush'
   | 'clearCustomBrush'
   | 'setPixelPerfect'
   | 'togglePixelPerfect'
   | 'setShapeFilled'
   | 'setSymmetryMode'
+  | 'setSymmetryAxis'
+  | 'resetSymmetryAxis'
   | 'setPrimaryColor'
   | 'setSecondaryColor'
   | 'swapColors'
@@ -97,9 +109,17 @@ export type DrawingToolsActions = Pick<
   | 'importPaletteFromText'
   | 'exportActivePaletteToText'
   | 'replaceColorGlobal'
+  | 'adjustHslColors'
+  | 'generateColorRampToPalette'
   | 'quantizeActiveCelColors'
   | 'setSelectionRect'
   | 'clearSelection'
+  | 'invertSelection'
+  | 'setPreviewBackdrop'
+  | 'togglePreviewCrtFilter'
+  | 'setTilemapEditorOpen'
+  | 'setHistoryPanelOpen'
+  | 'applyTilemapMapAsProject'
   | 'selectByColorAt'
   | 'copySelection'
   | 'cutSelection'
@@ -361,6 +381,36 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     });
   },
 
+  setGradientMode: (mode) =>
+    set({
+      gradientMode: mode,
+      statusMessage: `Gradiente: ${mode === 'linear' ? 'Linear' : 'Radial'}.`,
+    }),
+
+  setGradientDither: (enabled) =>
+    set({
+      gradientDither: enabled,
+      statusMessage: enabled
+        ? 'Gradiente com Dithering Bayer 4×4 ativado.'
+        : 'Gradiente sólido suave ativado.',
+    }),
+
+  setCurveBendPercent: (bend) => {
+    const clamped = Math.max(-100, Math.min(100, Math.round(bend)));
+    set({
+      curveBendPercent: clamped,
+      statusMessage: `Curvatura Bézier: ${clamped}%.`,
+    });
+  },
+
+  setFillTolerance: (tolerance) => {
+    const clamped = Math.max(0, Math.min(64, Math.round(tolerance)));
+    set({
+      fillTolerance: clamped,
+      statusMessage: `Tolerância do Balde / Varinha: ${clamped}.`,
+    });
+  },
+
   captureSelectionAsCustomBrush: () => {
     const state = get();
     const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
@@ -429,6 +479,26 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     set({
       symmetryMode: mode,
       statusMessage: `Modo de simetria alterado para: ${mode.toUpperCase()} [S].`,
+    }),
+
+  setSymmetryAxis: (axisX, axisY) => {
+    const st = get();
+    const clampedX =
+      axisX === null ? null : Math.max(0, Math.min(st.width - 1, Math.round(axisX)));
+    const clampedY =
+      axisY === null ? null : Math.max(0, Math.min(st.height - 1, Math.round(axisY)));
+    set({
+      symmetryAxisX: clampedX,
+      symmetryAxisY: clampedY,
+      statusMessage: `Eixo de simetria movido para X=${clampedX ?? 'Centro'}, Y=${clampedY ?? 'Centro'}.`,
+    });
+  },
+
+  resetSymmetryAxis: () =>
+    set({
+      symmetryAxisX: null,
+      symmetryAxisY: null,
+      statusMessage: 'Eixo de simetria centralizado no quadro.',
     }),
 
   setPrimaryColor: (color) =>
@@ -657,6 +727,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
   setSelectionRect: (rect) =>
     set({
       selectionRect: rect,
+      selectionInverted: false,
       statusMessage: rect
         ? `Seleção ativa: (${rect.x},${rect.y}) ${rect.width}×${rect.height}px.`
         : 'Seleção limpa.',
@@ -665,8 +736,186 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
   clearSelection: () =>
     set({
       selectionRect: null,
+      selectionInverted: false,
       statusMessage: 'Seleção desfeita.',
     }),
+
+  invertSelection: () => {
+    const st = get();
+    if (!st.selectionRect) {
+      set({
+        selectionRect: { x: 0, y: 0, width: st.width, height: st.height },
+        selectionInverted: false,
+        statusMessage: 'Seleção aplicada ao quadro inteiro.',
+      });
+      return;
+    }
+    const nextInv = !st.selectionInverted;
+    set({
+      selectionInverted: nextInv,
+      statusMessage: nextInv
+        ? 'Seleção invertida — edições afetam a área externa ao retângulo.'
+        : 'Seleção restaurada para o interior do retângulo.',
+    });
+  },
+
+  adjustHslColors: ({ hueShiftDeg, satDelta, lightDelta, scope = 'cel' }) => {
+    const state = get();
+    if (hueShiftDeg === 0 && satDelta === 0 && lightDelta === 0) return 0;
+    const before = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    let totalChanged = 0;
+
+    const processCel = (layerId: string, frameId: string) => {
+      const layer = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+      if (!layer || layer.locked) return;
+      const cel = getOrCreateCel(editorRuntime.currentDocument, layerId, frameId);
+      totalChanged += adjustBufferHsl(cel.buffer, {
+        hueShiftDeg,
+        satDelta,
+        lightDelta,
+        selectionRect: state.selectionRect,
+        selectionInverted: state.selectionInverted,
+      });
+    };
+
+    if (scope === 'cel') {
+      processCel(state.activeLayerId, state.activeFrameId);
+      syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    } else if (scope === 'frame') {
+      for (const l of editorRuntime.currentDocument.layers) {
+        processCel(l.id, state.activeFrameId);
+      }
+    } else {
+      for (const l of editorRuntime.currentDocument.layers) {
+        for (const f of editorRuntime.currentDocument.frames) {
+          processCel(l.id, f.id);
+        }
+      }
+    }
+
+    if (totalChanged > 0) {
+      bumpEditSequence();
+      const after = captureDocumentSnapshot(
+        editorRuntime.currentDocument,
+        state.activeLayerId,
+        state.activeFrameId
+      );
+      editorRuntime.commandHistory.push(
+        createDocumentSnapshotCommand({
+          type: 'AdjustHslCommand',
+          label: `Ajuste HSL (H:${hueShiftDeg}° S:${satDelta}% L:${lightDelta}%)`,
+          before,
+          after,
+        })
+      );
+      recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      set((prev) => ({
+        isDirty: true,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        canvasRevision: prev.canvasRevision + 1,
+        statusMessage: `Cores recoloridas (${totalChanged}px alterados — H:${hueShiftDeg}° S:${satDelta}% L:${lightDelta}%).`,
+      }));
+    } else {
+      set({ statusMessage: 'Nenhum pixel opaco alterado pelo ajuste HSL.' });
+    }
+    return totalChanged;
+  },
+
+  generateColorRampToPalette: (steps = 5, baseColor) => {
+    const state = get();
+    const base = baseColor ?? state.primaryColor;
+    const ramp = generateHueShiftedRamp(base, steps);
+    const updatedPalettes = state.palettes.map((pal) => {
+      if (pal.id !== state.activePaletteId) return pal;
+      const merged = [...pal.colors];
+      for (const c of ramp) {
+        if (!merged.some((e) => rgbaEquals(e, c))) {
+          merged.push(c);
+        }
+      }
+      return { ...pal, colors: merged };
+    });
+    set({
+      palettes: updatedPalettes,
+      statusMessage: `Rampa Hue-Shifting de ${steps} cores gerada a partir de ${rgbaToHex(base)} e adicionada à paleta!`,
+    });
+    return ramp;
+  },
+
+  setPreviewBackdrop: (mode) =>
+    set({
+      previewBackdrop: mode,
+      statusMessage: `Cenário do Preview alterado para: ${mode.toUpperCase()}.`,
+    }),
+
+  togglePreviewCrtFilter: () =>
+    set((prev) => ({
+      previewCrtFilter: !prev.previewCrtFilter,
+      statusMessage: !prev.previewCrtFilter
+        ? 'Filtro Retrô CRT ativado no Preview!'
+        : 'Filtro Retrô CRT desativado.',
+    })),
+
+  setTilemapEditorOpen: (open) => set({ isTilemapEditorOpen: open }),
+  setHistoryPanelOpen: (open) => set({ isHistoryPanelOpen: open }),
+
+  applyTilemapMapAsProject: (buffer, name = 'Mapa_Tilemap') => {
+    const state = get();
+    const newDoc = createSpriteDocument({
+      name,
+      width: buffer.width,
+      height: buffer.height,
+      paletteId: state.activePaletteId,
+      initialLayers: [
+        {
+          id: 'layer-1',
+          name: 'Mapa de Tiles',
+          visible: true,
+          locked: false,
+          opacity: 100,
+          blendMode: 'normal',
+        },
+      ],
+      initialFrames: [{ id: 'frame-1', index: 0, durationMs: 100 }],
+    });
+    const cel = getOrCreateCel(newDoc, 'layer-1', 'frame-1');
+    cel.buffer.data.set(buffer.data);
+
+    editorRuntime.currentDocument = newDoc;
+    editorRuntime.compositedFrameBuffer = createPixelBuffer(newDoc.width, newDoc.height);
+    editorRuntime.onionSkinBuffer = createPixelBuffer(newDoc.width, newDoc.height);
+    editorRuntime.overlayPixelBuffer = createPixelBuffer(newDoc.width, newDoc.height);
+    editorRuntime.commandHistory.clear();
+    recompositeCurrentFrame('frame-1', state.onionSkinConfig);
+    const autoZoom = computeAutoFitZoomPercent(newDoc.width, newDoc.height);
+
+    set((prev) => ({
+      projectName: newDoc.name,
+      currentFilePath: null,
+      width: newDoc.width,
+      height: newDoc.height,
+      zoom: autoZoom,
+      pan: { x: 0, y: 0 },
+      layers: newDoc.layers.map((l) => ({ ...l })),
+      activeLayerId: 'layer-1',
+      frames: newDoc.frames.map((f) => ({ ...f })),
+      activeFrameId: 'frame-1',
+      selectedFrameIds: ['frame-1'],
+      selectionRect: null,
+      selectionInverted: false,
+      isTilemapEditorOpen: false,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      overlayRevision: prev.overlayRevision + 1,
+      validationInfo: computeLocalProjectValidation(newDoc.width, newDoc.height, 1, 1),
+      statusMessage: `Mapa Tilemap aplicado como novo projeto (${newDoc.width}×${newDoc.height}px)!`,
+    }));
+  },
 
   selectByColorAt: (x, y) => {
     const state = get();
@@ -769,10 +1018,21 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
 
     const beforeClone = clonePixelBuffer(activeCel.buffer);
     let dirty: DirtyRect | null = null;
-    for (let y = targetRect.y; y < targetRect.y + targetRect.height; y++) {
-      for (let x = targetRect.x; x < targetRect.x + targetRect.width; x++) {
-        const r = setPixel(activeCel.buffer, x, y, { r: 0, g: 0, b: 0, a: 0 });
-        dirty = mergeDirtyRects(dirty, r);
+    if (state.selectionRect && state.selectionInverted) {
+      for (let y = 0; y < activeCel.buffer.height; y++) {
+        for (let x = 0; x < activeCel.buffer.width; x++) {
+          if (isPointInSelection(x, y, state.selectionRect, true)) {
+            const r = setPixel(activeCel.buffer, x, y, { r: 0, g: 0, b: 0, a: 0 });
+            dirty = mergeDirtyRects(dirty, r);
+          }
+        }
+      }
+    } else {
+      for (let y = targetRect.y; y < targetRect.y + targetRect.height; y++) {
+        for (let x = targetRect.x; x < targetRect.x + targetRect.width; x++) {
+          const r = setPixel(activeCel.buffer, x, y, { r: 0, g: 0, b: 0, a: 0 });
+          dirty = mergeDirtyRects(dirty, r);
+        }
       }
     }
 
@@ -1277,13 +1537,14 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       return;
     }
 
-    // Varinha Mágica: seleciona região conectada de pixels da mesma cor (BFS 4-conectado)
+    // Varinha Mágica: seleciona região conectada de pixels da mesma cor (com tolerância configurável)
     if (state.activeTool === 'magic_wand') {
-      const rect = selectMagicWandConnected(activeCel.buffer, px, py);
+      const rect = selectMagicWandConnected(activeCel.buffer, px, py, state.fillTolerance);
       set({
         selectionRect: rect,
+        selectionInverted: false,
         statusMessage: rect
-          ? `Varinha Mágica: área conectada selecionada (${rect.width}×${rect.height}px em ${rect.x},${rect.y}).`
+          ? `Varinha Mágica (tol ${state.fillTolerance}): área conectada selecionada (${rect.width}×${rect.height}px em ${rect.x},${rect.y}).`
           : 'Varinha Mágica: nenhum pixel opaco encontrado nesse ponto.',
       });
       return;
@@ -1316,7 +1577,16 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
 
     if (state.activeTool === 'fill') {
       const beforeClone = clonePixelBuffer(activeCel.buffer);
-      const dirty = floodFillIterative(activeCel.buffer, px, py, targetColor);
+      const dirty = floodFillIterative(
+        activeCel.buffer,
+        px,
+        py,
+        targetColor,
+        state.fillTolerance
+      );
+      if (dirty && activeLayer.alphaLocked) {
+        applyAlphaLockMask(beforeClone, activeCel.buffer);
+      }
       if (dirty) {
         const beforePatch = extractSubBuffer(beforeClone, dirty);
         const afterPatch = extractSubBuffer(activeCel.buffer, dirty);
@@ -1356,7 +1626,9 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             cy,
             activeCel.buffer.width,
             activeCel.buffer.height,
-            state.symmetryMode
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
           );
           let acc: DirtyRect | null = null;
           for (const pt of pts) {
@@ -1377,7 +1649,9 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             cy,
             activeCel.buffer.width,
             activeCel.buffer.height,
-            state.symmetryMode
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
           );
           const half = Math.floor(state.brushSize / 2);
           let acc: DirtyRect | null = null;
@@ -1410,7 +1684,9 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             cy,
             activeCel.buffer.width,
             activeCel.buffer.height,
-            state.symmetryMode
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
           );
           const half = Math.floor(state.brushSize / 2);
           const altColor = button === 'secondary' ? state.primaryColor : state.secondaryColor;
@@ -1437,11 +1713,16 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
           cy,
           state.brushSize,
           targetColor,
-          state.symmetryMode
+          state.symmetryMode,
+          state.symmetryAxisX,
+          state.symmetryAxisY
         );
       };
 
       const dirty = paintSpecialPoint(px, py);
+      if (activeLayer.alphaLocked && editorRuntime.strokeBeforeBuffer) {
+        applyAlphaLockMask(editorRuntime.strokeBeforeBuffer, activeCel.buffer);
+      }
 
       editorRuntime.strokeAccumulatedDirty = dirty;
       if (dirty) {
@@ -1460,8 +1741,37 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       return;
     }
 
+    if (state.activeTool === 'gradient') {
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      const endColor = button === 'secondary' ? state.primaryColor : state.secondaryColor;
+      drawPixelGradient(
+        editorRuntime.overlayPixelBuffer,
+        px,
+        py,
+        px,
+        py,
+        targetColor,
+        endColor,
+        {
+          mode: state.gradientMode,
+          dither: state.gradientDither,
+          selectionRect: state.selectionRect,
+          selectionInverted: state.selectionInverted,
+          alphaLockSource: activeLayer.alphaLocked ? activeCel.buffer : null,
+        }
+      );
+      set((prev) => ({
+        activePointerButton: button,
+        interactionStart: { x: px, y: py },
+        lastStrokePoint: { x: px, y: py },
+        overlayRevision: prev.overlayRevision + 1,
+      }));
+      return;
+    }
+
     if (
       state.activeTool === 'line' ||
+      state.activeTool === 'curve' ||
       state.activeTool === 'rectangle' ||
       state.activeTool === 'ellipse'
     ) {
@@ -1475,7 +1785,8 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
         py,
         targetColor,
         state.shapeFilled,
-        state.brushSize
+        state.brushSize,
+        state.curveBendPercent
       );
 
       set((prev) => ({
@@ -1543,7 +1854,9 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             sp.y,
             activeCel.buffer.width,
             activeCel.buffer.height,
-            state.symmetryMode
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
           );
           for (const pt of symPts) {
             if (editorRuntime.customBrushBuffer) {
@@ -1616,7 +1929,9 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             fp.y,
             1,
             targetColor,
-            state.symmetryMode
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
           );
           dirty = mergeDirtyRects(dirty, ptDirty);
         }
@@ -1633,12 +1948,18 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
           py,
           state.brushSize,
           targetColor,
-          state.symmetryMode
+          state.symmetryMode,
+          state.symmetryAxisX,
+          state.symmetryAxisY
         );
         editorRuntime.strokeAccumulatedDirty = mergeDirtyRects(
           editorRuntime.strokeAccumulatedDirty,
           dirty
         );
+      }
+
+      if (activeLayer.alphaLocked && editorRuntime.strokeBeforeBuffer) {
+        applyAlphaLockMask(editorRuntime.strokeBeforeBuffer, activeCel.buffer);
       }
 
       if (dirty) {
@@ -1654,8 +1975,36 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       return;
     }
 
+    if (state.activeTool === 'gradient') {
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      const endColor =
+        state.activePointerButton === 'secondary' ? state.primaryColor : state.secondaryColor;
+      drawPixelGradient(
+        editorRuntime.overlayPixelBuffer,
+        state.interactionStart.x,
+        state.interactionStart.y,
+        px,
+        py,
+        targetColor,
+        endColor,
+        {
+          mode: state.gradientMode,
+          dither: state.gradientDither,
+          selectionRect: state.selectionRect,
+          selectionInverted: state.selectionInverted,
+          alphaLockSource: activeLayer.alphaLocked ? activeCel.buffer : null,
+        }
+      );
+      set((prev) => ({
+        lastStrokePoint: { x: px, y: py },
+        overlayRevision: prev.overlayRevision + 1,
+      }));
+      return;
+    }
+
     if (
       state.activeTool === 'line' ||
+      state.activeTool === 'curve' ||
       state.activeTool === 'rectangle' ||
       state.activeTool === 'ellipse'
     ) {
@@ -1669,7 +2018,8 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
         py,
         targetColor,
         state.shapeFilled,
-        state.brushSize
+        state.brushSize,
+        state.curveBendPercent
       );
 
       set((prev) => ({
@@ -1760,12 +2110,72 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       return;
     }
 
+    if (state.activeTool === 'gradient') {
+      const targetColor = resolveTargetColor(state, state.activePointerButton);
+      const endColor =
+        state.activePointerButton === 'secondary' ? state.primaryColor : state.secondaryColor;
+      const activeLayer = editorRuntime.currentDocument.layers.find(
+        (l) => l.id === state.activeLayerId
+      );
+      clearPixelBuffer(editorRuntime.overlayPixelBuffer);
+      const beforeClone = clonePixelBuffer(activeCel.buffer);
+      const dirty = drawPixelGradient(
+        activeCel.buffer,
+        state.interactionStart.x,
+        state.interactionStart.y,
+        endPt.x,
+        endPt.y,
+        targetColor,
+        endColor,
+        {
+          mode: state.gradientMode,
+          dither: state.gradientDither,
+          selectionRect: state.selectionRect,
+          selectionInverted: state.selectionInverted,
+          alphaLockSource: activeLayer?.alphaLocked ? beforeClone : null,
+        }
+      );
+      if (dirty) {
+        bumpEditSequence();
+        editorRuntime.commandHistory.push(
+          createRasterPatchCommand({
+            type: 'GradientCommand',
+            label: `Gradiente ${state.gradientMode === 'linear' ? 'Linear' : 'Radial'}`,
+            layerId: state.activeLayerId,
+            frameId: state.activeFrameId,
+            patch: {
+              rect: dirty,
+              before: extractSubBuffer(beforeClone, dirty),
+              after: extractSubBuffer(activeCel.buffer, dirty),
+            },
+          })
+        );
+        syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+        recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+      }
+      set((prev) => ({
+        interactionStart: null,
+        lastStrokePoint: null,
+        lastDirtyRect: dirty ?? prev.lastDirtyRect,
+        historyStats: editorRuntime.commandHistory.getStats(),
+        isDirty: dirty ? true : prev.isDirty,
+        canvasRevision: dirty ? prev.canvasRevision + 1 : prev.canvasRevision,
+        overlayRevision: prev.overlayRevision + 1,
+        statusMessage: `Gradiente ${state.gradientMode === 'linear' ? 'Linear' : 'Radial'} aplicado.`,
+      }));
+      return;
+    }
+
     if (
       state.activeTool === 'line' ||
+      state.activeTool === 'curve' ||
       state.activeTool === 'rectangle' ||
       state.activeTool === 'ellipse'
     ) {
       const targetColor = resolveTargetColor(state, state.activePointerButton);
+      const activeLayer = editorRuntime.currentDocument.layers.find(
+        (l) => l.id === state.activeLayerId
+      );
       clearPixelBuffer(editorRuntime.overlayPixelBuffer);
 
       const beforeClone = clonePixelBuffer(activeCel.buffer);
@@ -1778,8 +2188,12 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
         endPt.y,
         targetColor,
         state.shapeFilled,
-        state.brushSize
+        state.brushSize,
+        state.curveBendPercent
       );
+      if (dirty && activeLayer?.alphaLocked) {
+        applyAlphaLockMask(beforeClone, activeCel.buffer);
+      }
 
       if (dirty) {
         bumpEditSequence();
@@ -1791,9 +2205,11 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
             label:
               state.activeTool === 'line'
                 ? 'Linha'
-                : state.activeTool === 'rectangle'
-                  ? 'Retângulo'
-                  : 'Elipse',
+                : state.activeTool === 'curve'
+                  ? 'Curva Bézier'
+                  : state.activeTool === 'rectangle'
+                    ? 'Retângulo'
+                    : 'Elipse',
             layerId: state.activeLayerId,
             frameId: state.activeFrameId,
             patch: { rect: dirty, before: beforePatch, after: afterPatch },

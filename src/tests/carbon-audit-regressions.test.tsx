@@ -693,4 +693,161 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     });
     expect(useEditorStore.getState().galleryProjects.some((g) => g.id === savedItem.id)).toBe(false);
   });
+
+  it('Mega Pacote v3.2.0 Desktop: Alpha Lock, Gradiente Dither, Curva Bézier, Eixo Simetria, Skins HSL, Rampas, Tolerância/Inverter Seleção, Tweening, Auto-Trim, Preview CRT, Tilemap Painter e Histórico Visual', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_Mega_v320',
+      width: 16,
+      height: 16,
+    });
+
+    const red = { r: 220, g: 50, b: 50, a: 255 };
+    const blue = { r: 40, g: 120, b: 240, a: 255 };
+    const nearRed = { r: 210, g: 55, b: 55, a: 255 };
+
+    // 1. Alpha Lock impede pintar sobre pixels transparentes e permite repintar opacos
+    const layerId = useEditorStore.getState().activeLayerId;
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().paintPixelAt(4, 4);
+      useEditorStore.getState().toggleLayerAlphaLock(layerId);
+      useEditorStore.getState().setPrimaryColor(blue);
+      useEditorStore.getState().paintPixelAt(4, 4); // opaco -> muda para azul
+      useEditorStore.getState().paintPixelAt(5, 5); // transparente -> continua transparente
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 4, 4)).toEqual(blue);
+    expect(getPixel(getCompositedPixelBuffer(), 5, 5).a).toBe(0);
+    act(() => {
+      useEditorStore.getState().toggleLayerAlphaLock(layerId);
+    });
+
+    // 2. Eixo de Simetria Arrastável (axisX = 3 -> x=2 espelha em x=4)
+    act(() => {
+      useEditorStore.getState().setSymmetryMode('horizontal');
+      useEditorStore.getState().setSymmetryAxis(3, null);
+      useEditorStore.getState().paintPixelAt(2, 2);
+      useEditorStore.getState().setSymmetryMode('none');
+      useEditorStore.getState().resetSymmetryAxis();
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 2, 2)).toEqual(blue);
+    expect(getPixel(getCompositedPixelBuffer(), 4, 2)).toEqual(blue);
+
+    // 3. Gradiente Pixel Art (Linear + Bayer Dither)
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().setSecondaryColor(blue);
+      useEditorStore.getState().setActiveTool('gradient');
+      useEditorStore.getState().setGradientMode('linear');
+      useEditorStore.getState().setGradientDither(true);
+      useEditorStore.getState().beginToolInteraction(0, 0);
+      useEditorStore.getState().commitToolInteraction(15, 0);
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 0, 0)).toEqual(red);
+    expect(getPixel(getCompositedPixelBuffer(), 15, 0)).toEqual(blue);
+
+    // 4. Curva Bézier (C)
+    act(() => {
+      useEditorStore.getState().clearActiveCanvas();
+      useEditorStore.getState().setActiveTool('curve');
+      useEditorStore.getState().setCurveBendPercent(60);
+      useEditorStore.getState().beginToolInteraction(1, 8);
+      useEditorStore.getState().commitToolInteraction(14, 8);
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 1, 8)).toEqual(red);
+    expect(getPixel(getCompositedPixelBuffer(), 14, 8)).toEqual(red);
+
+    // 5. Tolerância na Varinha / Balde + Inverter Seleção
+    act(() => {
+      useEditorStore.getState().clearActiveCanvas();
+      useEditorStore.getState().setActiveTool('pencil');
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().paintPixelAt(1, 1);
+      useEditorStore.getState().setPrimaryColor(nearRed);
+      useEditorStore.getState().paintPixelAt(2, 1);
+      useEditorStore.getState().setPrimaryColor(blue);
+      useEditorStore.getState().paintPixelAt(10, 10);
+      useEditorStore.getState().setFillTolerance(20);
+      useEditorStore.getState().setActiveTool('magic_wand');
+      useEditorStore.getState().beginToolInteraction(1, 1);
+    });
+    expect(useEditorStore.getState().selectionRect).toEqual({ x: 1, y: 1, width: 2, height: 1 });
+    act(() => {
+      useEditorStore.getState().invertSelection();
+      useEditorStore.getState().deleteSelection();
+    });
+    // Pixel (1,1) dentro do retângulo foi preservado; pixel (10,10) fora foi apagado!
+    expect(getPixel(getCompositedPixelBuffer(), 1, 1)).toEqual(red);
+    expect(getPixel(getCompositedPixelBuffer(), 10, 10).a).toBe(0);
+    act(() => {
+      useEditorStore.getState().clearSelection();
+    });
+
+    // 6. Skins HSL + Gerador Automático de Rampas Hue-Shifting (5 e 7)
+    const beforePalLen = useEditorStore.getState().palettes.find(
+      (p) => p.id === useEditorStore.getState().activePaletteId
+    )!.colors.length;
+    const ramp5 = useEditorStore.getState().generateColorRampToPalette(5, red);
+    expect(ramp5.length).toBe(5);
+    const afterPalLen = useEditorStore.getState().palettes.find(
+      (p) => p.id === useEditorStore.getState().activePaletteId
+    )!.colors.length;
+    expect(afterPalLen).toBeGreaterThanOrEqual(beforePalLen);
+
+    const hslChanged = useEditorStore.getState().adjustHslColors({
+      hueShiftDeg: 120,
+      satDelta: 0,
+      lightDelta: 0,
+      scope: 'cel',
+    });
+    expect(hslChanged).toBeGreaterThanOrEqual(2);
+    expect(getPixel(getCompositedPixelBuffer(), 1, 1)).not.toEqual(red);
+
+    // 7. Gerador de Tweening & Partículas (Flutuar 6 frames)
+    const tweenRes = useEditorStore.getState().applyTweenAnimationPreset('float', 6);
+    expect(tweenRes.ok).toBe(true);
+    expect(useEditorStore.getState().frames.length).toBeGreaterThanOrEqual(6);
+
+    // 8. Spritesheet Empacotado Auto-Trim (reduz dimensões frente à folha não-trimada)
+    const trimmedRes = await useEditorStore.getState().exportSpritesheetBundle({
+      layoutMode: 'grid',
+      columns: 3,
+      padding: 0,
+      spacing: 0,
+      scale: 1,
+      enginePreset: 'godot_spriteframes',
+      trimTransparent: true,
+    });
+    expect(trimmedRes.ok).toBe(true);
+    expect(trimmedRes.bundle!.layout.sheetWidth).toBeLessThan(16 * 3);
+    expect(trimmedRes.bundle!.metadata.frames[0]!.trimmed).toBe(true);
+
+    // 9. Preview em Cenário + CRT + Histórico Visual Jump + Antes/Depois + Tilemap Painter
+    act(() => {
+      useEditorStore.getState().setPreviewBackdrop('night');
+      useEditorStore.getState().togglePreviewCrtFilter();
+      useEditorStore.getState().captureCompareBaselineNow();
+      useEditorStore.getState().setComparingBefore(true);
+    });
+    expect(useEditorStore.getState().previewBackdrop).toBe('night');
+    expect(useEditorStore.getState().previewCrtFilter).toBe(true);
+    expect(useEditorStore.getState().isComparingBefore).toBe(true);
+
+    const undoCountBeforeJump = useEditorStore.getState().historyStats.undoCount;
+    expect(undoCountBeforeJump).toBeGreaterThanOrEqual(2);
+    act(() => {
+      useEditorStore.getState().jumpToHistoryIndex(0);
+    });
+    expect(useEditorStore.getState().historyStats.undoCount).toBe(1);
+
+    const tileA = createPixelBuffer(4, 4);
+    setPixel(tileA, 0, 0, blue);
+    const mapBuf = createPixelBuffer(8, 4);
+    setPixel(mapBuf, 0, 0, blue);
+    act(() => {
+      useEditorStore.getState().applyTilemapMapAsProject(mapBuf, 'Fase_01');
+    });
+    expect(useEditorStore.getState().width).toBe(8);
+    expect(useEditorStore.getState().height).toBe(4);
+    expect(useEditorStore.getState().projectName).toBe('Fase_01');
+  });
 });

@@ -71,6 +71,7 @@ export const PersistenceDialog: React.FC = () => {
   const [padding, setPadding] = useState(2);
   const [spacing, setSpacing] = useState(2);
   const [sheetScale, setSheetScale] = useState(1);
+  const [trimTransparent, setTrimTransparent] = useState(false);
   const [enginePreset, setEnginePreset] = useState<EngineExportPreset>('godot_spriteframes');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -214,6 +215,7 @@ export const PersistenceDialog: React.FC = () => {
       spacing,
       scale: sheetScale,
       enginePreset,
+      trimTransparent,
     });
     if (res.ok && res.bundle) {
       setFeedback({
@@ -624,7 +626,24 @@ export const PersistenceDialog: React.FC = () => {
               </div>
             </div>
 
-            {/* Preview de Dimensões antes da Exportação (RF-089) */}
+            {/* Preview de Dimensões antes da Exportação (RF-089) + Auto-Trim */}
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '10.5px',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={trimTransparent}
+                onChange={(e) => setTrimTransparent(e.target.checked)}
+                data-testid="spritesheet-auto-trim-checkbox"
+              />
+              <span>Auto-Trim / Empacotar (remove bordas transparentes para Godot/Unity/Unreal)</span>
+            </label>
             <div
               className="pf-color-readout"
               data-testid="spritesheet-preview-summary"

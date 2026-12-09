@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'pixel_buffer.dart';
 
@@ -12,6 +13,12 @@ enum MobileBrushInkMode {
   dither25,
   dither75,
 }
+
+enum MobileGradientMode { linear, radial }
+
+enum MobileTweenPreset { float, bounce, pulse, spinShimmer, smoke }
+
+enum MobilePreviewBackdrop { checker, day, night, dungeon }
 
 class ProToolsEngine {
   static const List<int> allowedExportScales = [1, 2, 4, 8, 16];
@@ -320,6 +327,301 @@ class ProToolsEngine {
             for (var dx = 0; dx < safeScale; dx++) {
               out.setPixel(baseX + dx, baseY + dy, finalPx);
             }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /// Verifica se (x, y) pertence à seleção ativa (suportando Inverter Seleção).
+  static bool isPointInSelection(
+    int x,
+    int y, {
+    DirtyRect? selectionRect,
+    bool selectionInverted = false,
+  }) {
+    if (selectionRect == null) return true;
+    final inside = x >= selectionRect.x &&
+        x < selectionRect.x + selectionRect.width &&
+        y >= selectionRect.y &&
+        y < selectionRect.y + selectionRect.height;
+    return selectionInverted ? !inside : inside;
+  }
+
+  /// Aplica Alpha Lock (Trava de Transparência) usando o snapshot anterior.
+  static void applyAlphaLockMask(Uint8List beforeBytes, PixelBuffer target) {
+    final len = math.min(beforeBytes.length, target.data.length);
+    for (int i = 0; i < len; i += 4) {
+      if (beforeBytes[i + 3] == 0) {
+        target.data[i] = 0;
+        target.data[i + 1] = 0;
+        target.data[i + 2] = 0;
+        target.data[i + 3] = 0;
+      }
+    }
+  }
+
+  /// Gradiente Pixel Art (Linear ou Radial) com Bayer 4×4 Dither ou transição suave.
+  static DirtyRect? drawPixelGradient(
+    PixelBuffer buffer,
+    int x0,
+    int y0,
+    int x1,
+    int y1,
+    RGBA startColor,
+    RGBA endColor, {
+    required MobileGradientMode mode,
+    required bool dither,
+    DirtyRect? selectionRect,
+    bool selectionInverted = false,
+    PixelBuffer? alphaLockSource,
+  }) {
+    final dx = (x1 - x0).toDouble();
+    final dy = (y1 - y0).toDouble();
+    final distSq = dx * dx + dy * dy;
+    final radius = math.max(1.0, math.sqrt(distSq));
+    DirtyRect? dirty;
+
+    for (int y = 0; y < buffer.height; y++) {
+      for (int x = 0; x < buffer.width; x++) {
+        if (!isPointInSelection(x, y,
+            selectionRect: selectionRect,
+            selectionInverted: selectionInverted)) {
+          continue;
+        }
+        if (alphaLockSource != null && alphaLockSource.getPixel(x, y).a == 0) {
+          continue;
+        }
+        double t = mode == MobileGradientMode.radial
+            ? math.sqrt((x - x0) * (x - x0) + (y - y0) * (y - y0)) / radius
+            : (distSq > 0 ? ((x - x0) * dx + (y - y0) * dy) / distSq : 0.0);
+        t = t.clamp(0.0, 1.0);
+
+        RGBA color;
+        if (dither) {
+          final threshold = (_bayer4x4[y & 3][x & 3] + 0.5) / 16.0;
+          color = t >= threshold ? endColor : startColor;
+        } else {
+          color = RGBA(
+            (startColor.r + (endColor.r - startColor.r) * t).round(),
+            (startColor.g + (endColor.g - startColor.g) * t).round(),
+            (startColor.b + (endColor.b - startColor.b) * t).round(),
+            (startColor.a + (endColor.a - startColor.a) * t).round(),
+          );
+        }
+        dirty = DirtyRect.merge(dirty, buffer.setPixel(x, y, color));
+      }
+    }
+    return dirty;
+  }
+
+  /// Ajuste de Matiz, Saturação e Brilho (HSL/HSV) para Skins & Palette Swaps.
+  static int adjustBufferHsl(
+    PixelBuffer buffer, {
+    required double hueShiftDeg,
+    required double satDelta,
+    required double lightDelta,
+    DirtyRect? selectionRect,
+    bool selectionInverted = false,
+  }) {
+    int changed = 0;
+    for (int y = 0; y < buffer.height; y++) {
+      for (int x = 0; x < buffer.width; x++) {
+        if (!isPointInSelection(x, y,
+            selectionRect: selectionRect,
+            selectionInverted: selectionInverted)) {
+          continue;
+        }
+        final px = buffer.getPixel(x, y);
+        if (px.a == 0) continue;
+        final hsv = HSVColor.fromColor(px.toColor());
+        final nextH = (hsv.hue + hueShiftDeg + 720.0) % 360.0;
+        final nextS = (hsv.saturation + satDelta / 100.0).clamp(0.0, 1.0);
+        final nextV = (hsv.value + lightDelta / 100.0).clamp(0.0, 1.0);
+        final c = HSVColor.fromAHSV(1.0, nextH, nextS, nextV).toColor();
+        final next = RGBA(
+          (c.r * 255).round(),
+          (c.g * 255).round(),
+          (c.b * 255).round(),
+          px.a,
+        );
+        if (buffer.setPixel(x, y, next) != null) {
+          changed++;
+        }
+      }
+    }
+    return changed;
+  }
+
+  /// Gerador Automático de Rampas Hue-Shifting (5 ou 7 tons).
+  static List<RGBA> generateHueShiftedRamp(RGBA baseColor, {int steps = 5}) {
+    final safeSteps = steps >= 7 ? 7 : 5;
+    final hsv = HSVColor.fromColor(baseColor.toColor());
+    final mid = safeSteps ~/ 2;
+    final ramp = <RGBA>[];
+
+    for (int i = 0; i < safeSteps; i++) {
+      final offset = i - mid;
+      if (offset == 0) {
+        ramp.add(RGBA(baseColor.r, baseColor.g, baseColor.b, 255));
+        continue;
+      }
+      final factor = offset.abs() / mid;
+      if (offset < 0) {
+        final diff = ((250.0 - hsv.hue + 540.0) % 360.0) - 180.0;
+        final h = (hsv.hue + (diff * 0.35 * factor).clamp(-28.0, 28.0) + 360.0) % 360.0;
+        final s = (hsv.saturation + 0.14 * factor).clamp(0.0, 1.0);
+        final v = (hsv.value * (1.0 - 0.62 * factor)).clamp(0.08, 1.0);
+        final c = HSVColor.fromAHSV(1.0, h, s, v).toColor();
+        ramp.add(RGBA((c.r * 255).round(), (c.g * 255).round(), (c.b * 255).round(), 255));
+      } else {
+        final diff = ((55.0 - hsv.hue + 540.0) % 360.0) - 180.0;
+        final h = (hsv.hue + (diff * 0.35 * factor).clamp(-28.0, 28.0) + 360.0) % 360.0;
+        final s = (hsv.saturation * (1.0 - 0.45 * factor)).clamp(0.05, 1.0);
+        final v = (hsv.value + (1.0 - hsv.value) * 0.75 * factor).clamp(0.0, 1.0);
+        final c = HSVColor.fromAHSV(1.0, h, s, v).toColor();
+        ramp.add(RGBA((c.r * 255).round(), (c.g * 255).round(), (c.b * 255).round(), 255));
+      }
+    }
+    return ramp;
+  }
+
+  /// Gerador de Tweening & Partículas (Flutuar, Quicar, Pulso, Brilho, Fumaça).
+  static List<PixelBuffer> generateTweenFrames(
+    PixelBuffer source,
+    MobileTweenPreset preset, {
+    int frameCount = 6,
+  }) {
+    final count = frameCount.clamp(2, 16);
+    final w = source.width;
+    final h = source.height;
+    final frames = <PixelBuffer>[];
+
+    for (int f = 0; f < count; f++) {
+      final phase = (f / count) * math.pi * 2;
+      final out = PixelBuffer(w, h);
+
+      if (preset == MobileTweenPreset.float) {
+        final dy = (math.sin(phase) * (h / 12.0).round().clamp(1, 3)).round();
+        for (int y = 0; y < h; y++) {
+          for (int x = 0; x < w; x++) {
+            final px = source.getPixel(x, y);
+            if (px.a > 0 && out.isWithinBounds(x, y + dy)) {
+              out.setPixel(x, y + dy, px);
+            }
+          }
+        }
+      } else if (preset == MobileTweenPreset.bounce) {
+        final lift = (math.sin(phase).abs() * (h / 7.0).round().clamp(1, 5)).round();
+        for (int y = 0; y < h; y++) {
+          for (int x = 0; x < w; x++) {
+            final px = source.getPixel(x, y);
+            if (px.a > 0 && out.isWithinBounds(x, y - lift)) {
+              out.setPixel(x, y - lift, px);
+            }
+          }
+        }
+      } else if (preset == MobileTweenPreset.pulse) {
+        final boost = math.sin(phase) * 0.22;
+        for (int y = 0; y < h; y++) {
+          for (int x = 0; x < w; x++) {
+            final px = source.getPixel(x, y);
+            if (px.a == 0) continue;
+            final hsv = HSVColor.fromColor(px.toColor());
+            final c = HSVColor.fromAHSV(
+              1.0,
+              hsv.hue,
+              hsv.saturation,
+              (hsv.value + boost).clamp(0.05, 1.0),
+            ).toColor();
+            out.setPixel(
+              x,
+              y,
+              RGBA((c.r * 255).round(), (c.g * 255).round(), (c.b * 255).round(), px.a),
+            );
+          }
+        }
+      } else if (preset == MobileTweenPreset.spinShimmer) {
+        final bandPos = ((f / count) * (w + h) - 2).round();
+        for (int y = 0; y < h; y++) {
+          for (int x = 0; x < w; x++) {
+            final px = source.getPixel(x, y);
+            if (px.a == 0) continue;
+            if (((x + y) - bandPos).abs() <= 1) {
+              out.setPixel(
+                x,
+                y,
+                RGBA(
+                  math.min(255, px.r + 75),
+                  math.min(255, px.g + 75),
+                  math.min(255, px.b + 65),
+                  px.a,
+                ),
+              );
+            } else {
+              out.setPixel(x, y, px);
+            }
+          }
+        }
+      } else {
+        out.data.setAll(0, source.data);
+        int topY = h - 1;
+        int sumX = 0;
+        int cnt = 0;
+        for (int y = 0; y < h; y++) {
+          for (int x = 0; x < w; x++) {
+            if (source.getPixel(x, y).a > 0) {
+              if (y < topY) topY = y;
+              sumX += x;
+              cnt++;
+            }
+          }
+        }
+        final originX = cnt > 0 ? (sumX / cnt).round() : w ~/ 2;
+        final originY = math.max(1, topY - 1);
+        for (int p = 0; p < 3; p++) {
+          final life = ((f + p * 2) % count) / count;
+          final px = (originX + math.sin(phase + p * 2.1) * 2).round();
+          final py = (originY - life * (h ~/ 4).clamp(2, 6)).round();
+          final shade = (215 - life * 70).round();
+          final alpha = (220 * (1.0 - life * 0.7)).round();
+          if (out.isWithinBounds(px, py)) {
+            out.setPixel(px, py, RGBA(shade, shade, math.min(255, shade + 12), alpha));
+          }
+        }
+      }
+
+      frames.add(out);
+    }
+    return frames;
+  }
+
+  /// Renderiza a grade do Editor de Mapa de Tiles (Tilemap Painter) para um PixelBuffer único.
+  static PixelBuffer renderTilemapGridToBuffer(
+    List<PixelBuffer> tiles,
+    List<int> grid,
+    int cols,
+    int rows,
+  ) {
+    final safeCols = cols.clamp(1, 32);
+    final safeRows = rows.clamp(1, 32);
+    final tileW = tiles.isNotEmpty ? tiles.first.width : 16;
+    final tileH = tiles.isNotEmpty ? tiles.first.height : 16;
+    final out = PixelBuffer(safeCols * tileW, safeRows * tileH);
+
+    for (int r = 0; r < safeRows; r++) {
+      for (int c = 0; c < safeCols; c++) {
+        final idx = r * safeCols + c;
+        final tileIdx = idx < grid.length ? grid[idx] : -1;
+        if (tileIdx < 0 || tileIdx >= tiles.length) continue;
+        final tile = tiles[tileIdx];
+        final baseX = c * tileW;
+        final baseY = r * tileH;
+        for (int y = 0; y < tile.height; y++) {
+          for (int x = 0; x < tile.width; x++) {
+            final px = tile.getPixel(x, y);
+            if (px.a > 0) out.setPixel(baseX + x, baseY + y, px);
           }
         }
       }

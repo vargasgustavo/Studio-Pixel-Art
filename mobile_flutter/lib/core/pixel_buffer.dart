@@ -162,8 +162,10 @@ class PixelBuffer {
     int y,
     int width,
     int height,
-    SymmetryMode mode,
-  ) {
+    SymmetryMode mode, {
+    double? axisX,
+    double? axisY,
+  }) {
     final pts = <math.Point<int>>[math.Point(x, y)];
     final seen = <int>{(y << 16) ^ x};
     void addUnique(int px, int py) {
@@ -174,8 +176,10 @@ class PixelBuffer {
       }
     }
 
-    final mx = width - 1 - x;
-    final my = height - 1 - y;
+    final cx = axisX ?? (width - 1) / 2.0;
+    final cy = axisY ?? (height - 1) / 2.0;
+    final mx = (2 * cx - x).round();
+    final my = (2 * cy - y).round();
     if (mode == SymmetryMode.horizontal || mode == SymmetryMode.both) {
       addUnique(mx, y);
     }
@@ -187,8 +191,6 @@ class PixelBuffer {
     }
 
     if (mode == SymmetryMode.radial4 || mode == SymmetryMode.radial8) {
-      final cx = (width - 1) / 2.0;
-      final cy = (height - 1) / 2.0;
       final dx = x - cx;
       final dy = y - cy;
       // 90°, 180°, 270°
@@ -235,6 +237,38 @@ class PixelBuffer {
         err += dx;
         cy += sy;
       }
+    }
+    return dirty;
+  }
+
+  /// Desenha uma Curva Bézier Quadrática pixelada entre (x0, y0) e (x1, y1) com controle (cx, cy).
+  DirtyRect? drawQuadraticBezierCurve(
+    int x0,
+    int y0,
+    int cx,
+    int cy,
+    int x1,
+    int y1,
+    RGBA color, [
+    int brushSize = 1,
+  ]) {
+    final dist = math.sqrt((cx - x0) * (cx - x0) + (cy - y0) * (cy - y0)) +
+        math.sqrt((x1 - cx) * (x1 - cx) + (y1 - cy) * (y1 - cy));
+    final steps = (dist * 2).ceil().clamp(8, 256);
+    DirtyRect? dirty;
+    int prevX = x0;
+    int prevY = y0;
+    for (int i = 1; i <= steps; i++) {
+      final t = i / steps;
+      final inv = 1.0 - t;
+      final px = (inv * inv * x0 + 2 * inv * t * cx + t * t * x1).round();
+      final py = (inv * inv * y0 + 2 * inv * t * cy + t * t * y1).round();
+      dirty = DirtyRect.merge(
+        dirty,
+        drawBresenhamLine(prevX, prevY, px, py, color, brushSize),
+      );
+      prevX = px;
+      prevY = py;
     }
     return dirty;
   }
@@ -317,10 +351,26 @@ class PixelBuffer {
     return dirty;
   }
 
-  DirtyRect? floodFillIterative(int startX, int startY, RGBA fillColor) {
+  DirtyRect? floodFillIterative(
+    int startX,
+    int startY,
+    RGBA fillColor, {
+    int tolerance = 0,
+  }) {
     if (!isWithinBounds(startX, startY)) return null;
     final targetColor = getPixel(startX, startY);
     if (targetColor == fillColor) return null;
+    final safeTol = tolerance.clamp(0, 128);
+
+    bool matches(RGBA c) {
+      if (safeTol == 0) return c == targetColor;
+      if (targetColor.a == 0) return c.a == 0;
+      if (c.a == 0) return false;
+      return (c.r - targetColor.r).abs() <= safeTol &&
+          (c.g - targetColor.g).abs() <= safeTol &&
+          (c.b - targetColor.b).abs() <= safeTol &&
+          (c.a - targetColor.a).abs() <= safeTol;
+    }
 
     final total = width * height;
     final visited = Uint8List(total);
@@ -357,7 +407,7 @@ class PixelBuffer {
         if (!isWithinBounds(nx, ny)) continue;
         final nPos = ny * width + nx;
         if (visited[nPos] == 1) continue;
-        if (getPixel(nx, ny) == targetColor) {
+        if (matches(getPixel(nx, ny))) {
           visited[nPos] = 1;
           queue[tail++] = nPos;
         }
@@ -372,11 +422,25 @@ class PixelBuffer {
     );
   }
 
-  /// Varinha Mágica: seleciona bounding box da região 4-conectada da mesma cor (BFS).
-  DirtyRect? selectMagicWandConnected(int startX, int startY) {
+  /// Varinha Mágica: seleciona bounding box da região 4-conectada da mesma cor (com tolerância).
+  DirtyRect? selectMagicWandConnected(
+    int startX,
+    int startY, {
+    int tolerance = 0,
+  }) {
     if (!isWithinBounds(startX, startY)) return null;
     final target = getPixel(startX, startY);
     if (target.a == 0) return null;
+    final safeTol = tolerance.clamp(0, 128);
+
+    bool matches(RGBA c) {
+      if (safeTol == 0) return c == target;
+      if (c.a == 0) return false;
+      return (c.r - target.r).abs() <= safeTol &&
+          (c.g - target.g).abs() <= safeTol &&
+          (c.b - target.b).abs() <= safeTol &&
+          (c.a - target.a).abs() <= safeTol;
+    }
 
     final total = width * height;
     final visited = Uint8List(total);
@@ -411,7 +475,7 @@ class PixelBuffer {
         if (!isWithinBounds(nx, ny)) continue;
         final nPos = ny * width + nx;
         if (visited[nPos] == 1) continue;
-        if (getPixel(nx, ny) == target) {
+        if (matches(getPixel(nx, ny))) {
           visited[nPos] = 1;
           queue[tail++] = nPos;
         }

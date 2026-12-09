@@ -1,8 +1,10 @@
 import React from 'react';
 import {
+  Activity,
   ArrowLeftRight,
   BoxSelect,
   Circle,
+  Contrast,
   Eraser,
   FlipHorizontal2,
   FlipVertical2,
@@ -29,7 +31,9 @@ const TOOL_ICON_MAP: Record<ToolId, React.ReactNode> = {
   eraser: <Eraser size={17} />,
   eyedropper: <Pipette size={17} />,
   fill: <PaintBucket size={17} />,
+  gradient: <Contrast size={17} />,
   line: <Minus size={17} />,
+  curve: <Activity size={17} />,
   rectangle: <Square size={17} />,
   ellipse: <Circle size={17} />,
   select_rect: <BoxSelect size={17} />,
@@ -67,6 +71,12 @@ export const ToolBar: React.FC = () => {
   const activeTool = useEditorStore((s) => s.activeTool);
   const brushSize = useEditorStore((s) => s.brushSize);
   const brushInkMode = useEditorStore((s) => s.brushInkMode);
+  const gradientMode = useEditorStore((s) => s.gradientMode);
+  const gradientDither = useEditorStore((s) => s.gradientDither);
+  const curveBendPercent = useEditorStore((s) => s.curveBendPercent);
+  const fillTolerance = useEditorStore((s) => s.fillTolerance);
+  const selectionRect = useEditorStore((s) => s.selectionRect);
+  const selectionInverted = useEditorStore((s) => s.selectionInverted);
   const hasCustomBrush = useEditorStore((s) => s.hasCustomBrush);
   const customBrushSize = useEditorStore((s) => s.customBrushSize);
   const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
@@ -79,6 +89,11 @@ export const ToolBar: React.FC = () => {
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
   const setBrushSize = useEditorStore((s) => s.setBrushSize);
   const setBrushInkMode = useEditorStore((s) => s.setBrushInkMode);
+  const setGradientMode = useEditorStore((s) => s.setGradientMode);
+  const setGradientDither = useEditorStore((s) => s.setGradientDither);
+  const setCurveBendPercent = useEditorStore((s) => s.setCurveBendPercent);
+  const setFillTolerance = useEditorStore((s) => s.setFillTolerance);
+  const invertSelection = useEditorStore((s) => s.invertSelection);
   const captureSelectionAsCustomBrush = useEditorStore((s) => s.captureSelectionAsCustomBrush);
   const clearCustomBrush = useEditorStore((s) => s.clearCustomBrush);
   const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
@@ -208,6 +223,78 @@ export const ToolBar: React.FC = () => {
           <Stamp size={10} />
           <span>{hasCustomBrush ? 'Carimbo ON' : 'Carimbo'}</span>
         </button>
+
+        {activeTool === 'gradient' && (
+          <div className="pf-toolbar__grid-2x2" style={{ marginTop: '4px' }}>
+            <button
+              type="button"
+              className="pf-brush-btn pf-brush-btn--active"
+              onClick={() => setGradientMode(gradientMode === 'linear' ? 'radial' : 'linear')}
+              title="Alternar Gradiente Linear / Radial"
+              data-testid="toggle-gradient-mode-btn"
+            >
+              {gradientMode === 'linear' ? 'Lin' : 'Rad'}
+            </button>
+            <button
+              type="button"
+              className={`pf-brush-btn ${gradientDither ? 'pf-brush-btn--active' : ''}`}
+              onClick={() => setGradientDither(!gradientDither)}
+              title="Alternar Gradiente com Dithering Bayer vs Sólido"
+              data-testid="toggle-gradient-dither-btn"
+            >
+              {gradientDither ? 'Dith' : 'Sol'}
+            </button>
+          </div>
+        )}
+
+        {activeTool === 'curve' && (
+          <div style={{ marginTop: '4px', width: '100%' }}>
+            <span className="pf-toolbar__mini-label">Arc {curveBendPercent}%</span>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={5}
+              value={curveBendPercent}
+              onChange={(e) => setCurveBendPercent(Number(e.target.value))}
+              className="pf-slider"
+              aria-label="Curvatura da Curva Bézier"
+              data-testid="curve-bend-slider"
+              style={{ width: '100%' }}
+            />
+          </div>
+        )}
+
+        {(activeTool === 'fill' || activeTool === 'magic_wand') && (
+          <div style={{ marginTop: '4px', width: '100%' }}>
+            <span className="pf-toolbar__mini-label">Tol {fillTolerance}</span>
+            <input
+              type="range"
+              min={0}
+              max={64}
+              step={4}
+              value={fillTolerance}
+              onChange={(e) => setFillTolerance(Number(e.target.value))}
+              className="pf-slider"
+              aria-label="Tolerância de cor do Balde e Varinha"
+              data-testid="fill-tolerance-slider"
+              style={{ width: '100%' }}
+            />
+          </div>
+        )}
+
+        {selectionRect && (
+          <button
+            type="button"
+            className={`pf-brush-btn ${selectionInverted ? 'pf-brush-btn--active' : ''}`}
+            style={{ width: '100%', marginTop: '4px', fontSize: '9px' }}
+            onClick={invertSelection}
+            data-testid="invert-selection-btn"
+            title="Inverter Seleção (Ctrl+Shift+I)"
+          >
+            {selectionInverted ? 'Sel: Inv' : 'Inv. Sel'}
+          </button>
+        )}
       </div>
 
       <div className="pf-toolbar__divider" />

@@ -180,6 +180,53 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     onTap: c.toggleOnionSkin,
                   ),
                   buildOptionTile(
+                    key: const Key('btn-mobile-tilemap-editor'),
+                    icon: Icons.map_outlined,
+                    title: 'Editor de Mapa de Tiles',
+                    subtitle: 'Monte uma fase pintando seus frames como tiles',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_showMobileTilemapEditorDialog(context));
+                    },
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-history-panel'),
+                    icon: Icons.history,
+                    title: 'Histórico Visual & Antes/Depois',
+                    subtitle: 'Salte para qualquer passo ou compare snapshots',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_showMobileHistoryDialog(context));
+                    },
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-preview-backdrop'),
+                    icon: Icons.landscape_outlined,
+                    title: 'Cenário Preview (${c.previewBackdrop.name})',
+                    subtitle: 'Alternar Grade / Dia / Noite / Caverna no Preview',
+                    onTap: () {
+                      const vals = MobilePreviewBackdrop.values;
+                      final next = vals[(vals.indexOf(c.previewBackdrop) + 1) % vals.length];
+                      c.setPreviewBackdrop(next);
+                    },
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-preview-crt'),
+                    icon: Icons.tv_outlined,
+                    title: 'Filtro Retrô CRT no Preview',
+                    subtitle: 'Simular tela clássica com scanlines',
+                    toggleValue: c.previewCrtFilter,
+                    onTap: c.togglePreviewCrtFilter,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-compare-before'),
+                    icon: Icons.compare,
+                    title: 'Comparar Antes / Depois',
+                    subtitle: 'Alterna com o estado salvo sem perder a arte atual',
+                    toggleValue: c.isComparingBefore,
+                    onTap: () => c.setComparingBefore(!c.isComparingBefore),
+                  ),
+                  buildOptionTile(
                     key: const Key('btn-theme'),
                     icon: c.isDarkTheme ? Icons.light_mode : Icons.dark_mode,
                     title: c.isDarkTheme ? 'Tema Claro' : 'Tema Escuro',
@@ -194,6 +241,334 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _showMobileHslDialog(BuildContext context) async {
+    double hueShift = 0;
+    double satDelta = 0;
+    double lightDelta = 0;
+    MobileReplaceScope scope = MobileReplaceScope.cel;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Skins & Ajuste HSL',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final entry in [
+                      (MobileReplaceScope.cel, 'Camada'),
+                      (MobileReplaceScope.frame, 'Frame'),
+                      (MobileReplaceScope.document, 'Animação'),
+                    ])
+                      ChoiceChip(
+                        label: Text(entry.$2, style: const TextStyle(fontSize: 10.5)),
+                        selected: scope == entry.$1,
+                        onSelected: (_) => setDialogState(() => scope = entry.$1),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text('Matiz: ${hueShift.round()}°',
+                    style: const TextStyle(fontSize: 11)),
+                Slider(
+                  min: -180,
+                  max: 180,
+                  value: hueShift,
+                  onChanged: (v) => setDialogState(() => hueShift = v),
+                ),
+                Text('Saturação: ${satDelta.round()}%',
+                    style: const TextStyle(fontSize: 11)),
+                Slider(
+                  min: -100,
+                  max: 100,
+                  value: satDelta,
+                  onChanged: (v) => setDialogState(() => satDelta = v),
+                ),
+                Text('Brilho: ${lightDelta.round()}%',
+                    style: const TextStyle(fontSize: 11)),
+                Slider(
+                  min: -100,
+                  max: 100,
+                  value: lightDelta,
+                  onChanged: (v) => setDialogState(() => lightDelta = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const Key('btn-mobile-apply-hsl'),
+              onPressed: () {
+                c.adjustHslColors(
+                  hueShiftDeg: hueShift,
+                  satDelta: satDelta,
+                  lightDelta: lightDelta,
+                  scope: scope,
+                );
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Aplicar Skin'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showMobileHistoryDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final tl = c.getHistoryTimeline();
+          return AlertDialog(
+            title: Text('Histórico Visual (${tl.entries.length})',
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: math.min(380.0, MediaQuery.sizeOf(ctx).width * 0.85),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      ActionChip(
+                        key: const Key('btn-mobile-capture-before'),
+                        avatar: const Icon(Icons.camera_alt_outlined, size: 14),
+                        label: const Text('Marcar "Antes"',
+                            style: TextStyle(fontSize: 10.5)),
+                        onPressed: () {
+                          c.captureCompareBaselineNow();
+                          setDialogState(() {});
+                        },
+                      ),
+                      ChoiceChip(
+                        key: const Key('btn-mobile-toggle-compare'),
+                        label: Text(
+                          c.isComparingBefore ? 'Vendo: ANTES' : 'Comparar Antes',
+                          style: const TextStyle(fontSize: 10.5),
+                        ),
+                        selected: c.isComparingBefore,
+                        onSelected: (_) {
+                          c.setComparingBefore(!c.isComparingBefore);
+                          setDialogState(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        ListTile(
+                          dense: true,
+                          selected: tl.activeIndex == -1,
+                          title: const Text('0. Estado Inicial',
+                              style: TextStyle(fontSize: 12)),
+                          onTap: () {
+                            c.jumpToHistoryIndex(-1);
+                            setDialogState(() {});
+                          },
+                        ),
+                        for (final e in tl.entries)
+                          ListTile(
+                            dense: true,
+                            selected: e.index == tl.activeIndex,
+                            title: Text('${e.index + 1}. ${e.label}',
+                                style: const TextStyle(fontSize: 12)),
+                            trailing: Text(
+                              e.index == tl.activeIndex
+                                  ? 'Atual'
+                                  : (e.applied ? 'Aplicado' : 'Refazer'),
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            onTap: () {
+                              c.jumpToHistoryIndex(e.index);
+                              setDialogState(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Fechar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showMobileTilemapEditorDialog(BuildContext context) async {
+    int cols = 6;
+    int rows = 4;
+    int selectedTile = 0;
+    bool eraseMode = false;
+    final tiles = c.document.frames
+        .map((f) => c.document.compositeFrame(f.id))
+        .toList();
+    final tilePngs = tiles
+        .map((b) => PngSpritesheetExporter.encodePngRgba(b, scale: 1))
+        .toList();
+    List<int> grid = List<int>.filled(cols * rows, -1);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Editor de Mapa de Tiles',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          content: SizedBox(
+            width: math.min(400.0, MediaQuery.sizeOf(ctx).width * 0.88),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      ActionChip(
+                        label: Text('Cols: $cols',
+                            style: const TextStyle(fontSize: 10.5)),
+                        onPressed: () => setDialogState(() {
+                          cols = cols >= 10 ? 3 : cols + 1;
+                          grid = List<int>.filled(cols * rows, -1);
+                        }),
+                      ),
+                      ActionChip(
+                        label: Text('Lin: $rows',
+                            style: const TextStyle(fontSize: 10.5)),
+                        onPressed: () => setDialogState(() {
+                          rows = rows >= 10 ? 3 : rows + 1;
+                          grid = List<int>.filled(cols * rows, -1);
+                        }),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Apagar',
+                            style: TextStyle(fontSize: 10.5)),
+                        selected: eraseMode,
+                        onSelected: (_) =>
+                            setDialogState(() => eraseMode = !eraseMode),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 44,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: tilePngs.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 6),
+                      itemBuilder: (_, idx) => InkWell(
+                        onTap: () => setDialogState(() {
+                          eraseMode = false;
+                          selectedTile = idx;
+                        }),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: (!eraseMode && selectedTile == idx)
+                                  ? t.accent
+                                  : t.border,
+                              width: 1.5,
+                            ),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Image.memory(
+                            tilePngs[idx],
+                            filterQuality: FilterQuality.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: cols,
+                      crossAxisSpacing: 2,
+                      mainAxisSpacing: 2,
+                    ),
+                    itemCount: cols * rows,
+                    itemBuilder: (_, cellIdx) {
+                      final tIdx = grid[cellIdx];
+                      return InkWell(
+                        onTap: () => setDialogState(() {
+                          grid[cellIdx] = eraseMode ? -1 : selectedTile;
+                        }),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: t.bgElevated,
+                            border: Border.all(color: t.border),
+                          ),
+                          child: tIdx >= 0 && tIdx < tilePngs.length
+                              ? Image.memory(
+                                  tilePngs[tIdx],
+                                  filterQuality: FilterQuality.none,
+                                  fit: BoxFit.contain,
+                                )
+                              : null,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const Key('btn-mobile-apply-tilemap'),
+              onPressed: () {
+                final rendered = ProToolsEngine.renderTilemapGridToBuffer(
+                  tiles,
+                  grid,
+                  cols,
+                  rows,
+                );
+                c.applyTilemapMapAsProject(
+                  rendered,
+                  name: '${c.document.name}_Mapa_${cols}x$rows',
+                );
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Criar Mapa'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -394,6 +769,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     bool feedbackIsError = false;
     int exportScale = 4;
     bool useSolidBg = false;
+    bool trimSpritesheet = false;
     RGBA solidBgColor = const RGBA(20, 16, 28);
     int sliceCols = 4;
     int sliceRows = 1;
@@ -747,6 +1123,16 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                             onSelected: (_) =>
                                 setDialogState(() => useSolidBg = !useSolidBg),
                           ),
+                          ChoiceChip(
+                            key: const Key('mobile-export-auto-trim'),
+                            label: Text(
+                              trimSpritesheet ? 'Auto-Trim: ON' : 'Auto-Trim',
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            selected: trimSpritesheet,
+                            onSelected: (_) => setDialogState(
+                                () => trimSpritesheet = !trimSpritesheet),
+                          ),
                         ],
                       ),
                       if (useSolidBg) ...[
@@ -867,7 +1253,11 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                             label: const Text('Spritesheet PNG',
                                 style: TextStyle(fontSize: 10.5)),
                             onPressed: () async {
-                              final bundle = c.exportSpritesheetBundle();
+                              final bundle = c.exportSpritesheetBundle(
+                                config: SpritesheetExportConfig(
+                                  trimTransparent: trimSpritesheet,
+                                ),
+                              );
                               final msg = await _saveOrFallbackExport(
                                 suggestedName: '${slug}_sheet.png',
                                 mimeType: 'image/png',
@@ -892,9 +1282,10 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                 style: TextStyle(fontSize: 10.5)),
                             onPressed: () async {
                               final bundle = c.exportSpritesheetBundle(
-                                config: const SpritesheetExportConfig(
+                                config: SpritesheetExportConfig(
                                   enginePreset:
                                       EngineExportPreset.godotSpriteframes,
+                                  trimTransparent: trimSpritesheet,
                                 ),
                               );
                               final pngMsg = await _saveOrFallbackExport(

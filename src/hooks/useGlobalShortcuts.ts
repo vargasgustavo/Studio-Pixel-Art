@@ -82,6 +82,8 @@ export function useGlobalShortcuts(): void {
         modalState.isNewProjectDialogOpen ||
         modalState.isPersistenceModalOpen ||
         modalState.isHelpDialogOpen ||
+        modalState.isTilemapEditorOpen ||
+        modalState.isHistoryPanelOpen ||
         modalState.referenceImage.isCropDialogOpen;
 
       if (isAnyModalOpen) {
@@ -89,6 +91,10 @@ export function useGlobalShortcuts(): void {
           event.preventDefault();
           if (modalState.isHelpDialogOpen) {
             closeHelpDialog();
+          } else if (modalState.isTilemapEditorOpen) {
+            modalState.setTilemapEditorOpen(false);
+          } else if (modalState.isHistoryPanelOpen) {
+            modalState.setHistoryPanelOpen(false);
           } else if (modalState.referenceImage.isCropDialogOpen) {
             setReferenceCropDialogOpen(false);
           } else if (modalState.isNewProjectDialogOpen) {
@@ -143,6 +149,11 @@ export function useGlobalShortcuts(): void {
           event.preventDefault();
           const st = useEditorStore.getState();
           setSelectionRect({ x: 0, y: 0, width: st.width, height: st.height });
+          return;
+        }
+        if (lower === 'i' && event.shiftKey) {
+          event.preventDefault();
+          useEditorStore.getState().invertSelection();
           return;
         }
         if (lower === 'd') {
@@ -215,6 +226,11 @@ export function useGlobalShortcuts(): void {
         if (lower === 'n') {
           event.preventDefault();
           addFrame();
+          return;
+        }
+        if (lower === 'i' && event.shiftKey) {
+          event.preventDefault();
+          useEditorStore.getState().invertSelection();
           return;
         }
         if (lower === 'd') {
@@ -433,8 +449,14 @@ export function useGlobalShortcuts(): void {
         case 'G':
           setActiveTool('fill');
           break;
+        case 'D':
+          setActiveTool('gradient');
+          break;
         case 'L':
           setActiveTool('line');
+          break;
+        case 'C':
+          setActiveTool('curve');
           break;
         case 'U':
           setActiveTool('rectangle');
