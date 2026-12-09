@@ -6,7 +6,7 @@ import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
 
 const String kPxForgeSupportedSchemaVersion = '2.0.0';
-const String kPxForgeAppVersion = '3.4.2';
+const String kPxForgeAppVersion = '3.5.0';
 
 class LayerModel {
   final String id;
@@ -19,6 +19,8 @@ class LayerModel {
   bool linkedAcrossFrames;
   int opacity; // 0..100
   String blendMode;
+  int? pivotX;
+  int? pivotY;
 
   LayerModel({
     required this.id,
@@ -31,6 +33,8 @@ class LayerModel {
     this.linkedAcrossFrames = false,
     this.opacity = 100,
     this.blendMode = 'normal',
+    this.pivotX,
+    this.pivotY,
   });
 
   LayerModel clone() => LayerModel(
@@ -44,6 +48,8 @@ class LayerModel {
         linkedAcrossFrames: linkedAcrossFrames,
         opacity: opacity,
         blendMode: blendMode,
+        pivotX: pivotX,
+        pivotY: pivotY,
       );
 
   Map<String, dynamic> toJson() => {
@@ -57,6 +63,8 @@ class LayerModel {
         if (linkedAcrossFrames) 'linkedAcrossFrames': true,
         'opacity': opacity,
         'blendMode': blendMode,
+        if (pivotX != null) 'pivotX': pivotX,
+        if (pivotY != null) 'pivotY': pivotY,
       };
 
   factory LayerModel.fromJson(Map<String, dynamic> json) => LayerModel(
@@ -70,6 +78,8 @@ class LayerModel {
         linkedAcrossFrames: (json['linkedAcrossFrames'] as bool?) ?? false,
         opacity: ((json['opacity'] as num?) ?? 100).toInt().clamp(0, 100),
         blendMode: (json['blendMode'] as String?) ?? 'normal',
+        pivotX: (json['pivotX'] as num?)?.toInt(),
+        pivotY: (json['pivotY'] as num?)?.toInt(),
       );
 }
 
@@ -1000,7 +1010,11 @@ class SpriteDocument {
     return out;
   }
 
-  PixelBuffer renderOnionSkin(String activeFrameId) {
+  PixelBuffer renderOnionSkin(
+    String activeFrameId, {
+    RGBA prevTint = const RGBA(56, 189, 248, 255),
+    RGBA nextTint = const RGBA(16, 185, 129, 255),
+  }) {
     final out = PixelBuffer(width, height);
     final idx = frames.indexWhere((f) => f.id == activeFrameId);
     if (idx < 0 || frames.length <= 1) return out;
@@ -1014,7 +1028,8 @@ class SpriteDocument {
             out.setPixel(
               x,
               y,
-              RGBA((px.r + 56) ~/ 2, (px.g + 189) ~/ 2, (px.b + 248) ~/ 2, 95),
+              RGBA((px.r + prevTint.r) ~/ 2, (px.g + prevTint.g) ~/ 2,
+                  (px.b + prevTint.b) ~/ 2, 95),
             );
           }
         }
@@ -1029,7 +1044,8 @@ class SpriteDocument {
             out.setPixel(
               x,
               y,
-              RGBA((px.r + 16) ~/ 2, (px.g + 185) ~/ 2, (px.b + 129) ~/ 2, 85),
+              RGBA((px.r + nextTint.r) ~/ 2, (px.g + nextTint.g) ~/ 2,
+                  (px.b + nextTint.b) ~/ 2, 85),
             );
           }
         }

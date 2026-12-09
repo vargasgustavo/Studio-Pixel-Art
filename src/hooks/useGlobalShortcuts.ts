@@ -78,7 +78,16 @@ export function useGlobalShortcuts(): void {
       }
 
       const modalState = useEditorStore.getState();
+
+      // Ctrl+K / Cmd+K sempre alterna a Paleta de Comandos Rápidos
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        modalState.setCommandPaletteOpen(!modalState.isCommandPaletteOpen);
+        return;
+      }
+
       const isAnyModalOpen =
+        modalState.isCommandPaletteOpen ||
         modalState.isNewProjectDialogOpen ||
         modalState.isPersistenceModalOpen ||
         modalState.isHelpDialogOpen ||
@@ -89,7 +98,9 @@ export function useGlobalShortcuts(): void {
       if (isAnyModalOpen) {
         if (event.key === 'Escape') {
           event.preventDefault();
-          if (modalState.isHelpDialogOpen) {
+          if (modalState.isCommandPaletteOpen) {
+            modalState.setCommandPaletteOpen(false);
+          } else if (modalState.isHelpDialogOpen) {
             closeHelpDialog();
           } else if (modalState.isTilemapEditorOpen) {
             modalState.setTilemapEditorOpen(false);

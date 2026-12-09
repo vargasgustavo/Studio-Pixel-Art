@@ -109,6 +109,13 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
   timelineAudioName: null,
   timelineAudioPeaks: [],
   timelineAudioDurationMs: 0,
+  sprayDensity: 35,
+  activeBuiltinStampId: null,
+  valueCheckMode: false,
+  playbackSpeed: 1,
+  onionSkinTintPreset: 'classic',
+  retroConsoleProfile: 'none',
+  isCommandPaletteOpen: false,
 
   activeTool: 'pencil',
   brushSize: 1,

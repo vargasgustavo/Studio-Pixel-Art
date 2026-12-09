@@ -130,6 +130,15 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                           onTap: c.redo,
                         ),
                         _topIconBtn(
+                          key: const Key('btn-mobile-command-search'),
+                          icon: Icons.search_rounded,
+                          tooltip: c.tr(
+                            'Busca Rápida de Comandos (Selout, FX, Spray, Retrô...)',
+                            'Quick Command Search (Selout, FX, Spray, Retro...)',
+                          ),
+                          onTap: () => _showMobileCommandPaletteDialog(context),
+                        ),
+                        _topIconBtn(
                           key: const Key('btn-pxforge-io'),
                           icon: Icons.ios_share_rounded,
                           tooltip: c.tr(
@@ -565,6 +574,7 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                     MobileBrushInkMode.dither50 => c.tr('Pont. 50%', 'Dith 50%'),
                     MobileBrushInkMode.dither25 => c.tr('Pont. 25%', 'Dith 25%'),
                     MobileBrushInkMode.dither75 => c.tr('Pont. 75%', 'Dith 75%'),
+                    MobileBrushInkMode.spray => c.tr('Spray ${c.sprayDensity}%', 'Spray ${c.sprayDensity}%'),
                   },
                   icon: Icons.gradient,
                   active: c.brushInkMode != MobileBrushInkMode.normal,
@@ -574,6 +584,18 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                     c.setBrushInkMode(next);
                   },
                 ),
+                if (c.brushInkMode == MobileBrushInkMode.spray)
+                  _actionChip(
+                    key: const Key('btn-mobile-spray-density'),
+                    label: '${c.tr('Dens.', 'Dens.')} ${c.sprayDensity}%',
+                    icon: Icons.grain,
+                    active: true,
+                    onTap: () {
+                      const steps = [15, 35, 60, 85];
+                      final next = steps[(steps.indexOf(c.sprayDensity) + 1) % steps.length];
+                      c.setSprayDensity(next);
+                    },
+                  ),
                 _actionChip(
                   key: const Key('btn-mobile-custom-brush'),
                   label: c.hasCustomBrush
@@ -584,6 +606,20 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   onTap: c.hasCustomBrush
                       ? c.clearCustomBrush
                       : c.captureSelectionAsCustomBrush,
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-builtin-stamp'),
+                  label: c.activeBuiltinStampId != null
+                      ? '★ ${kBuiltinStampLibrary.firstWhere((s) => s.id == c.activeBuiltinStampId, orElse: () => kBuiltinStampLibrary.first).labelPt}'
+                      : c.tr('Carimbos', 'Stamps'),
+                  icon: Icons.auto_awesome_mosaic_outlined,
+                  active: c.activeBuiltinStampId != null,
+                  onTap: () {
+                    final idx = kBuiltinStampLibrary
+                        .indexWhere((s) => s.id == c.activeBuiltinStampId);
+                    final next = kBuiltinStampLibrary[(idx + 1) % kBuiltinStampLibrary.length];
+                    c.selectBuiltinStamp(next.id);
+                  },
                 ),
                 _actionChip(
                   label: switch (c.symmetryMode) {

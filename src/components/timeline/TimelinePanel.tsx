@@ -19,6 +19,11 @@ import {
   X,
 } from 'lucide-react';
 import { hasCelContent, type PlaybackDirection } from '../../core/animation/animationEngine';
+import {
+  ONION_SKIN_TINT_PRESETS,
+  type OnionSkinTintPresetId,
+  type PlaybackSpeedRate,
+} from '../../core/raster/studioV35Engines';
 import { useI18n } from '../../hooks/useI18n';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
 
@@ -34,8 +39,10 @@ export const TimelinePanel: React.FC = () => {
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const loopPlayback = useEditorStore((s) => s.loopPlayback);
   const playbackDirection = useEditorStore((s) => s.playbackDirection);
+  const playbackSpeed = useEditorStore((s) => s.playbackSpeed);
   const showOnionSkin = useEditorStore((s) => s.showOnionSkin);
   const onionSkinConfig = useEditorStore((s) => s.onionSkinConfig);
+  const onionSkinTintPreset = useEditorStore((s) => s.onionSkinTintPreset);
   const hasCelClipboard = useEditorStore((s) => s.hasCelClipboard);
   const canvasRevision = useEditorStore((s) => s.canvasRevision);
   const timelineVisible = useEditorStore((s) => s.timelineVisible);
@@ -57,6 +64,8 @@ export const TimelinePanel: React.FC = () => {
   const removeAnimationTag = useEditorStore((s) => s.removeAnimationTag);
   const setActiveAnimationTag = useEditorStore((s) => s.setActiveAnimationTag);
   const setPlaybackDirection = useEditorStore((s) => s.setPlaybackDirection);
+  const setPlaybackSpeed = useEditorStore((s) => s.setPlaybackSpeed);
+  const setOnionSkinTintPreset = useEditorStore((s) => s.setOnionSkinTintPreset);
   const togglePlayback = useEditorStore((s) => s.togglePlayback);
   const restartPlayback = useEditorStore((s) => s.restartPlayback);
   const advancePlaybackTick = useEditorStore((s) => s.advancePlaybackTick);
@@ -76,11 +85,12 @@ export const TimelinePanel: React.FC = () => {
 
   useEffect(() => {
     if (!isPlaying || !activeFrame) return;
+    const delayMs = Math.max(16, Math.round(activeFrame.durationMs / Math.max(0.25, playbackSpeed)));
     const timer = window.setTimeout(() => {
       advancePlaybackTick();
-    }, activeFrame.durationMs);
+    }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [isPlaying, activeFrame, advancePlaybackTick]);
+  }, [isPlaying, activeFrame, playbackSpeed, advancePlaybackTick]);
 
   const handleQuickAddTag = (e: React.FormEvent) => {
     e.preventDefault();
@@ -204,6 +214,20 @@ export const TimelinePanel: React.FC = () => {
             <option value="pingpong">{tr('Vai-e-Volta ↔', 'Ping-Pong ↔')}</option>
           </select>
 
+          <select
+            className="pf-select"
+            aria-label={tr('Velocidade da prévia', 'Playback speed')}
+            data-testid="playback-speed-select"
+            value={playbackSpeed}
+            onChange={(e) => setPlaybackSpeed(Number(e.target.value) as PlaybackSpeedRate)}
+            title={tr('Velocidade de reprodução (0.25x a 2x)', 'Playback speed (0.25x to 2x)')}
+          >
+            <option value={0.25}>0.25×</option>
+            <option value={0.5}>0.5×</option>
+            <option value={1}>1×</option>
+            <option value={2}>2×</option>
+          </select>
+
           <button
             type="button"
             className={`pf-mini-btn ${showOnionSkin ? 'pf-mini-btn--active' : ''}`}
@@ -216,21 +240,41 @@ export const TimelinePanel: React.FC = () => {
           </button>
 
           {showOnionSkin && (
-            <select
-              className="pf-select"
-              aria-label={tr('Alcance da Casca de Cebola', 'Onion Skin range')}
-              value={`${onionSkinConfig.prevFrames}:${onionSkinConfig.nextFrames}`}
-              onChange={(e) => {
-                const [p, n] = e.target.value.split(':').map(Number);
-                setOnionSkinConfig({ prevFrames: p ?? 1, nextFrames: n ?? 1 });
-              }}
-              title={tr('Alcance de quadros anteriores/posteriores da Casca de Cebola', 'Previous/next frames range for Onion Skin')}
-            >
-              <option value="1:1">-1 / +1</option>
-              <option value="2:1">-2 / +1</option>
-              <option value="2:2">-2 / +2</option>
-              <option value="3:2">-3 / +2</option>
-            </select>
+            <>
+              <select
+                className="pf-select"
+                aria-label={tr('Alcance da Casca de Cebola', 'Onion Skin range')}
+                value={`${onionSkinConfig.prevFrames}:${onionSkinConfig.nextFrames}`}
+                onChange={(e) => {
+                  const [p, n] = e.target.value.split(':').map(Number);
+                  setOnionSkinConfig({ prevFrames: p ?? 1, nextFrames: n ?? 1 });
+                }}
+                title={tr('Alcance de quadros anteriores/posteriores da Casca de Cebola', 'Previous/next frames range for Onion Skin')}
+              >
+                <option value="1:1">-1 / +1</option>
+                <option value="2:1">-2 / +1</option>
+                <option value="2:2">-2 / +2</option>
+                <option value="3:2">-3 / +2</option>
+              </select>
+
+              <select
+                className="pf-select"
+                aria-label={tr('Cores da Casca de Cebola', 'Onion Skin tint colors')}
+                data-testid="onion-tint-preset-select"
+                value={onionSkinTintPreset}
+                onChange={(e) => setOnionSkinTintPreset(e.target.value as OnionSkinTintPresetId)}
+                title={tr('Cor dos quadros anteriores/posteriores (ideal para sprites coloridos)', 'Previous/next onion skin tint colors')}
+              >
+                {(Object.keys(ONION_SKIN_TINT_PRESETS) as OnionSkinTintPresetId[]).map((key) => {
+                  const item = ONION_SKIN_TINT_PRESETS[key];
+                  return (
+                    <option key={key} value={key}>
+                      {tr(item.labelPt, item.labelEn)}
+                    </option>
+                  );
+                })}
+              </select>
+            </>
           )}
         </div>
 

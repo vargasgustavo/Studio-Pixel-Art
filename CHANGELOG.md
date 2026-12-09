@@ -2,6 +2,33 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.5.0] - 2026-12-09
+### Pacote Completo Pro v3.5.0 — 12 Grandes Novidades (Desktop & Mobile Android, PT-BR & EN-US)
+- **1. Contorno Colorido Inteligente (Selout com Hue-Shifting):**
+  - Gera em 1 clique um contorno colorido harmonioso adaptado à cor de cada pixel vizinho com desvio de matiz (*Hue-Shifting*), substituindo contornos pretos chapados.
+- **2. Pincel Spray / Aerógrafo + Biblioteca de Carimbos Prontos:**
+  - Novo modo de tinta **Spray** com controle de densidade (`5%–90%`) para folhagens, poeira, nuvens e texturas orgânicas, somado a **6 Carimbos Prontos** (`Folhagem`, `Tijolo / Pedra`, `Nuvem`, `Brilho / Estrela`, `Coração`, `Espada`) tingidos dinamicamente com suas cores Primária/Secundária.
+- **3. Value Check (Escala de Cinza Rec.709 em 1 Clique):**
+  - Alterna a visualização do canvas e da prévia para Preto e Branco não-destrutivo para checar contraste e silhueta instantaneamente.
+- **4. Efeitos de Combate FX na Timeline (1 Clique):**
+  - Novos geradores automáticos de quadros para jogos de ação/RPG: **Hit-Flash** (piscada de dano), **Rastro de Dash** (*Afterimage*), **Tremor de Impacto** (*Screen Shake*) e **Arco de Golpe** (*Sword Smear*).
+- **5. Controle de Velocidade da Prévia (`0.25×` a `2×`) + Cores Personalizadas na Casca de Cebola:**
+  - Reproduza animações em câmera lenta (`0.25×`, `0.5×`), normal (`1×`) ou acelerada (`2×`), e escolha entre 3 paletas de tintura na Casca de Cebola (**Vermelho/Azul**, **Verde/Roxo**, **Âmbar/Ciano**).
+- **6. Pivô por Camada (`Rigging 2D` + RotSprite no Pivô):**
+  - Defina o ponto de pivô (`pivotX`, `pivotY`) em qualquer camada com marcador visual no canvas — o **RotSprite** passa a girar a peça exatamente ao redor da articulação escolhida.
+- **7. Busca Rápida de Comandos (`Ctrl+K` no Desktop / Lupa Rápida no Mobile):**
+  - Paleta de comandos com busca instantânea e navegação por teclado (`↑/↓/Enter/Esc`) cobrindo ferramentas, filtros, Combate FX, carimbos, perfis retrô, paletas, exportações e idioma.
+- **8. Modo Desafio Retrô (Limitador de Console Ao Vivo):**
+  - Perfis de orçamento de cores em tempo real para **Game Boy (4 cores)**, **NES 8-Bit (16 cores)**, **PICO-8 (16 cores)** e **SNES 16-Bit (32 cores)**, com contador vivo no HUD e botão 1-clique para **Quantizar** quando o limite for ultrapassado.
+- **9. Templates Prontos de Início Rápido:**
+  - Crie projetos instantâneos no diálogo Novo Projeto: **Personagem RPG (32×32)**, **Ícone Inventário (16×16)**, **Emote Twitch/Discord (32×32)**, **Tileset Plataforma (16×16 com Mosaico 3×3 já ativo)** e **Retrato/Avatar (64×64)**.
+- **10. Exportador `.ICO` Windows Multi-Resolução (`16/32/48/64/256px`) & Kit Emotes (`28/56/112/512px`):**
+  - Gere ícones nativos `.ico` prontos para desktop/favicon e o pacote completo de emotes para Twitch/Discord/WhatsApp sem distorção.
+- **11. Exportador SVG Pixel-Perfect, CSS `box-shadow` & Código Embarcado / Hardware:**
+  - Exporte diretamente para **SVG vetorial nítido (`crispEdges`)**, **CSS `box-shadow` puro**, **C/C++ ARGB8888**, **Arduino OLED 1-bit (`PROGMEM`)**, **MicroPython (`bytearray`)** e **PICO-8 Hex Sprite**.
+- **12. Auto-Tiling Inteligente (`9-Slice / Wang 4-bit`) no Editor de Mapa de Blocos:**
+  - Ative **Auto-Tile 9-Slice** no Tilemap Painter (Desktop e Mobile) para conectar automaticamente cantos, bordas e miolos ao pintar fases.
+
 ## [3.4.2] - 2026-12-09
 ### Redesign da Central de Ajuda & Tutoriais para Leitura Clara e Sem Poluição Visual (Desktop & Mobile Android)
 - **Cartões Expansíveis (Acordeão Inteligente) sem "Parede de Texto":**

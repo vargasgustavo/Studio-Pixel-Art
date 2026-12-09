@@ -11,6 +11,7 @@ import { ImageCropDialog } from '../components/dialogs/ImageCropDialog';
 import { HelpCenterDialog } from '../components/dialogs/HelpCenterDialog';
 import { TilemapEditorDialog } from '../components/dialogs/TilemapEditorDialog';
 import { HistoryDialog } from '../components/dialogs/HistoryDialog';
+import { CommandPaletteDialog } from '../components/dialogs/CommandPaletteDialog';
 import { PixelBootScreen } from '../components/splash/PixelBootScreen';
 import { writeAutosaveSnapshot } from '../core/recovery/autosaveRecovery';
 import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
@@ -85,6 +86,7 @@ export const App: React.FC = () => {
       <HelpCenterDialog />
       <TilemapEditorDialog />
       <HistoryDialog />
+      <CommandPaletteDialog />
       <PixelBootScreen
         isOpen={isBootScreenOpen}
         onComplete={() => setIsBootScreenOpen(false)}

@@ -517,6 +517,24 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 icon: Icons.copy_all_outlined,
                 onTap: c.duplicateActiveLayer,
               ),
+              _actionChip(
+                key: const Key('btn-mobile-layer-pivot'),
+                label: c.activeLayer.pivotX != null
+                    ? '${c.tr('Pivô', 'Pivot')} (${c.activeLayer.pivotX},${c.activeLayer.pivotY})'
+                    : '${c.tr('Pivô', 'Pivot')}: ${c.tr('Centro', 'Center')}',
+                icon: Icons.gps_fixed,
+                active: c.activeLayer.pivotX != null,
+                onTap: () {
+                  final l = c.activeLayer;
+                  if (l.pivotX == null) {
+                    c.setLayerPivot(l.id, c.width ~/ 2, (c.height * 0.85).round());
+                  } else if (l.pivotY != 0) {
+                    c.setLayerPivot(l.id, 0, 0);
+                  } else {
+                    c.setLayerPivot(l.id, null, null);
+                  }
+                },
+              ),
               if (canMoveUp)
                 _actionChip(
                   key: const Key('btn-mobile-layer-up'),
@@ -1167,6 +1185,40 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   icon: Icons.cloud_outlined,
                   onTap: () => c.applyTweenAnimationPreset(MobileTweenPreset.smoke),
                 ),
+                const SizedBox(width: 6),
+                Text(
+                  c.tr('Combate FX:', 'Combat FX:'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: t.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                _actionChip(
+                  key: const Key('btn-mobile-fx-hitflash'),
+                  label: '⚡ Hit-Flash',
+                  icon: Icons.flash_on,
+                  onTap: () => c.applyCombatFxPreset(MobileCombatFxPreset.hitFlash),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-fx-dash'),
+                  label: c.tr('💨 Dash', '💨 Dash'),
+                  icon: Icons.double_arrow,
+                  onTap: () => c.applyCombatFxPreset(MobileCombatFxPreset.dashAfterimage),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-fx-shake'),
+                  label: c.tr('💥 Shake', '💥 Shake'),
+                  icon: Icons.vibration,
+                  onTap: () => c.applyCombatFxPreset(MobileCombatFxPreset.impactShake),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-fx-smear'),
+                  label: c.tr('⚔️ Smear', '⚔️ Smear'),
+                  icon: Icons.gesture,
+                  onTap: () => c.applyCombatFxPreset(MobileCombatFxPreset.swordSmear),
+                ),
               ],
             ),
           ),
@@ -1184,6 +1236,13 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   ),
                 ),
                 const SizedBox(width: 4),
+                _actionChip(
+                  key: const Key('btn-mobile-filter-selout'),
+                  label: 'Selout',
+                  icon: Icons.auto_fix_high,
+                  active: true,
+                  onTap: c.applySelectiveOutlineToActive,
+                ),
                 _actionChip(
                   key: const Key('btn-mobile-rotsprite-15'),
                   label: 'RotSprite +15°',

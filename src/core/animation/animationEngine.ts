@@ -19,6 +19,8 @@ export interface OnionSkinConfig {
   nextFrames: number; // 1..5
   baseOpacity: number; // 10..80 (%)
   tintMode: 'tinted' | 'true_color';
+  prevTint?: { r: number; g: number; b: number };
+  nextTint?: { r: number; g: number; b: number };
 }
 
 export const DEFAULT_ONION_SKIN_CONFIG: OnionSkinConfig = {
@@ -211,8 +213,10 @@ export function renderOnionSkinBuffer(
   const tempFrameBuffer = createPixelBuffer(doc.width, doc.height);
   const baseFraction = Math.max(0.05, Math.min(0.9, config.baseOpacity / 100));
 
-  const prevTint = config.tintMode === 'tinted' ? { r: 56, g: 189, b: 248 } : null; // Ciano (Passado)
-  const nextTint = config.tintMode === 'tinted' ? { r: 16, g: 185, b: 129 } : null; // Esmeralda (Futuro)
+  const prevTint =
+    config.tintMode === 'tinted' ? (config.prevTint ?? { r: 56, g: 189, b: 248 }) : null; // Passado
+  const nextTint =
+    config.tintMode === 'tinted' ? (config.nextTint ?? { r: 16, g: 185, b: 129 }) : null; // Futuro
 
   // Renderiza frames anteriores (do mais distante ao mais próximo)
   const maxPrev = Math.max(0, Math.min(5, Math.round(config.prevFrames)));

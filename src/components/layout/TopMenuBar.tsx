@@ -2,11 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Command,
   Compass,
+  Contrast,
   Download,
   Eye,
   FilePlus2,
   Film,
+  Gamepad2,
   Globe,
   Grid,
   HelpCircle,
@@ -27,6 +30,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { getAppConfig } from '../../config/appConfig';
+import { RETRO_CONSOLE_PROFILES, type RetroConsoleProfileId } from '../../core/raster/studioV35Engines';
 import type { WorkspaceMode } from '../../core/types';
 import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
@@ -86,6 +90,11 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const setComparingBefore = useEditorStore((s) => s.setComparingBefore);
   const leftHandedLayout = useEditorStore((s) => s.leftHandedLayout);
   const toggleLeftHandedLayout = useEditorStore((s) => s.toggleLeftHandedLayout);
+  const valueCheckMode = useEditorStore((s) => s.valueCheckMode);
+  const toggleValueCheckMode = useEditorStore((s) => s.toggleValueCheckMode);
+  const retroConsoleProfile = useEditorStore((s) => s.retroConsoleProfile);
+  const setRetroConsoleProfile = useEditorStore((s) => s.setRetroConsoleProfile);
+  const setCommandPaletteOpen = useEditorStore((s) => s.setCommandPaletteOpen);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
   const resetViewport = useEditorStore((s) => s.resetViewport);
@@ -385,6 +394,42 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
               <button
                 type="button"
                 role="menuitemcheckbox"
+                aria-checked={valueCheckMode}
+                className="pf-popover-item"
+                onClick={toggleValueCheckMode}
+                data-testid="toggle-value-check-btn"
+              >
+                <Contrast size={13} />
+                <span>{tr('Value Check (Escala de Cinza P&B)', 'Value Check (Grayscale B&W)')}</span>
+                {valueCheckMode && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <div
+                className="pf-popover-item"
+                style={{ cursor: 'default', justifyContent: 'space-between', gap: '8px' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  <Gamepad2 size={13} />
+                  <span>{tr('Desafio Retrô', 'Retro Challenge')}</span>
+                </span>
+                <select
+                  className="pf-select"
+                  value={retroConsoleProfile}
+                  onChange={(e) => setRetroConsoleProfile(e.target.value as RetroConsoleProfileId)}
+                  data-testid="retro-console-select"
+                  style={{ width: '115px', padding: '2px 5px', fontSize: '11px' }}
+                >
+                  {RETRO_CONSOLE_PROFILES.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {tr(p.labelPt, p.labelEn)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                role="menuitemcheckbox"
                 aria-checked={leftHandedLayout}
                 className="pf-popover-item"
                 onClick={toggleLeftHandedLayout}
@@ -469,6 +514,31 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          className="pf-icon-action"
+          onClick={() => setCommandPaletteOpen(true)}
+          aria-label={tr('Busca Rápida de Comandos (Ctrl+K)', 'Quick Command Palette (Ctrl+K)')}
+          title={tr('Busca Rápida de Comandos (Ctrl+K)', 'Quick Command Palette (Ctrl+K)')}
+          data-testid="open-command-palette-btn"
+          style={{ fontSize: '10.5px', fontWeight: 700, gap: '4px', padding: '4px 7px' }}
+        >
+          <Command size={13} />
+          <span>Ctrl+K</span>
+        </button>
+
+        <button
+          type="button"
+          className={`pf-icon-action ${valueCheckMode ? 'pf-icon-action--active' : ''}`}
+          onClick={toggleValueCheckMode}
+          aria-pressed={valueCheckMode}
+          aria-label={tr('Value Check (Escala de Cinza)', 'Value Check (Grayscale)')}
+          title={tr('Value Check (P&B): avalie contraste sem alterar cores', 'Value Check (B&W): inspect contrast non-destructively')}
+          data-testid="topbar-value-check-btn"
+        >
+          <Contrast size={13} />
+        </button>
 
         <button
           type="button"

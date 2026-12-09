@@ -20,6 +20,11 @@ import {
 } from '../../core/geometry/coordinates';
 import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
 import { extractCroppedReferenceBuffer } from '../../core/raster/imageReference';
+import {
+  convertBufferToGrayscaleLuminance,
+  evaluateRetroConsoleLimit,
+} from '../../core/raster/studioV35Engines';
+import { createPixelBuffer } from '../../core/raster/pixelBuffer';
 import { TOOL_I18N } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS } from '../../core/types';
 import { useI18n } from '../../hooks/useI18n';
@@ -118,6 +123,10 @@ export const CanvasViewport: React.FC = () => {
   const resetSymmetryAxis = useEditorStore((s) => s.resetSymmetryAxis);
   const isComparingBefore = useEditorStore((s) => s.isComparingBefore);
   const setComparingBefore = useEditorStore((s) => s.setComparingBefore);
+  const valueCheckMode = useEditorStore((s) => s.valueCheckMode);
+  const toggleValueCheckMode = useEditorStore((s) => s.toggleValueCheckMode);
+  const retroConsoleProfile = useEditorStore((s) => s.retroConsoleProfile);
+  const quantizeActiveCelColors = useEditorStore((s) => s.quantizeActiveCelColors);
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
   const setWorkspaceMode = useEditorStore((s) => s.setWorkspaceMode);
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
@@ -282,13 +291,23 @@ export const CanvasViewport: React.FC = () => {
     renderBufferToCanvas(onionCanvasRef.current, getOnionSkinCelBuffer(), width, height);
   }, [width, height, canvasRevision, showOnionSkin, onionSkinConfig]);
 
+  const retroStatus = useMemo(() => {
+    if (retroConsoleProfile === 'none') return null;
+    const raw = getActiveCelBuffer();
+    const buf = createPixelBuffer(width, height, raw);
+    return evaluateRetroConsoleLimit(buf, retroConsoleProfile);
+  }, [retroConsoleProfile, width, height, canvasRevision]);
+
   // Renderiza o buffer principal do Frame Ativo + preview Tilemap 3x3 ao vivo (ou snapshot ANTES na comparação)
   useEffect(() => {
     const compareBuf = isComparingBefore ? getCompareBaselineBuffer() : null;
-    const srcBytes =
+    const rawBytes =
       compareBuf && compareBuf.width === width && compareBuf.height === height
         ? compareBuf.data
         : getActiveCelBuffer();
+    const srcBytes = valueCheckMode
+      ? convertBufferToGrayscaleLuminance(createPixelBuffer(width, height, rawBytes)).data
+      : rawBytes;
     renderBufferToCanvas(canvasRef.current, srcBytes, width, height);
     if (tilemapMode && tilemapCanvasRef.current && canvasRef.current) {
       const tCtx = tilemapCanvasRef.current.getContext('2d');
@@ -303,7 +322,7 @@ export const CanvasViewport: React.FC = () => {
         }
       }
     }
-  }, [width, height, canvasRevision, tilemapMode, isComparingBefore]);
+  }, [width, height, canvasRevision, tilemapMode, isComparingBefore, valueCheckMode]);
 
   // Renderiza o overlay temporário não destrutivo (Linha, Retângulo, Elipse)
   useEffect(() => {
@@ -815,6 +834,56 @@ export const CanvasViewport: React.FC = () => {
               </button>
             </>
           )}
+          {valueCheckMode && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                onClick={toggleValueCheckMode}
+                data-testid="hud-value-check-badge"
+                style={{ padding: '1px 7px', fontSize: '10.5px' }}
+              >
+                {tr('Value Check (P&B)', 'Value Check (B&W)')}
+              </button>
+            </>
+          )}
+          {retroStatus && retroStatus.profile.maxColors > 0 && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <span
+                data-testid="retro-console-hud-badge"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '1px 7px',
+                  borderRadius: '999px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  border: `1px solid ${retroStatus.exceeded ? 'var(--pf-danger)' : 'var(--pf-accent)'}`,
+                  color: retroStatus.exceeded ? 'var(--pf-danger)' : 'var(--pf-text-primary)',
+                  background: retroStatus.exceeded ? 'var(--pf-danger-soft)' : 'var(--pf-accent-soft)',
+                }}
+              >
+                <span>
+                  {retroStatus.profile.shortLabel} · {retroStatus.uniqueColors}/{retroStatus.profile.maxColors}
+                  {retroStatus.exceeded ? ' !' : ' ✓'}
+                </span>
+                {retroStatus.exceeded && (
+                  <button
+                    type="button"
+                    className="pf-mini-btn"
+                    onClick={() => quantizeActiveCelColors(retroStatus.profile.maxColors)}
+                    data-testid="retro-quantize-btn"
+                    style={{ padding: '0 5px', fontSize: '9.5px' }}
+                  >
+                    {tr('Quantizar', 'Quantize')}
+                  </button>
+                )}
+              </span>
+            </>
+          )}
           {showOnionSkin && (
             <>
               <span className="pf-viewport__sep">•</span>
@@ -1224,6 +1293,27 @@ export const CanvasViewport: React.FC = () => {
             }}
             aria-hidden="true"
           />
+
+          {activeLayer &&
+            activeLayer.pivotX != null &&
+            activeLayer.pivotY != null && (
+              <div
+                data-testid="layer-pivot-marker"
+                style={{
+                  position: 'absolute',
+                  left: `${(activeLayer.pivotX + 0.5) * scale - 6}px`,
+                  top: `${(activeLayer.pivotY + 0.5) * scale - 6}px`,
+                  width: '12px',
+                  height: '12px',
+                  borderRadius: '50%',
+                  border: '2px solid #f59e0b',
+                  boxShadow: '0 0 0 1px rgba(0,0,0,0.8)',
+                  pointerEvents: 'none',
+                  zIndex: 6,
+                }}
+                aria-hidden="true"
+              />
+            )}
 
           {showGrid && scale >= 4 && (
             <div

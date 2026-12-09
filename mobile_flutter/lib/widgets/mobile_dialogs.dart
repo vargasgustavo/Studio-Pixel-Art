@@ -307,6 +307,33 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     onTap: () => c.setComparingBefore(!c.isComparingBefore),
                   ),
                   buildOptionTile(
+                    key: const Key('btn-mobile-value-check'),
+                    icon: Icons.contrast,
+                    title: c.tr('Value Check (Escala de Cinza P&B)', 'Value Check (Grayscale B&W)'),
+                    subtitle: c.tr(
+                      'Verifica contraste e silhueta sem alterar as cores',
+                      'Inspect contrast & silhouette non-destructively',
+                    ),
+                    toggleValue: c.valueCheckMode,
+                    onTap: c.toggleValueCheckMode,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-retro-console'),
+                    icon: Icons.sports_esports_outlined,
+                    title:
+                        '${c.tr('Desafio Retrô', 'Retro Challenge')}: ${c.tr(kRetroConsoleProfiles.firstWhere((p) => p.id == c.retroConsoleProfile).labelPt, kRetroConsoleProfiles.firstWhere((p) => p.id == c.retroConsoleProfile).labelEn)}',
+                    subtitle: c.tr(
+                      'Toque para alternar Livre / Game Boy 4 / NES 16 / PICO-8 / SNES 32',
+                      'Tap to cycle Free / Game Boy 4 / NES 16 / PICO-8 / SNES 32',
+                    ),
+                    onTap: () {
+                      const vals = MobileRetroConsoleProfile.values;
+                      final next =
+                          vals[(vals.indexOf(c.retroConsoleProfile) + 1) % vals.length];
+                      c.setRetroConsoleProfile(next);
+                    },
+                  ),
+                  buildOptionTile(
                     key: const Key('btn-mobile-locale'),
                     icon: Icons.translate_rounded,
                     title: c.tr(
@@ -633,11 +660,207 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     );
   }
 
+  Future<void> _showMobileCommandPaletteDialog(BuildContext context) async {
+    final queryCtrl = TextEditingController();
+    String query = '';
+    final entries = <({String id, String cat, String label, String keys, VoidCallback run})>[
+      (
+        id: 'selout',
+        cat: c.tr('Acabamento', 'Finishing'),
+        label: c.tr('Contorno Colorido Inteligente (Selout)', 'Smart Colored Outline (Selout)'),
+        keys: 'selout outline contorno colorido hue',
+        run: c.applySelectiveOutlineToActive,
+      ),
+      (
+        id: 'value_check',
+        cat: c.tr('Visualizar', 'View'),
+        label: c.tr('Alternar Value Check (Escala de Cinza P&B)', 'Toggle Value Check (B&W)'),
+        keys: 'value check grayscale preto branco cinza contraste',
+        run: c.toggleValueCheckMode,
+      ),
+      (
+        id: 'spray',
+        cat: c.tr('Pincel', 'Brush'),
+        label: c.tr('Ativar Tinta Spray / Aerógrafo', 'Enable Pixel Spray / Airbrush'),
+        keys: 'spray aerografo textura pincel',
+        run: () {
+          c.setActiveTool(MobileToolId.pencil);
+          c.clearCustomBrush();
+          c.setBrushInkMode(MobileBrushInkMode.spray);
+        },
+      ),
+      (
+        id: 'fx_hitflash',
+        cat: c.tr('Combate FX', 'Combat FX'),
+        label: c.tr('Gerar Hit-Flash (Piscada de Dano)', 'Generate Hit-Flash'),
+        keys: 'combat fx hit flash dano piscada',
+        run: () => c.applyCombatFxPreset(MobileCombatFxPreset.hitFlash),
+      ),
+      (
+        id: 'fx_dash',
+        cat: c.tr('Combate FX', 'Combat FX'),
+        label: c.tr('Gerar Rastro de Dash (Afterimage)', 'Generate Dash Trail'),
+        keys: 'combat fx dash afterimage rastro',
+        run: () => c.applyCombatFxPreset(MobileCombatFxPreset.dashAfterimage),
+      ),
+      (
+        id: 'fx_shake',
+        cat: c.tr('Combate FX', 'Combat FX'),
+        label: c.tr('Gerar Tremor de Impacto (Shake)', 'Generate Impact Shake'),
+        keys: 'combat fx shake tremor impacto',
+        run: () => c.applyCombatFxPreset(MobileCombatFxPreset.impactShake),
+      ),
+      (
+        id: 'fx_smear',
+        cat: c.tr('Combate FX', 'Combat FX'),
+        label: c.tr('Gerar Arco de Golpe (Sword Smear)', 'Generate Sword Smear'),
+        keys: 'combat fx smear espada corte',
+        run: () => c.applyCombatFxPreset(MobileCombatFxPreset.swordSmear),
+      ),
+      for (final st in kBuiltinStampLibrary)
+        (
+          id: 'stamp_${st.id}',
+          cat: c.tr('Carimbo', 'Stamp'),
+          label: '${c.tr('Carimbo', 'Stamp')}: ${c.tr(st.labelPt, st.labelEn)}',
+          keys: 'carimbo stamp ${st.labelPt} ${st.labelEn} ${st.id}'.toLowerCase(),
+          run: () => c.selectBuiltinStamp(st.id),
+        ),
+      for (final p in kRetroConsoleProfiles)
+        (
+          id: 'retro_${p.id.name}',
+          cat: c.tr('Desafio Retrô', 'Retro'),
+          label: c.tr(p.labelPt, p.labelEn),
+          keys: 'retro console desafio ${p.id.name} ${p.labelPt} ${p.labelEn}'.toLowerCase(),
+          run: () => c.setRetroConsoleProfile(p.id),
+        ),
+      (
+        id: 'tilemap',
+        cat: c.tr('Mapa', 'Tilemap'),
+        label: c.tr('Abrir Editor de Mapa (Auto-Tile 9-Slice)', 'Open Tilemap Painter (Auto-Tile)'),
+        keys: 'tilemap mapa blocos auto tile 9 slice',
+        run: () => unawaited(_showMobileTilemapEditorDialog(context)),
+      ),
+      (
+        id: 'export',
+        cat: c.tr('Exportar', 'Export'),
+        label: c.tr('Exportar (.ICO, Emotes, SVG, CSS, Código)', 'Export (.ICO, Emotes, SVG, CSS, Code)'),
+        keys: 'exportar ico emotes svg css codigo arduino pico8',
+        run: () => unawaited(_showPxForgeDialog(context)),
+      ),
+      (
+        id: 'theme',
+        cat: c.tr('Aparência', 'Theme'),
+        label: c.tr('Alternar Tema Claro / Escuro', 'Toggle Light / Dark Theme'),
+        keys: 'tema theme claro escuro dark light',
+        run: c.toggleTheme,
+      ),
+      (
+        id: 'locale',
+        cat: c.tr('Idioma', 'Language'),
+        label: c.tr('Alternar Idioma (PT-BR ↔ EN-US)', 'Switch Language (PT-BR ↔ EN-US)'),
+        keys: 'idioma language portugues english',
+        run: c.toggleLocale,
+      ),
+    ];
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final q = query.trim().toLowerCase();
+            final matches = q.isEmpty
+                ? entries
+                : entries
+                    .where((e) =>
+                        '${e.cat} ${e.label} ${e.keys}'.toLowerCase().contains(q))
+                    .toList();
+            return AlertDialog(
+              key: const Key('mobile-command-palette-dialog'),
+              title: Row(
+                children: [
+                  Icon(Icons.search_rounded, size: 18, color: t.accent),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      c.tr('Busca Rápida de Comandos', 'Quick Command Search'),
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: math.min(400.0, MediaQuery.sizeOf(ctx).width * 0.88),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      key: const Key('input-mobile-command-search'),
+                      controller: queryCtrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: c.tr(
+                          'Buscar Selout, Spray, Combate FX, Retrô...',
+                          'Search Selout, Spray, Combat FX, Retro...',
+                        ),
+                        prefixIcon: const Icon(Icons.search, size: 16),
+                      ),
+                      onChanged: (v) => setDialogState(() => query = v),
+                    ),
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 260),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: matches.length,
+                        itemBuilder: (_, idx) {
+                          final item = matches[idx];
+                          return ListTile(
+                            key: Key('mobile-cmd-${item.id}'),
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                            title: Text(item.label, style: const TextStyle(fontSize: 12)),
+                            trailing: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: t.bgElevated,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(item.cat, style: TextStyle(fontSize: 9.5, color: t.textSecondary)),
+                            ),
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              item.run();
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(c.tr('Fechar', 'Close')),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => queryCtrl.dispose());
+    }
+  }
+
   Future<void> _showMobileTilemapEditorDialog(BuildContext context) async {
     int cols = 6;
     int rows = 4;
     int selectedTile = 0;
     bool eraseMode = false;
+    bool autoTile9Slice = false;
     final tiles = c.document.frames
         .map((f) => c.document.compositeFrame(f.id))
         .toList();
@@ -684,6 +907,25 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                         selected: eraseMode,
                         onSelected: (_) =>
                             setDialogState(() => eraseMode = !eraseMode),
+                      ),
+                      ChoiceChip(
+                        key: const Key('btn-mobile-autotile-9slice'),
+                        label: Text(
+                          autoTile9Slice ? 'Auto-Tile 9-Slice: ON' : 'Auto-Tile 9-Slice',
+                          style: const TextStyle(fontSize: 10.5),
+                        ),
+                        selected: autoTile9Slice,
+                        onSelected: (_) => setDialogState(() {
+                          autoTile9Slice = !autoTile9Slice;
+                          if (autoTile9Slice) {
+                            grid = StudioV35Engines.applyAutoTiling9Slice(
+                              grid,
+                              cols,
+                              rows,
+                              math.max(1, tiles.length),
+                            );
+                          }
+                        }),
                       ),
                     ],
                   ),
@@ -735,6 +977,14 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                       return InkWell(
                         onTap: () => setDialogState(() {
                           grid[cellIdx] = eraseMode ? -1 : selectedTile;
+                          if (autoTile9Slice) {
+                            grid = StudioV35Engines.applyAutoTiling9Slice(
+                              grid,
+                              cols,
+                              rows,
+                              math.max(1, tiles.length),
+                            );
+                          }
                         }),
                         child: Container(
                           decoration: BoxDecoration(
@@ -888,7 +1138,32 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  c.tr('Templates Prontos (1 Toque):', 'Quick-Start Templates (1 Tap):'),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: t.textSecondary),
+                ),
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final tpl in kProjectStarterTemplates)
+                      ActionChip(
+                        key: Key('btn-mobile-starter-${tpl.id}'),
+                        label: Text(
+                          c.tr(tpl.namePt, tpl.nameEn),
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                        onPressed: () {
+                          c.createProjectFromStarterTemplate(tpl.id);
+                          Navigator.of(ctx).pop();
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   key: const Key('input-new-name'),
                   controller: nameCtrl,
@@ -1599,6 +1874,102 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                               setDialogState(() {
                                 exportFeedback = msg;
                                 feedbackIsError = msg.startsWith('Erro');
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-ico'),
+                            avatar: const Icon(Icons.apps_rounded, size: 15),
+                            label: Text(
+                              c.tr('.ICO Windows', 'Windows .ICO'),
+                              style: const TextStyle(fontSize: 10.5),
+                            ),
+                            onPressed: () async {
+                              final bytes = c.exportWindowsIcoBytes();
+                              final msg = await _saveOrFallbackExport(
+                                suggestedName: '$slug.ico',
+                                mimeType: 'image/x-icon',
+                                bytes: bytes,
+                                clipboardFallbackText: base64Encode(bytes),
+                                successLabel: 'Ícone Windows .ICO (16..256px)',
+                              );
+                              setDialogState(() {
+                                exportFeedback = msg;
+                                feedbackIsError = msg.startsWith('Erro');
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-emotes'),
+                            avatar: const Icon(Icons.emoji_emotions_outlined, size: 15),
+                            label: Text(
+                              c.tr('Kit Emotes (28..512)', 'Emotes Kit (28..512)'),
+                              style: const TextStyle(fontSize: 10.5),
+                            ),
+                            onPressed: () async {
+                              final items = c.exportEmotesKit();
+                              final last = items.last;
+                              final msg = await _saveOrFallbackExport(
+                                suggestedName: last.fileName,
+                                mimeType: 'image/png',
+                                bytes: last.pngBytes,
+                                clipboardFallbackText: base64Encode(last.pngBytes),
+                                successLabel: 'Kit Emotes (${items.map((e) => '${e.size}px').join('/')})',
+                              );
+                              setDialogState(() {
+                                exportFeedback = msg;
+                                feedbackIsError = msg.startsWith('Erro');
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-svg'),
+                            avatar: const Icon(Icons.code_rounded, size: 15),
+                            label: const Text('SVG Pixel', style: TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final svg = c.exportSpriteSvg(scale: 8);
+                              await Clipboard.setData(ClipboardData(text: svg));
+                              setDialogState(() {
+                                exportFeedback = c.tr(
+                                  'SVG Pixel-Perfect copiado (${svg.length} chars)!',
+                                  'Pixel-Perfect SVG copied (${svg.length} chars)!',
+                                );
+                                feedbackIsError = false;
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-css'),
+                            avatar: const Icon(Icons.css_rounded, size: 15),
+                            label: const Text('CSS Shadow', style: TextStyle(fontSize: 10.5)),
+                            onPressed: () async {
+                              final css = c.exportSpriteCss(pixelSize: 4);
+                              await Clipboard.setData(ClipboardData(text: css));
+                              setDialogState(() {
+                                exportFeedback = c.tr(
+                                  'CSS box-shadow copiado (${css.length} chars)!',
+                                  'CSS box-shadow copied (${css.length} chars)!',
+                                );
+                                feedbackIsError = false;
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-code'),
+                            avatar: const Icon(Icons.memory_rounded, size: 15),
+                            label: Text(
+                              c.tr('Código C/OLED', 'C/OLED Code'),
+                              style: const TextStyle(fontSize: 10.5),
+                            ),
+                            onPressed: () async {
+                              final code = c.exportSpriteCode(MobileSpriteCodeFormat.arduinoOled);
+                              await Clipboard.setData(ClipboardData(text: code));
+                              setDialogState(() {
+                                exportFeedback = c.tr(
+                                  'Código Arduino OLED PROGMEM copiado (${code.length} chars)!',
+                                  'Arduino OLED PROGMEM code copied (${code.length} chars)!',
+                                );
+                                feedbackIsError = false;
                               });
                             },
                           ),

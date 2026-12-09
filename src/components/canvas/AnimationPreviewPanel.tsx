@@ -6,6 +6,7 @@ import {
   generateNormalMapBuffer,
   renderDynamicLitPreview,
 } from '../../core/raster/studioV33Engines';
+import { convertBufferToGrayscaleLuminance } from '../../core/raster/studioV35Engines';
 import { useI18n } from '../../hooks/useI18n';
 import { getActiveCelBuffer, useEditorStore } from '../../store/editorStore';
 
@@ -36,6 +37,7 @@ export const AnimationPreviewPanel: React.FC = () => {
   const previewDynamicLight = useEditorStore((s) => s.previewDynamicLight);
   const previewLightX = useEditorStore((s) => s.previewLightX);
   const previewLightY = useEditorStore((s) => s.previewLightY);
+  const valueCheckMode = useEditorStore((s) => s.valueCheckMode);
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const frames = useEditorStore((s) => s.frames);
   const activeFrameId = useEditorStore((s) => s.activeFrameId);
@@ -73,6 +75,11 @@ export const AnimationPreviewPanel: React.FC = () => {
       const normalMap = generateNormalMapBuffer(albedo, 2.4);
       buffer = renderDynamicLitPreview(albedo, normalMap, previewLightX, previewLightY).data;
     }
+    if (valueCheckMode) {
+      buffer = convertBufferToGrayscaleLuminance(
+        createPixelBuffer(width, height, new Uint8ClampedArray(buffer))
+      ).data;
+    }
 
     try {
       if (typeof ImageData !== 'undefined') {
@@ -94,7 +101,7 @@ export const AnimationPreviewPanel: React.FC = () => {
         }
       }
     }
-  }, [width, height, canvasRevision, previewDynamicLight, previewLightX, previewLightY]);
+  }, [width, height, canvasRevision, previewDynamicLight, previewLightX, previewLightY, valueCheckMode]);
 
   const displayW = Math.min(240, width * previewScale);
   const displayH = Math.min(240, height * previewScale);

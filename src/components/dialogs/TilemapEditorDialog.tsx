@@ -3,6 +3,7 @@ import { Check, Eraser, Grid, Trash2, X } from 'lucide-react';
 import { compositeFrameLayers } from '../../core/document/spriteDocument';
 import { createPixelBuffer, type PixelBuffer } from '../../core/raster/pixelBuffer';
 import { renderTilemapGridToBuffer } from '../../core/raster/proTools';
+import { applyAutoTiling9Slice } from '../../core/raster/studioV35Engines';
 import { encodePng } from '../../core/io/pngCodec';
 import { useI18n } from '../../hooks/useI18n';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
@@ -32,6 +33,7 @@ export const TilemapEditorDialog: React.FC = () => {
   const [mapRows, setMapRows] = useState(4);
   const [selectedTileIdx, setSelectedTileIdx] = useState(0);
   const [eraseMode, setEraseMode] = useState(false);
+  const [autoTile9Slice, setAutoTile9Slice] = useState(false);
   const [gridCells, setGridCells] = useState<number[]>(() => new Array(24).fill(-1));
 
   const tiles = useMemo(() => {
@@ -69,7 +71,9 @@ export const TilemapEditorDialog: React.FC = () => {
       const next = [...prev];
       while (next.length < mapCols * mapRows) next.push(-1);
       next[cellIdx] = erase || eraseMode ? -1 : selectedTileIdx;
-      return next;
+      return autoTile9Slice
+        ? applyAutoTiling9Slice(next, mapCols, mapRows, Math.max(1, tiles.length))
+        : next;
     });
   };
 
@@ -137,6 +141,28 @@ export const TilemapEditorDialog: React.FC = () => {
             >
               <Eraser size={12} />
               <span>{eraseMode ? tr('Apagar: ATIVO', 'Erase: ON') : tr('Apagar', 'Erase')}</span>
+            </button>
+            <button
+              type="button"
+              className={`pf-mini-btn ${autoTile9Slice ? 'pf-mini-btn--active' : ''}`}
+              onClick={() => {
+                setAutoTile9Slice((prev) => {
+                  const nextVal = !prev;
+                  if (nextVal) {
+                    setGridCells((cells) =>
+                      applyAutoTiling9Slice(cells, mapCols, mapRows, Math.max(1, tiles.length))
+                    );
+                  }
+                  return nextVal;
+                });
+              }}
+              data-testid="toggle-autotile-9slice-btn"
+              title={tr(
+                'Auto-Tiling 9-Slice (Wang 4-bit): conecta cantos e bordas automaticamente usando até 9 quadros',
+                'Auto-Tiling 9-Slice (4-bit Wang): auto-connects corners & edges using up to 9 frames'
+              )}
+            >
+              <span>{autoTile9Slice ? tr('Auto-Tile 9-Slice: ON', 'Auto-Tile 9-Slice: ON') : tr('Auto-Tile 9-Slice', 'Auto-Tile 9-Slice')}</span>
             </button>
             <button
               type="button"

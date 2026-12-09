@@ -82,6 +82,8 @@ export interface LayerSummary {
   opacity: number; // 0..100
   blendMode: 'normal' | 'multiply' | 'add' | 'overlay';
   linkedAcrossFrames?: boolean;
+  pivotX?: number | null;
+  pivotY?: number | null;
 }
 
 export interface FrameSummary {

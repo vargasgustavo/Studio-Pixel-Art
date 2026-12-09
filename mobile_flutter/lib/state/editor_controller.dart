@@ -16,6 +16,7 @@ import '../core/project_gallery.dart';
 import '../core/reference_auto_draw.dart';
 import '../core/sprite_document.dart';
 import '../core/studio_v33_engines.dart';
+import '../core/studio_v35_engines.dart';
 
 enum WorkspaceMode { draw, animate, assist }
 
@@ -138,6 +139,14 @@ class EditorController extends ChangeNotifier {
   bool previewDynamicLight = false;
   double previewLightX = 0.25;
   double previewLightY = 0.25;
+
+  // Estado Pacote Completo v3.5.0
+  int sprayDensity = 35;
+  String? activeBuiltinStampId;
+  bool valueCheckMode = false;
+  double playbackSpeed = 1.0; // 0.25, 0.5, 1.0, 2.0
+  MobileOnionTintPreset onionSkinTintPreset = MobileOnionTintPreset.classic;
+  MobileRetroConsoleProfile retroConsoleProfile = MobileRetroConsoleProfile.none;
   bool leftHandedMode = false;
   List<String> thumbQuickActions = [
     'undo',
@@ -375,7 +384,12 @@ class EditorController extends ChangeNotifier {
         _cachedOnion!.height == height) {
       return _cachedOnion!;
     }
-    final buf = document.renderOnionSkin(activeFrameId);
+    final tintMeta = kOnionSkinTintPresets[onionSkinTintPreset]!;
+    final buf = document.renderOnionSkin(
+      activeFrameId,
+      prevTint: tintMeta.prevTint,
+      nextTint: tintMeta.nextTint,
+    );
     _cachedOnion = buf;
     _cachedOnionFrameId = activeFrameId;
     _cachedOnionRev = renderRevision;
@@ -639,6 +653,7 @@ class EditorController extends ChangeNotifier {
       MobileBrushInkMode.dither50 => 'Dither 50% (Xadrez)',
       MobileBrushInkMode.dither25 => 'Dither 25% (Bayer 4×4)',
       MobileBrushInkMode.dither75 => 'Dither 75% (Bayer 4×4)',
+      MobileBrushInkMode.spray => 'Spray / Aerógrafo (Texturas)',
     };
     statusMessage = 'Modo de tinta: $label.';
     feedbackRevision++;
@@ -668,6 +683,7 @@ class EditorController extends ChangeNotifier {
       return false;
     }
     customBrushBuffer = sub;
+    activeBuiltinStampId = null;
     activeTool = MobileToolId.pencil;
     panGestureMode = false;
     statusMessage =
@@ -679,10 +695,229 @@ class EditorController extends ChangeNotifier {
 
   void clearCustomBrush() {
     customBrushBuffer = null;
+    activeBuiltinStampId = null;
     statusMessage = 'Carimbo limpo — voltando ao Lápis padrão.';
     feedbackRevision++;
     _notifyViewportOnly();
   }
+
+  // --- Pacote Completo v3.5.0 ---
+  void setSprayDensity(int density) {
+    sprayDensity = density.clamp(5, 90);
+    statusMessage = tr('Densidade do Spray: $sprayDensity%', 'Spray Density: $sprayDensity%');
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void selectBuiltinStamp(String stampId) {
+    final preset = kBuiltinStampLibrary.firstWhere(
+      (s) => s.id == stampId,
+      orElse: () => kBuiltinStampLibrary.first,
+    );
+    final buf = StudioV35Engines.renderBuiltinStampBuffer(
+      preset.id,
+      primaryColor,
+      secondaryColor,
+    );
+    customBrushBuffer = buf;
+    activeBuiltinStampId = preset.id;
+    activeTool = MobileToolId.pencil;
+    panGestureMode = false;
+    statusMessage = tr(
+      'Carimbo "${preset.labelPt}" (${buf.width}×${buf.height}px) ativo!',
+      'Stamp "${preset.labelEn}" (${buf.width}×${buf.height}px) active!',
+    );
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  bool applySelectiveOutlineToActive() {
+    if (activeLayer.locked || !activeLayer.visible) return false;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final outlined = StudioV35Engines.applySelectiveColoredOutline(activeCelBuffer);
+    activeCelBuffer.data.setAll(0, outlined.data);
+    _pushCelHistory(
+      'Contorno Colorido (Selout)',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    statusMessage = tr(
+      'Contorno Colorido Inteligente (Selout) aplicado!',
+      'Smart Colored Outline (Selout) applied!',
+    );
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  void toggleValueCheckMode() {
+    valueCheckMode = !valueCheckMode;
+    statusMessage = valueCheckMode
+        ? tr('Value Check (Escala de Cinza P&B) ATIVO!', 'Value Check (Grayscale B&W) ON!')
+        : tr('Value Check desativado.', 'Value Check OFF.');
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  ({bool ok, int framesAdded}) applyCombatFxPreset(MobileCombatFxPreset preset) {
+    if (activeLayer.locked || !activeLayer.visible) {
+      return (ok: false, framesAdded: 0);
+    }
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final fxFrames = StudioV35Engines.generateCombatFxFrames(
+      activeCelBuffer,
+      preset,
+      primaryColor,
+    );
+    if (fxFrames.isEmpty) return (ok: false, framesAdded: 0);
+    activeCelBuffer.data.setAll(0, fxFrames.first.buffer.data);
+    activeFrame.durationMs = fxFrames.first.durationMs;
+    int added = 0;
+    for (int i = 1; i < fxFrames.length; i++) {
+      final fId = _nextId('frame-fx-$i');
+      document.frames.add(
+        FrameModel(
+          id: fId,
+          index: document.frames.length,
+          durationMs: fxFrames[i].durationMs,
+        ),
+      );
+      final cel = document.getOrCreateCel(activeLayerId, fId);
+      cel.buffer.data.setAll(0, fxFrames[i].buffer.data);
+      added++;
+    }
+    for (int i = 0; i < document.frames.length; i++) {
+      document.frames[i].index = i;
+    }
+    _pushHistory(
+      'Combate FX (${preset.name})',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = tr(
+      'Efeito Combate FX gerado com ${fxFrames.length} quadros!',
+      'Combat FX generated with ${fxFrames.length} frames!',
+    );
+    feedbackRevision++;
+    notifyListeners();
+    return (ok: true, framesAdded: added);
+  }
+
+  void setPlaybackSpeed(double speed) {
+    playbackSpeed = speed.clamp(0.25, 2.0);
+    statusMessage = tr('Velocidade da prévia: ${playbackSpeed}x', 'Preview speed: ${playbackSpeed}x');
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void cyclePlaybackSpeed() {
+    const speeds = [0.25, 0.5, 1.0, 2.0];
+    final idx = speeds.indexWhere((s) => (s - playbackSpeed).abs() < 0.01);
+    final next = speeds[(idx + 1) % speeds.length];
+    setPlaybackSpeed(next);
+  }
+
+  void setOnionSkinTintPreset(MobileOnionTintPreset preset) {
+    onionSkinTintPreset = preset;
+    final meta = kOnionSkinTintPresets[preset]!;
+    statusMessage = tr(
+      'Casca de Cebola: ${meta.labelPt}',
+      'Onion Skin Tint: ${meta.labelEn}',
+    );
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void cycleOnionSkinTintPreset() {
+    const all = MobileOnionTintPreset.values;
+    final next = all[(all.indexOf(onionSkinTintPreset) + 1) % all.length];
+    setOnionSkinTintPreset(next);
+  }
+
+  void setLayerPivot(String layerId, int? pivotX, int? pivotY) {
+    final idx = document.layers.indexWhere((l) => l.id == layerId);
+    if (idx < 0) return;
+    final layer = document.layers[idx];
+    layer.pivotX = pivotX?.clamp(0, width - 1);
+    layer.pivotY = pivotY?.clamp(0, height - 1);
+    statusMessage = (layer.pivotX != null && layer.pivotY != null)
+        ? tr(
+            'Pivô de "${layer.name}" em (${layer.pivotX}, ${layer.pivotY}).',
+            'Pivot of "${layer.name}" set to (${layer.pivotX}, ${layer.pivotY}).',
+          )
+        : tr(
+            'Pivô de "${layer.name}" centralizado.',
+            'Pivot of "${layer.name}" centered.',
+          );
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void setRetroConsoleProfile(MobileRetroConsoleProfile profile) {
+    retroConsoleProfile = profile;
+    final meta = kRetroConsoleProfiles.firstWhere((p) => p.id == profile);
+    statusMessage = profile == MobileRetroConsoleProfile.none
+        ? tr('Desafio Retrô desativado (cores livres).', 'Retro Challenge OFF (unlimited).')
+        : tr('Desafio Retrô: ${meta.labelPt}', 'Retro Challenge: ${meta.labelEn}');
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  RetroConsoleEvaluation evaluateRetroConsoleStatus() =>
+      StudioV35Engines.evaluateRetroConsoleLimit(
+        compositedFrameBuffer,
+        retroConsoleProfile,
+      );
+
+  void createProjectFromStarterTemplate(String templateId) {
+    final tpl = kProjectStarterTemplates.firstWhere(
+      (t) => t.id == templateId,
+      orElse: () => kProjectStarterTemplates.first,
+    );
+    createNewProject(
+      name: tpl.defaultProjectName,
+      newWidth: tpl.width,
+      newHeight: tpl.height,
+    );
+    if (tpl.enableTilemap) {
+      tilemapMode = true;
+      notifyListeners();
+    }
+  }
+
+  Uint8List exportWindowsIcoBytes() {
+    final bytes = StudioV35Engines.encodeMultiResIco(compositedFrameBuffer);
+    statusMessage = tr(
+      'Ícone Windows .ICO gerado (16/32/48/64/256px, ${bytes.length} bytes)!',
+      'Windows .ICO generated (16/32/48/64/256px, ${bytes.length} bytes)!',
+    );
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return bytes;
+  }
+
+  List<MobileEmoteExportItem> exportEmotesKit() {
+    final items = StudioV35Engines.buildEmotesExportKit(compositedFrameBuffer, document.name);
+    statusMessage = tr(
+      'Kit Emotes pronto (${items.map((e) => '${e.size}px').join(', ')})!',
+      'Emotes Kit ready (${items.map((e) => '${e.size}px').join(', ')})!',
+    );
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return items;
+  }
+
+  String exportSpriteSvg({int scale = 8}) =>
+      StudioV35Engines.exportSpriteToSvg(compositedFrameBuffer, scale: scale);
+
+  String exportSpriteCss({int pixelSize = 4}) =>
+      StudioV35Engines.exportSpriteToCssBoxShadow(compositedFrameBuffer, pixelSize: pixelSize);
+
+  String exportSpriteCode(MobileSpriteCodeFormat format) =>
+      StudioV35Engines.exportSpriteToCode(compositedFrameBuffer, format, varName: document.name);
 
   void toggleIsometricGrid() {
     showIsometricGrid = !showIsometricGrid;
@@ -1035,12 +1270,24 @@ class EditorController extends ChangeNotifier {
   bool rotateActiveRotSprite(double angleDeg) {
     if (activeLayer.locked || !activeLayer.visible) return false;
     final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
-    final dirty = StudioV33Engines.rotateBufferRotSprite(
-      activeCelBuffer,
-      angleDeg,
-      region: selectionRect,
-    );
-    if (dirty == null) return false;
+    if (selectionRect == null &&
+        activeLayer.pivotX != null &&
+        activeLayer.pivotY != null) {
+      final rotated = StudioV35Engines.rotateBufferAroundPivot(
+        activeCelBuffer,
+        angleDeg,
+        activeLayer.pivotX!,
+        activeLayer.pivotY!,
+      );
+      activeCelBuffer.data.setAll(0, rotated.data);
+    } else {
+      final dirty = StudioV33Engines.rotateBufferRotSprite(
+        activeCelBuffer,
+        angleDeg,
+        region: selectionRect,
+      );
+      if (dirty == null) return false;
+    }
     _pushCelHistory(
       'RotSprite (${angleDeg.round()}°)',
       activeLayerId,
@@ -2360,6 +2607,35 @@ class EditorController extends ChangeNotifier {
       }
       return;
     }
+    if (activeTool == MobileToolId.pencil &&
+        brushInkMode == MobileBrushInkMode.spray) {
+      final pts = PixelBuffer.computeSymmetryPoints(
+        x,
+        y,
+        width,
+        height,
+        symmetryMode,
+        axisX: symmetryAxisX,
+        axisY: symmetryAxisY,
+      );
+      final radius = math.max(2, brushSize * 2);
+      final nowSeed = DateTime.now().microsecondsSinceEpoch;
+      for (final pt in pts) {
+        final sprayPts = StudioV35Engines.computePixelSprayPoints(
+          pt.x,
+          pt.y,
+          radius,
+          sprayDensity,
+          nowSeed ^ (pt.x * 73856093) ^ (pt.y * 19349663),
+        );
+        for (final sp in sprayPts) {
+          if (buf.isWithinBounds(sp.x, sp.y)) {
+            buf.setPixel(sp.x, sp.y, color);
+          }
+        }
+      }
+      return;
+    }
     _paintSymmetricalPoint(buf, x, y, color);
   }
 
@@ -3043,7 +3319,8 @@ class EditorController extends ChangeNotifier {
   void _scheduleNextTick() {
     _playbackTimer?.cancel();
     if (!isPlaying) return;
-    _playbackTimer = Timer(Duration(milliseconds: activeFrame.durationMs), () {
+    final delayMs = math.max(16, (activeFrame.durationMs / playbackSpeed).round());
+    _playbackTimer = Timer(Duration(milliseconds: delayMs), () {
       if (!isPlaying) return;
       final total = document.frames.length;
       if (total <= 1) {

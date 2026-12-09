@@ -38,6 +38,14 @@ import type {
   PixelFontId,
 } from '../../core/raster/studioV33Engines';
 import type {
+  CombatFxPresetId,
+  EmoteExportItem,
+  OnionSkinTintPresetId,
+  PlaybackSpeedRate,
+  RetroConsoleProfileId,
+  SpriteCodeFormat,
+} from '../../core/raster/studioV35Engines';
+import type {
   BrushInkMode,
   GradientMode,
   PreviewBackdropMode,
@@ -133,6 +141,15 @@ export interface EditorState {
   timelineAudioName: string | null;
   timelineAudioPeaks: number[];
   timelineAudioDurationMs: number;
+
+  // Pacote Completo v3.5.0 (Spray, Value Check, Velocidade, Onion Tint, Retro Limit, Ctrl+K)
+  sprayDensity: number;
+  activeBuiltinStampId: string | null;
+  valueCheckMode: boolean;
+  playbackSpeed: PlaybackSpeedRate;
+  onionSkinTintPreset: OnionSkinTintPresetId;
+  retroConsoleProfile: RetroConsoleProfileId;
+  isCommandPaletteOpen: boolean;
 
   // Ferramentas, Seleções, Simetria e Cores (Fase 6 + v3.2.0)
   activeTool: ToolId;
@@ -352,6 +369,24 @@ export interface EditorState {
   toggleLivePaletteRemap: () => void;
   remapPaletteColorLive: (colorIndex: number, newColor: RGBA) => number;
   toggleLeftHandedLayout: () => void;
+
+  // Ações Pacote Completo v3.5.0
+  setSprayDensity: (density: number) => void;
+  selectBuiltinStamp: (stampId: string) => void;
+  applySelectiveOutlineToActive: () => boolean;
+  toggleValueCheckMode: () => void;
+  applyCombatFxPreset: (preset: CombatFxPresetId) => { ok: boolean; framesAdded: number };
+  setPlaybackSpeed: (speed: PlaybackSpeedRate) => void;
+  setOnionSkinTintPreset: (preset: OnionSkinTintPresetId) => void;
+  setLayerPivot: (layerId: string, pivotX: number | null, pivotY: number | null) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setRetroConsoleProfile: (profile: RetroConsoleProfileId) => void;
+  createProjectFromStarterTemplate: (templateId: string) => Promise<{ ok: boolean; error?: string }>;
+  exportWindowsIco: () => Promise<{ ok: boolean; icoBytes?: Uint8Array; fileName?: string; error?: string }>;
+  exportEmotesKit: () => Promise<{ ok: boolean; items?: EmoteExportItem[]; error?: string }>;
+  exportSpriteSvg: (scale?: number) => string;
+  exportSpriteCss: (pixelSize?: number) => string;
+  exportSpriteCode: (format: SpriteCodeFormat) => string;
   loadTimelineAudioBytes: (
     bytes: Uint8Array,
     fileName: string

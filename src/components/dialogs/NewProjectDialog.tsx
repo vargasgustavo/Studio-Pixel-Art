@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, FilePlus2, X } from 'lucide-react';
+import { AlertTriangle, FilePlus2, Sparkles, X } from 'lucide-react';
+import { PROJECT_STARTER_TEMPLATES } from '../../core/raster/studioV35Engines';
 import { CANVAS_PRESETS } from '../../core/types';
 import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
@@ -13,6 +14,7 @@ export const NewProjectDialog: React.FC = () => {
 
   const setNewProjectDialogOpen = useEditorStore((s) => s.setNewProjectDialogOpen);
   const createNewProject = useEditorStore((s) => s.createNewProject);
+  const createProjectFromStarterTemplate = useEditorStore((s) => s.createProjectFromStarterTemplate);
 
   const [name, setName] = useState('Novo_Projeto_01');
   const [width, setWidth] = useState(32);
@@ -80,6 +82,29 @@ export const NewProjectDialog: React.FC = () => {
               </span>
             </div>
           )}
+
+          <div className="pf-form-group">
+            <span className="pf-form-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <Sparkles size={13} />
+              <span>{tr('Templates Prontos de Início Rápido (1 Clique)', 'Quick-Start Templates (1 Click)')}</span>
+            </span>
+            <div className="pf-preset-grid" data-testid="starter-templates-grid">
+              {PROJECT_STARTER_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className="pf-preset-card"
+                  data-testid={`starter-template-${tpl.id}`}
+                  onClick={() => {
+                    void createProjectFromStarterTemplate(tpl.id);
+                  }}
+                >
+                  <strong>{tr(tpl.namePt, tpl.nameEn)}</strong>
+                  <span>{tr(tpl.descPt, tpl.descEn)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="pf-form-group">
             <label htmlFor="pf-proj-name">{tr('Nome do Projeto', 'Project Name')}</label>

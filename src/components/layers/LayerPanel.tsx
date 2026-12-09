@@ -40,6 +40,9 @@ export const LayerPanel: React.FC = () => {
   const toggleLayerLinked = useEditorStore((s) => s.toggleLayerLinked);
   const setLayerOpacity = useEditorStore((s) => s.setLayerOpacity);
   const setLayerBlendMode = useEditorStore((s) => s.setLayerBlendMode);
+  const setLayerPivot = useEditorStore((s) => s.setLayerPivot);
+  const width = useEditorStore((s) => s.width);
+  const height = useEditorStore((s) => s.height);
   const renameLayer = useEditorStore((s) => s.renameLayer);
   const moveLayerOrder = useEditorStore((s) => s.moveLayerOrder);
 
@@ -169,6 +172,64 @@ export const LayerPanel: React.FC = () => {
             <option value="add">{blendModeLabel(locale, 'add')}</option>
             <option value="overlay">{blendModeLabel(locale, 'overlay')}</option>
           </select>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              width: '100%',
+              marginTop: '2px',
+              fontSize: '10.5px',
+            }}
+          >
+            <span style={{ color: 'var(--pf-text-secondary)', fontWeight: 600 }}>
+              {tr('Pivô', 'Pivot')}:
+            </span>
+            <input
+              type="number"
+              className="pf-input"
+              aria-label={tr('Pivô X da camada', 'Layer pivot X')}
+              data-testid="layer-pivot-x-input"
+              min={0}
+              max={Math.max(0, width - 1)}
+              value={activeLayer.pivotX ?? Math.floor(width / 2)}
+              onChange={(e) =>
+                setLayerPivot(
+                  activeLayer.id,
+                  Number(e.target.value),
+                  activeLayer.pivotY ?? Math.floor(height / 2)
+                )
+              }
+              style={{ width: '48px', padding: '2px 4px', fontSize: '10.5px' }}
+            />
+            <input
+              type="number"
+              className="pf-input"
+              aria-label={tr('Pivô Y da camada', 'Layer pivot Y')}
+              data-testid="layer-pivot-y-input"
+              min={0}
+              max={Math.max(0, height - 1)}
+              value={activeLayer.pivotY ?? Math.floor(height / 2)}
+              onChange={(e) =>
+                setLayerPivot(
+                  activeLayer.id,
+                  activeLayer.pivotX ?? Math.floor(width / 2),
+                  Number(e.target.value)
+                )
+              }
+              style={{ width: '48px', padding: '2px 4px', fontSize: '10.5px' }}
+            />
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => setLayerPivot(activeLayer.id, null, null)}
+              data-testid="layer-pivot-reset-btn"
+              title={tr('Centralizar pivô da camada', 'Reset layer pivot to center')}
+              style={{ fontSize: '10px', padding: '2px 6px' }}
+            >
+              {tr('Centro', 'Center')}
+            </button>
+          </div>
         </div>
       )}
 

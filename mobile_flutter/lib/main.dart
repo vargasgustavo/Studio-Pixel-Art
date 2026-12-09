@@ -13,6 +13,7 @@ import 'core/pro_tools.dart';
 import 'core/reference_auto_draw.dart';
 import 'core/sprite_document.dart';
 import 'core/studio_v33_engines.dart';
+import 'core/studio_v35_engines.dart';
 import 'state/editor_controller.dart';
 import 'theme/studio_theme.dart';
 import 'widgets/canvas_painters.dart';

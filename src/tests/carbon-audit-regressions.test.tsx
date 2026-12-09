@@ -6,6 +6,10 @@ import { zoomToScale, pixelToScreenRect } from '../core/geometry/coordinates';
 import { getPixel, createPixelBuffer, setPixel } from '../core/raster/pixelBuffer';
 import { decodePng } from '../core/io/pngCodec';
 import { filterPixelPerfectPath } from '../core/raster/proTools';
+import {
+  applyAutoTiling9Slice,
+  evaluateRetroConsoleLimit,
+} from '../core/raster/studioV35Engines';
 import { extractReferencePaletteBreakdown } from '../core/raster/referenceAutoDraw';
 import {
   getExportedAsepriteFromLocalVault,
@@ -1063,5 +1067,132 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     expect(useEditorStore.getState().locale).toBe('pt-BR');
     expect(document.documentElement.lang).toBe('pt-BR');
     expect(screen.getByText('Reproduzir')).toBeInTheDocument();
+  });
+
+  it('Pacote Completo v3.5.0 Desktop: Selout, Spray + Carimbos, Value Check, Combate FX, Velocidade/Onion Tint, Pivô RotSprite, Ctrl+K, Desafio Retrô, Templates, .ICO/Emotes, SVG/CSS/Código e Auto-Tile 9-Slice', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_v350_Pro',
+      width: 16,
+      height: 16,
+    });
+
+    const red = { r: 220, g: 50, b: 60, a: 255 };
+    const blue = { r: 40, g: 130, b: 240, a: 255 };
+
+    // 1. Selout (Contorno Colorido Hue-Shifted)
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().setActiveTool('pencil');
+      useEditorStore.getState().paintPixelAt(8, 8);
+    });
+    expect(useEditorStore.getState().applySelectiveOutlineToActive()).toBe(true);
+    const seloutNeighbor = getPixel(getCompositedPixelBuffer(), 7, 8);
+    expect(seloutNeighbor.a).toBe(255);
+    expect(seloutNeighbor).not.toEqual(red);
+
+    // 2. Spray + Carimbos Prontos
+    act(() => {
+      useEditorStore.getState().setBrushInkMode('spray');
+      useEditorStore.getState().setSprayDensity(60);
+      useEditorStore.getState().paintPixelAt(4, 4);
+      useEditorStore.getState().selectBuiltinStamp('heart');
+    });
+    expect(useEditorStore.getState().activeBuiltinStampId).toBe('heart');
+    expect(useEditorStore.getState().hasCustomBrush).toBe(true);
+    act(() => {
+      useEditorStore.getState().paintPixelAt(12, 12);
+      useEditorStore.getState().clearCustomBrush();
+      useEditorStore.getState().setBrushInkMode('normal');
+    });
+    expect(useEditorStore.getState().activeBuiltinStampId).toBeNull();
+
+    // 3. Value Check (Escala de Cinza não-destrutiva)
+    act(() => {
+      useEditorStore.getState().toggleValueCheckMode();
+    });
+    expect(useEditorStore.getState().valueCheckMode).toBe(true);
+    act(() => {
+      useEditorStore.getState().toggleValueCheckMode();
+    });
+
+    // 4. Combate FX na Timeline (Hit-Flash, Dash, Shake, Smear)
+    const fxRes = useEditorStore.getState().applyCombatFxPreset('hit_flash');
+    expect(fxRes.ok).toBe(true);
+    expect(fxRes.framesAdded).toBeGreaterThanOrEqual(3);
+    expect(useEditorStore.getState().frames.length).toBeGreaterThanOrEqual(4);
+
+    // 5. Velocidade da Prévia + Onion Skin Tint Presets
+    act(() => {
+      useEditorStore.getState().setPlaybackSpeed(0.5);
+      useEditorStore.getState().setOnionSkinTintPreset('green_purple');
+    });
+    expect(useEditorStore.getState().playbackSpeed).toBe(0.5);
+    expect(useEditorStore.getState().onionSkinTintPreset).toBe('green_purple');
+    expect(useEditorStore.getState().onionSkinConfig.prevTint?.g).toBe(197);
+
+    // 6. Pivô por Camada + RotSprite ao redor do pivô
+    const layerId = useEditorStore.getState().activeLayerId;
+    act(() => {
+      useEditorStore.getState().setLayerPivot(layerId, 8, 12);
+    });
+    expect(useEditorStore.getState().layers.find((l) => l.id === layerId)?.pivotY).toBe(12);
+    expect(useEditorStore.getState().rotateActiveRotSprite(15)).toBe(true);
+
+    // 7. Paleta de Comandos Rápidos (Ctrl+K)
+    render(<App />);
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.getByTestId('command-palette-dialog')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value: 'Selout' } });
+    expect(screen.getByTestId('command-item-fx-selout')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('command-item-fx-selout'));
+    expect(screen.queryByTestId('command-palette-dialog')).not.toBeInTheDocument();
+
+    // 8. Modo Desafio Retrô (Game Boy 4 cores)
+    act(() => {
+      useEditorStore.getState().setRetroConsoleProfile('gameboy');
+      useEditorStore.getState().setPrimaryColor(blue);
+      useEditorStore.getState().paintPixelAt(1, 1);
+    });
+    const evalGb = evaluateRetroConsoleLimit(getCompositedPixelBuffer(), 'gameboy');
+    expect(evalGb.profile.maxColors).toBe(4);
+    expect(evalGb.uniqueColors).toBeGreaterThanOrEqual(1);
+
+    // 9. Templates Prontos de Início Rápido (Tileset Plataforma abre com Tilemap 3×3)
+    const tplRes = await useEditorStore.getState().createProjectFromStarterTemplate('platform_tile');
+    expect(tplRes.ok).toBe(true);
+    expect(useEditorStore.getState().width).toBe(16);
+    expect(useEditorStore.getState().tilemapMode).toBe(true);
+
+    // Pinta 2 pixels para testar exportadores
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().paintPixelAt(2, 2);
+      useEditorStore.getState().paintPixelAt(3, 2);
+    });
+
+    // 10. .ICO Windows Multi-Res & Kit Emotes (28/56/112/512px)
+    const icoRes = await useEditorStore.getState().exportWindowsIco();
+    expect(icoRes.ok).toBe(true);
+    expect(icoRes.icoBytes![2]).toBe(1); // ICO type = 1
+    expect(icoRes.icoBytes![4]).toBe(5); // 5 resoluções (16/32/48/64/256)
+    const emotesRes = await useEditorStore.getState().exportEmotesKit();
+    expect(emotesRes.ok).toBe(true);
+    expect(emotesRes.items!.map((i) => i.size)).toEqual([28, 56, 112, 512]);
+
+    // 11. SVG Pixel-Perfect, CSS box-shadow & Código (C / Arduino OLED / MicroPython / PICO-8)
+    const svg = useEditorStore.getState().exportSpriteSvg(4);
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('shape-rendering="crispEdges"');
+    const css = useEditorStore.getState().exportSpriteCss(4);
+    expect(css).toContain('box-shadow:');
+    expect(useEditorStore.getState().exportSpriteCode('c_array')).toContain('const unsigned int');
+    expect(useEditorStore.getState().exportSpriteCode('arduino_oled')).toContain('PROGMEM');
+    expect(useEditorStore.getState().exportSpriteCode('micropython')).toContain('bytearray');
+    expect(useEditorStore.getState().exportSpriteCode('pico8')).toContain('PICO-8');
+
+    // 12. Auto-Tiling Inteligente (9-Slice Wang 4-bit)
+    const block3x3 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const autoTiled = applyAutoTiling9Slice(block3x3, 3, 3, 9);
+    expect(autoTiled).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   });
 });

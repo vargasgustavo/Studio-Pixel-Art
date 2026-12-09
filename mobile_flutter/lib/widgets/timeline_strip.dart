@@ -142,6 +142,24 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
                     active: c.loopPlayback,
                     onTap: c.toggleLoopPlayback,
                   ),
+                  _actionChip(
+                    key: const Key('btn-mobile-playback-speed'),
+                    label: '${c.playbackSpeed}×',
+                    icon: Icons.speed,
+                    active: (c.playbackSpeed - 1.0).abs() > 0.01,
+                    onTap: c.cyclePlaybackSpeed,
+                  ),
+                  if (c.showOnionSkin)
+                    _actionChip(
+                      key: const Key('btn-mobile-onion-tint'),
+                      label: c.tr(
+                        kOnionSkinTintPresets[c.onionSkinTintPreset]!.labelPt,
+                        kOnionSkinTintPresets[c.onionSkinTintPreset]!.labelEn,
+                      ),
+                      icon: Icons.palette_outlined,
+                      active: true,
+                      onTap: c.cycleOnionSkinTintPreset,
+                    ),
                   _topIconBtn(
                     key: const Key('btn-mobile-live-preview'),
                     icon: Icons.ondemand_video_outlined,
@@ -261,7 +279,7 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 165),
             child: Text(
-              '${c.document.name}.pxforge (v3.4.2)',
+              '${c.document.name}.pxforge (v3.5.0)',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'monospace',

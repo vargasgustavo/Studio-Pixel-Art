@@ -19,6 +19,7 @@ import {
   type SpritesheetLayoutMode,
 } from '../../core/io/spritesheetExporter';
 import { hexToRgba } from '../../core/palettes/defaultPalettes';
+import type { SpriteCodeFormat } from '../../core/raster/studioV35Engines';
 import { useI18n } from '../../hooks/useI18n';
 import { getCurrentDocument, useEditorStore } from '../../store/editorStore';
 
@@ -54,6 +55,11 @@ export const PersistenceDialog: React.FC = () => {
   const exportGameDevBundle = useEditorStore((s) => s.exportGameDevBundle);
   const exportStudioBackupJson = useEditorStore((s) => s.exportStudioBackupJson);
   const importStudioBackupJson = useEditorStore((s) => s.importStudioBackupJson);
+  const exportWindowsIco = useEditorStore((s) => s.exportWindowsIco);
+  const exportEmotesKit = useEditorStore((s) => s.exportEmotesKit);
+  const exportSpriteSvg = useEditorStore((s) => s.exportSpriteSvg);
+  const exportSpriteCss = useEditorStore((s) => s.exportSpriteCss);
+  const exportSpriteCode = useEditorStore((s) => s.exportSpriteCode);
   const lastCompatibilityWarnings = useEditorStore((s) => s.lastCompatibilityWarnings);
 
   const [savePath, setSavePath] = useState(
@@ -79,6 +85,8 @@ export const PersistenceDialog: React.FC = () => {
   const [sheetScale, setSheetScale] = useState(1);
   const [trimTransparent, setTrimTransparent] = useState(false);
   const [enginePreset, setEnginePreset] = useState<EngineExportPreset>('godot_spriteframes');
+  const [codeFormat, setCodeFormat] = useState<SpriteCodeFormat>('c_array');
+  const [codePreview, setCodePreview] = useState<string>('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
@@ -1056,6 +1064,163 @@ export const PersistenceDialog: React.FC = () => {
                 />
               </label>
             </div>
+          </div>
+
+          {/* 5C. Exportação Web, Desktop (.ICO), Emotes & Código Hardware (v3.5.0) */}
+          <div className="pf-assistant-card" data-testid="v35-web-ico-code-card">
+            <div className="pf-assistant-card__title">
+              <Download size={14} />
+              <span>
+                {tr(
+                  'Ícone Windows (.ICO), Kit Emotes, SVG, CSS & Código Embarcado',
+                  'Windows Icon (.ICO), Emotes Kit, SVG, CSS & Embedded Code'
+                )}
+              </span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                data-testid="export-windows-ico-btn"
+                onClick={async () => {
+                  const res = await exportWindowsIco();
+                  if (res.ok) {
+                    setFeedback({
+                      type: 'ok',
+                      text: tr(
+                        `Ícone "${res.fileName}" exportado (16/32/48/64/256px, ${res.icoBytes?.byteLength ?? 0} bytes)!`,
+                        `Icon "${res.fileName}" exported (16/32/48/64/256px, ${res.icoBytes?.byteLength ?? 0} bytes)!`
+                      ),
+                    });
+                  }
+                }}
+                style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                {tr('Exportar .ICO Windows (Multi-Res)', 'Export Windows .ICO (Multi-Res)')}
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                data-testid="export-emotes-kit-btn"
+                onClick={async () => {
+                  const res = await exportEmotesKit();
+                  if (res.ok && res.items) {
+                    for (const item of res.items) {
+                      try {
+                        const blob = new Blob([new Uint8Array(item.pngBytes)], { type: 'image/png' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = item.fileName;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      } catch {
+                        // JSDOM
+                      }
+                    }
+                    setFeedback({
+                      type: 'ok',
+                      text: tr(
+                        `Kit Emotes pronto: ${res.items.map((i) => `${i.size}px`).join(' · ')}!`,
+                        `Emotes Kit ready: ${res.items.map((i) => `${i.size}px`).join(' · ')}!`
+                      ),
+                    });
+                  }
+                }}
+                style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                {tr('Kit Emotes (28/56/112/512px)', 'Emotes Kit (28/56/112/512px)')}
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                data-testid="export-svg-btn"
+                onClick={() => {
+                  const svg = exportSpriteSvg(8);
+                  setCodePreview(svg);
+                  setFeedback({
+                    type: 'ok',
+                    text: tr('SVG Pixel-Perfect gerado abaixo!', 'Pixel-Perfect SVG generated below!'),
+                  });
+                }}
+                style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                {tr('Gerar SVG Pixel-Perfect', 'Generate Pixel-Perfect SVG')}
+              </button>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                data-testid="export-css-btn"
+                onClick={() => {
+                  const css = exportSpriteCss(4);
+                  setCodePreview(css);
+                  setFeedback({
+                    type: 'ok',
+                    text: tr('CSS box-shadow gerado abaixo!', 'CSS box-shadow generated below!'),
+                  });
+                }}
+                style={{ justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                {tr('Gerar CSS box-shadow', 'Generate CSS box-shadow')}
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <select
+                className="pf-select"
+                value={codeFormat}
+                onChange={(e) => setCodeFormat(e.target.value as SpriteCodeFormat)}
+                data-testid="export-code-format-select"
+                style={{ flex: 1 }}
+              >
+                <option value="c_array">C / C++ Array (uint32_t ARGB8888)</option>
+                <option value="arduino_oled">Arduino OLED 1-bit (PROGMEM)</option>
+                <option value="micropython">MicroPython (bytearray 1-bit)</option>
+                <option value="pico8">PICO-8 Hex Sprite (0-F)</option>
+              </select>
+              <button
+                type="button"
+                className="pf-mini-btn"
+                data-testid="export-code-btn"
+                onClick={() => {
+                  const code = exportSpriteCode(codeFormat);
+                  setCodePreview(code);
+                  setFeedback({
+                    type: 'ok',
+                    text: tr('Código pronto abaixo!', 'Code generated below!'),
+                  });
+                }}
+              >
+                {tr('Gerar Código', 'Generate Code')}
+              </button>
+            </div>
+
+            {codePreview && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <textarea
+                  readOnly
+                  value={codePreview}
+                  rows={5}
+                  data-testid="export-code-preview"
+                  className="pf-input"
+                  style={{ fontFamily: 'monospace', fontSize: '10px', width: '100%', resize: 'vertical' }}
+                />
+                <button
+                  type="button"
+                  className="pf-mini-btn"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(codePreview);
+                    setFeedback({
+                      type: 'ok',
+                      text: tr('Copiado para a área de transferência!', 'Copied to clipboard!'),
+                    });
+                  }}
+                >
+                  <Copy size={12} />
+                  <span>{tr('Copiar Código / SVG / CSS', 'Copy Code / SVG / CSS')}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 5. Projetos Recentes (RF-007) */}

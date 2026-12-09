@@ -9,6 +9,7 @@ import 'package:pixelforge_mobile/core/png_spritesheet_exporter.dart';
 import 'package:pixelforge_mobile/core/pro_tools.dart';
 import 'package:pixelforge_mobile/core/reference_auto_draw.dart';
 import 'package:pixelforge_mobile/core/studio_v33_engines.dart';
+import 'package:pixelforge_mobile/core/studio_v35_engines.dart';
 import 'package:pixelforge_mobile/main.dart';
 import 'package:pixelforge_mobile/state/editor_controller.dart';
 import 'package:pixelforge_mobile/theme/studio_theme.dart';
@@ -1088,6 +1089,93 @@ void main() {
       expect(ctrl.locale, equals(MobileAppLocale.ptBr));
       expect(find.text('Desenhar'), findsOneWidget);
       expect(find.text('Reproduzir'), findsOneWidget);
+    });
+
+    testWidgets(
+        'Pacote Completo v3.5.0 Mobile: Selout, Spray + Carimbos, Value Check, Combate FX, Velocidade/Onion Tint, Pivô RotSprite, Busca Rápida, Desafio Retrô, Templates, .ICO/Emotes, SVG/CSS/Código e Auto-Tile 9-Slice',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Teste_v350_Mobile', newWidth: 16, newHeight: 16);
+      const red = RGBA(220, 50, 60);
+
+      // 1. Selout (Contorno Colorido)
+      ctrl.setPrimaryColor(red);
+      ctrl.paintSinglePixel(8, 8);
+      expect(ctrl.applySelectiveOutlineToActive(), isTrue);
+      final seloutPx = ctrl.compositedFrameBuffer.getPixel(7, 8);
+      expect(seloutPx.a, equals(255));
+      expect(seloutPx, isNot(equals(red)));
+
+      // 2. Spray + Carimbos Prontos
+      ctrl.setBrushInkMode(MobileBrushInkMode.spray);
+      ctrl.setSprayDensity(60);
+      ctrl.beginStroke(4, 4);
+      ctrl.endStroke();
+      ctrl.selectBuiltinStamp('heart');
+      expect(ctrl.activeBuiltinStampId, equals('heart'));
+      expect(ctrl.hasCustomBrush, isTrue);
+      ctrl.clearCustomBrush();
+      ctrl.setBrushInkMode(MobileBrushInkMode.normal);
+
+      // 3. Value Check + 4. Combate FX + 5. Velocidade/Onion Tint + 6. Pivô RotSprite
+      ctrl.toggleValueCheckMode();
+      expect(ctrl.valueCheckMode, isTrue);
+      ctrl.toggleValueCheckMode();
+
+      final fxRes = ctrl.applyCombatFxPreset(MobileCombatFxPreset.hitFlash);
+      expect(fxRes.ok, isTrue);
+      expect(fxRes.framesAdded, greaterThanOrEqualTo(3));
+
+      ctrl.setPlaybackSpeed(0.5);
+      expect(ctrl.playbackSpeed, equals(0.5));
+      ctrl.setOnionSkinTintPreset(MobileOnionTintPreset.greenPurple);
+      expect(ctrl.onionSkinTintPreset, equals(MobileOnionTintPreset.greenPurple));
+
+      ctrl.setLayerPivot(ctrl.activeLayerId, 8, 12);
+      expect(ctrl.activeLayer.pivotY, equals(12));
+      expect(ctrl.rotateActiveRotSprite(15), isTrue);
+
+      // 8. Desafio Retrô + 9. Templates Prontos
+      ctrl.setRetroConsoleProfile(MobileRetroConsoleProfile.gameboy);
+      final evalGb = ctrl.evaluateRetroConsoleStatus();
+      expect(evalGb.profile.maxColors, equals(4));
+
+      ctrl.createProjectFromStarterTemplate('platform_tile');
+      expect(ctrl.width, equals(16));
+      expect(ctrl.tilemapMode, isTrue);
+      ctrl.setPrimaryColor(red);
+      ctrl.paintSinglePixel(2, 2);
+
+      // 10. .ICO Windows & Kit Emotes + 11. SVG/CSS/Code + 12. Auto-Tile 9-Slice
+      final ico = ctrl.exportWindowsIcoBytes();
+      expect(ico[2], equals(1));
+      expect(ico[4], equals(5));
+      final emotes = ctrl.exportEmotesKit();
+      expect(emotes.map((e) => e.size).toList(), equals([28, 56, 112, 512]));
+      expect(ctrl.exportSpriteSvg(), contains('shape-rendering="crispEdges"'));
+      expect(ctrl.exportSpriteCss(), contains('box-shadow:'));
+      expect(ctrl.exportSpriteCode(MobileSpriteCodeFormat.arduinoOled), contains('PROGMEM'));
+      expect(
+        StudioV35Engines.applyAutoTiling9Slice(List.filled(9, 0), 3, 3, 9),
+        equals([0, 1, 2, 3, 4, 5, 6, 7, 8]),
+      );
+
+      // 7. UI: Busca Rápida de Comandos no Mobile
+      await _pumpPastSplash(tester, ctrl);
+      final searchBtn = find.byKey(const Key('btn-mobile-command-search'));
+      await tester.ensureVisible(searchBtn);
+      await tester.tap(searchBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mobile-command-palette-dialog')), findsOneWidget);
+      await tester.enterText(
+          find.byKey(const Key('input-mobile-command-search')), 'Value Check');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('mobile-cmd-value_check')));
+      await tester.pumpAndSettle();
+      expect(ctrl.valueCheckMode, isTrue);
     });
   });
 }

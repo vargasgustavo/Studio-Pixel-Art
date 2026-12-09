@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { rgbaToCss, rgbaToHex } from '../../core/palettes/defaultPalettes';
 import type { BrushInkMode } from '../../core/raster/proTools';
+import { BUILTIN_STAMP_LIBRARY } from '../../core/raster/studioV35Engines';
 import type { SymmetryMode } from '../../core/raster/transforms';
 import { TOOL_I18N } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS, type ToolId } from '../../core/types';
@@ -73,6 +74,7 @@ const INK_MODES: { id: BrushInkMode; labelPt: string; labelEn: string }[] = [
   { id: 'dither_50', labelPt: 'Pont. 50', labelEn: 'Dith 50' },
   { id: 'dither_25', labelPt: 'Pont. 25', labelEn: 'Dith 25' },
   { id: 'dither_75', labelPt: 'Pont. 75', labelEn: 'Dith 75' },
+  { id: 'spray', labelPt: 'Spray', labelEn: 'Spray' },
 ];
 
 export const ToolBar: React.FC = () => {
@@ -92,6 +94,8 @@ export const ToolBar: React.FC = () => {
   const selectionInverted = useEditorStore((s) => s.selectionInverted);
   const hasCustomBrush = useEditorStore((s) => s.hasCustomBrush);
   const customBrushSize = useEditorStore((s) => s.customBrushSize);
+  const sprayDensity = useEditorStore((s) => s.sprayDensity);
+  const activeBuiltinStampId = useEditorStore((s) => s.activeBuiltinStampId);
   const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
@@ -110,6 +114,8 @@ export const ToolBar: React.FC = () => {
   const invertSelection = useEditorStore((s) => s.invertSelection);
   const captureSelectionAsCustomBrush = useEditorStore((s) => s.captureSelectionAsCustomBrush);
   const clearCustomBrush = useEditorStore((s) => s.clearCustomBrush);
+  const setSprayDensity = useEditorStore((s) => s.setSprayDensity);
+  const selectBuiltinStamp = useEditorStore((s) => s.selectBuiltinStamp);
   const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
   const setShapeFilled = useEditorStore((s) => s.setShapeFilled);
   const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
@@ -231,6 +237,26 @@ export const ToolBar: React.FC = () => {
           ))}
         </select>
 
+        {brushInkMode === 'spray' && (
+          <div style={{ marginTop: '3px', width: '100%' }}>
+            <span className="pf-toolbar__mini-label">
+              {tr('Dens.', 'Dens.')} {sprayDensity}%
+            </span>
+            <input
+              type="range"
+              min={10}
+              max={90}
+              step={5}
+              value={sprayDensity}
+              onChange={(e) => setSprayDensity(Number(e.target.value))}
+              className="pf-slider"
+              aria-label={tr('Densidade do Spray', 'Spray density')}
+              data-testid="spray-density-slider"
+              style={{ width: '100%' }}
+            />
+          </div>
+        )}
+
         <button
           type="button"
           className={`pf-brush-btn ${hasCustomBrush ? 'pf-brush-btn--active' : ''}`}
@@ -252,6 +278,29 @@ export const ToolBar: React.FC = () => {
           <Stamp size={12} />
           <span>{hasCustomBrush ? tr('Carimbo ✓', 'Stamp ON') : tr('Carimbo', 'Stamp')}</span>
         </button>
+
+        <div
+          className="pf-toolbar__grid-2x2"
+          style={{ marginTop: '3px' }}
+          aria-label={tr('Carimbos prontos', 'Built-in stamps')}
+        >
+          {BUILTIN_STAMP_LIBRARY.map((st) => {
+            const selected = hasCustomBrush && activeBuiltinStampId === st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                className={`pf-brush-btn ${selected ? 'pf-brush-btn--active' : ''}`}
+                onClick={() => (selected ? clearCustomBrush() : selectBuiltinStamp(st.id))}
+                data-testid={`builtin-stamp-${st.id}`}
+                title={`${tr('Carimbo pronto', 'Built-in stamp')}: ${tr(st.labelPt, st.labelEn)}`}
+                style={{ fontSize: '9.5px', padding: '2px 3px' }}
+              >
+                {tr(st.labelPt, st.labelEn).slice(0, 6)}
+              </button>
+            );
+          })}
+        </div>
 
         {activeTool === 'gradient' && (
           <div className="pf-toolbar__grid-2x2" style={{ marginTop: '4px' }}>

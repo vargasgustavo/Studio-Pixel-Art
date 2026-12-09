@@ -60,6 +60,22 @@ import {
   stampPixelText,
 } from '../../core/raster/studioV33Engines';
 import {
+  applySelectiveColoredOutline,
+  buildEmotesExportKit,
+  BUILTIN_STAMP_LIBRARY,
+  computePixelSprayPoints,
+  encodeMultiResIco,
+  exportSpriteToCode,
+  exportSpriteToCssBoxShadow,
+  exportSpriteToSvg,
+  generateCombatFxFrames,
+  ONION_SKIN_TINT_PRESETS,
+  PROJECT_STARTER_TEMPLATES,
+  renderBuiltinStampBuffer,
+  RETRO_CONSOLE_PROFILES,
+  rotateBufferAroundPivot,
+} from '../../core/raster/studioV35Engines';
+import {
   applyAutoOutline,
   computeSymmetryPoints,
   flipBufferHorizontal,
@@ -135,6 +151,22 @@ export type DrawingToolsActions = Pick<
   | 'setPreviewDynamicLight'
   | 'setPreviewLightPosition'
   | 'toggleLeftHandedLayout'
+  | 'setSprayDensity'
+  | 'selectBuiltinStamp'
+  | 'applySelectiveOutlineToActive'
+  | 'toggleValueCheckMode'
+  | 'applyCombatFxPreset'
+  | 'setPlaybackSpeed'
+  | 'setOnionSkinTintPreset'
+  | 'setLayerPivot'
+  | 'setCommandPaletteOpen'
+  | 'setRetroConsoleProfile'
+  | 'createProjectFromStarterTemplate'
+  | 'exportWindowsIco'
+  | 'exportEmotesKit'
+  | 'exportSpriteSvg'
+  | 'exportSpriteCss'
+  | 'exportSpriteCode'
   | 'setPixelTextOptions'
   | 'stampPixelTextAt'
   | 'rotateActiveRotSprite'
@@ -419,6 +451,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       dither_50: 'Pincel Dither 50% (Xadrez)',
       dither_25: 'Pincel Dither 25% (Bayer 4×4)',
       dither_75: 'Pincel Dither 75% (Bayer 4×4)',
+      spray: 'Spray / Aerógrafo (Texturas)',
     };
     set({
       brushInkMode: mode,
@@ -483,6 +516,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     editorRuntime.customBrushBuffer = sub;
     set({
       hasCustomBrush: true,
+      activeBuiltinStampId: null,
       customBrushSize: { width: sub.width, height: sub.height },
       activeTool: 'pencil',
       statusMessage: `Carimbo personalizado capturado (${sub.width}×${sub.height}px)! Pinte no canvas com o Lápis.`,
@@ -494,6 +528,7 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     editorRuntime.customBrushBuffer = null;
     set({
       hasCustomBrush: false,
+      activeBuiltinStampId: null,
       customBrushSize: null,
       statusMessage: 'Carimbo personalizado limpo — voltando ao Lápis padrão.',
     });
@@ -1000,7 +1035,23 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     }
     const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
     const beforeClone = clonePixelBuffer(activeCel.buffer);
-    const dirty = rotateBufferRotSprite(activeCel.buffer, angleDeg, state.selectionRect);
+    let dirty: DirtyRect | null = null;
+    if (
+      !state.selectionRect &&
+      activeLayer.pivotX != null &&
+      activeLayer.pivotY != null
+    ) {
+      const rotated = rotateBufferAroundPivot(
+        activeCel.buffer,
+        angleDeg,
+        activeLayer.pivotX,
+        activeLayer.pivotY
+      );
+      activeCel.buffer.data.set(rotated.data);
+      dirty = { x: 0, y: 0, width: activeCel.buffer.width, height: activeCel.buffer.height };
+    } else {
+      dirty = rotateBufferRotSprite(activeCel.buffer, angleDeg, state.selectionRect);
+    }
     if (!dirty) return false;
     bumpEditSequence();
     editorRuntime.commandHistory.push(
@@ -2084,6 +2135,33 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
           }
           return acc;
         }
+        if (state.activeTool === 'pencil' && state.brushInkMode === 'spray') {
+          const pts = computeSymmetryPoints(
+            cx,
+            cy,
+            activeCel.buffer.width,
+            activeCel.buffer.height,
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
+          );
+          const radius = Math.max(2, state.brushSize * 2);
+          let acc: DirtyRect | null = null;
+          for (const pt of pts) {
+            const sprayPts = computePixelSprayPoints(
+              pt.x,
+              pt.y,
+              radius,
+              state.sprayDensity,
+              Date.now() ^ (pt.x * 73856093) ^ (pt.y * 19349663)
+            );
+            for (const sp of sprayPts) {
+              if (!isWithinBounds(activeCel.buffer, sp.x, sp.y)) continue;
+              acc = mergeDirtyRects(acc, setPixel(activeCel.buffer, sp.x, sp.y, targetColor));
+            }
+          }
+          return acc;
+        }
         return paintSymmetricalPoint(
           activeCel.buffer,
           cx,
@@ -2317,6 +2395,19 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
                     setPixel(activeCel.buffer, dx, dy, usePrimary ? targetColor : altColor)
                   );
                 }
+              }
+            } else if (state.brushInkMode === 'spray') {
+              const radius = Math.max(2, state.brushSize * 2);
+              const sprayPts = computePixelSprayPoints(
+                pt.x,
+                pt.y,
+                radius,
+                state.sprayDensity,
+                (Date.now() & 0xffff) ^ (pt.x * 83492791) ^ (pt.y * 2971215073)
+              );
+              for (const spt of sprayPts) {
+                if (!isWithinBounds(activeCel.buffer, spt.x, spt.y)) continue;
+                dirty = mergeDirtyRects(dirty, setPixel(activeCel.buffer, spt.x, spt.y, targetColor));
               }
             }
           }
@@ -2805,4 +2896,258 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     }));
   },
 
+  setSprayDensity: (density) => {
+    const clamped = Math.max(5, Math.min(90, Math.round(density)));
+    set({
+      sprayDensity: clamped,
+      statusMessage: `Densidade do Spray: ${clamped}%`,
+    });
+  },
+
+  selectBuiltinStamp: (stampId) => {
+    const state = get();
+    const preset = BUILTIN_STAMP_LIBRARY.find((s) => s.id === stampId);
+    if (!preset) return;
+    const buf = renderBuiltinStampBuffer(stampId, state.primaryColor, state.secondaryColor);
+    editorRuntime.customBrushBuffer = buf;
+    set({
+      activeTool: 'pencil',
+      hasCustomBrush: true,
+      activeBuiltinStampId: stampId,
+      customBrushSize: { width: buf.width, height: buf.height },
+      statusMessage: `Carimbo "${preset.labelPt}" (${buf.width}×${buf.height}px) ativo!`,
+    });
+  },
+
+  applySelectiveOutlineToActive: () => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de aplicar Selout.' });
+      return false;
+    }
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const outlined = applySelectiveColoredOutline(activeCel.buffer);
+    activeCel.buffer.data.set(outlined.data);
+    const dirty: DirtyRect = {
+      x: 0,
+      y: 0,
+      width: activeCel.buffer.width,
+      height: activeCel.buffer.height,
+    };
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'SeloutOutlineCommand',
+        label: 'Contorno Colorido (Selout)',
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: 'Contorno Colorido Inteligente (Selout) aplicado com Hue-Shifting!',
+    }));
+    return true;
+  },
+
+  toggleValueCheckMode: () => {
+    set((prev) => ({
+      valueCheckMode: !prev.valueCheckMode,
+      statusMessage: !prev.valueCheckMode
+        ? 'Value Check (Escala de Cinza) ATIVADO — avalie contraste e silhueta.'
+        : 'Value Check desativado — cores originais restauradas.',
+    }));
+  },
+
+  applyCombatFxPreset: (preset) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      set({ statusMessage: 'Desbloqueie a camada ativa antes de gerar Efeitos de Combate.' });
+      return { ok: false, framesAdded: 0 };
+    }
+    const beforeSnap = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const fxFrames = generateCombatFxFrames(activeCel.buffer, preset, state.primaryColor);
+    if (fxFrames.length === 0) return { ok: false, framesAdded: 0 };
+
+    // Atualiza o frame ativo com o 1º quadro do FX e adiciona os quadros seguintes
+    activeCel.buffer.data.set(fxFrames[0]!.buffer.data);
+    const activeFrameObj = editorRuntime.currentDocument.frames.find((f) => f.id === state.activeFrameId);
+    if (activeFrameObj) activeFrameObj.durationMs = fxFrames[0]!.durationMs;
+
+    let added = 0;
+    for (let i = 1; i < fxFrames.length; i++) {
+      const item = fxFrames[i]!;
+      const newId = `frame-fx-${Date.now()}-${i}-${Math.floor(Math.random() * 9999)}`;
+      editorRuntime.currentDocument.frames.push({
+        id: newId,
+        index: editorRuntime.currentDocument.frames.length,
+        durationMs: item.durationMs,
+      });
+      const cel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, newId);
+      cel.buffer.data.set(item.buffer.data);
+      added++;
+    }
+    editorRuntime.currentDocument.frames.forEach((f, idx) => {
+      f.index = idx;
+    });
+    const afterSnap = captureDocumentSnapshot(
+      editorRuntime.currentDocument,
+      state.activeLayerId,
+      state.activeFrameId
+    );
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'CombatFxCommand',
+        label: `Efeito Combate (${preset})`,
+        before: beforeSnap,
+        after: afterSnap,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      frames: editorRuntime.currentDocument.frames.map((f) => ({ ...f })),
+      timelineVisible: true,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Efeito de combate "${preset}" gerado com ${fxFrames.length} quadros na Timeline!`,
+    }));
+    return { ok: true, framesAdded: added };
+  },
+
+  setPlaybackSpeed: (speed) => {
+    set({
+      playbackSpeed: speed,
+      statusMessage: `Velocidade da Prévia: ${speed}x`,
+    });
+  },
+
+  setOnionSkinTintPreset: (preset) => {
+    const cfg = ONION_SKIN_TINT_PRESETS[preset];
+    if (!cfg) return;
+    const state = get();
+    const nextOnion: OnionSkinConfig = {
+      ...state.onionSkinConfig,
+      prevTint: { ...cfg.prevTint },
+      nextTint: { ...cfg.nextTint },
+    };
+    recompositeCurrentFrame(state.activeFrameId, nextOnion);
+    set((prev) => ({
+      onionSkinTintPreset: preset,
+      onionSkinConfig: nextOnion,
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Cores da Casca de Cebola: ${cfg.labelPt}`,
+    }));
+  },
+
+  setLayerPivot: (layerId, pivotX, pivotY) => {
+    const layer = editorRuntime.currentDocument.layers.find((l) => l.id === layerId);
+    if (!layer) return;
+    layer.pivotX = pivotX;
+    layer.pivotY = pivotY;
+    set({
+      layers: editorRuntime.currentDocument.layers.map((l) => ({ ...l })),
+      statusMessage:
+        pivotX != null && pivotY != null
+          ? `Pivô da camada "${layer.name}" definido em (${pivotX}, ${pivotY}).`
+          : `Pivô da camada "${layer.name}" centralizado.`,
+    });
+  },
+
+  setCommandPaletteOpen: (open) => {
+    set({ isCommandPaletteOpen: open });
+  },
+
+  setRetroConsoleProfile: (profile) => {
+    const meta = RETRO_CONSOLE_PROFILES.find((p) => p.id === profile);
+    set({
+      retroConsoleProfile: profile,
+      statusMessage:
+        profile === 'none'
+          ? 'Modo Desafio Retrô desativado (cores livres).'
+          : `Desafio Retrô ativo: ${meta?.labelPt ?? profile}`,
+    });
+  },
+
+  createProjectFromStarterTemplate: async (templateId) => {
+    const tpl = PROJECT_STARTER_TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) return { ok: false, error: 'Template inválido.' };
+    const res = await get().createNewProject({
+      name: tpl.defaultProjectName,
+      width: tpl.width,
+      height: tpl.height,
+      paletteId: tpl.paletteId,
+    });
+    if (res.ok && tpl.enableTilemap) {
+      set({ tilemapMode: true });
+    }
+    return res;
+  },
+
+  exportWindowsIco: async () => {
+    const state = get();
+    const icoBytes = encodeMultiResIco(editorRuntime.compositedFrameBuffer);
+    const slug = state.projectName.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'studio_pixel_art';
+    const fileName = `${slug}.ico`;
+    try {
+      const blob = new Blob([new Uint8Array(icoBytes)], { type: 'image/x-icon' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ambiente JSDOM sem Blob URL
+    }
+    set({ statusMessage: `Ícone Windows "${fileName}" gerado (16/32/48/64/256px, ${icoBytes.byteLength} bytes)!` });
+    return { ok: true, icoBytes, fileName };
+  },
+
+  exportEmotesKit: async () => {
+    const state = get();
+    const items = buildEmotesExportKit(editorRuntime.compositedFrameBuffer, state.projectName);
+    set({
+      statusMessage: `Kit Emotes Twitch/Discord/WhatsApp gerado (${items.map((i) => `${i.size}px`).join(', ')})!`,
+    });
+    return { ok: true, items };
+  },
+
+  exportSpriteSvg: (scale = 8) => {
+    const svg = exportSpriteToSvg(editorRuntime.compositedFrameBuffer, scale);
+    set({ statusMessage: `SVG Pixel-Perfect gerado (${svg.length} chars)!` });
+    return svg;
+  },
+
+  exportSpriteCss: (pixelSize = 4) => {
+    const css = exportSpriteToCssBoxShadow(editorRuntime.compositedFrameBuffer, pixelSize);
+    set({ statusMessage: `CSS box-shadow gerado (${css.length} chars)!` });
+    return css;
+  },
+
+  exportSpriteCode: (format) => {
+    const state = get();
+    const code = exportSpriteToCode(editorRuntime.compositedFrameBuffer, format, state.projectName);
+    set({ statusMessage: `Código ${format.toUpperCase()} gerado (${code.length} chars)!` });
+    return code;
+  },
 });

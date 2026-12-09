@@ -427,13 +427,18 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                               key: _canvasPaintKey,
                               size: Size(displayW, displayH),
                               painter: PixelCanvasPainter(
-                                composited: (c.isComparingBefore &&
-                                        c.compareBaselineBuffer != null &&
-                                        c.compareBaselineBuffer!.width == c.width &&
-                                        c.compareBaselineBuffer!.height == c.height)
-                                    ? c.compareBaselineBuffer!
-                                    : c.compositedFrameBuffer,
-                                compositedImage: c.isComparingBefore
+                                composited: (() {
+                                  final baseBuf = (c.isComparingBefore &&
+                                          c.compareBaselineBuffer != null &&
+                                          c.compareBaselineBuffer!.width == c.width &&
+                                          c.compareBaselineBuffer!.height == c.height)
+                                      ? c.compareBaselineBuffer!
+                                      : c.compositedFrameBuffer;
+                                  return c.valueCheckMode
+                                      ? StudioV35Engines.convertBufferToGrayscaleLuminance(baseBuf)
+                                      : baseBuf;
+                                })(),
+                                compositedImage: (c.isComparingBefore || c.valueCheckMode)
                                     ? null
                                     : _compositedSlot.image,
                                 referenceUnderlay:
@@ -473,6 +478,78 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
             ),
           ),
         ),
+
+        // Badge Flutuante Value Check / Desafio Retrô (v3.5.0)
+        if (c.valueCheckMode ||
+            c.retroConsoleProfile != MobileRetroConsoleProfile.none)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: Builder(
+              builder: (_) {
+                final retro = c.retroConsoleProfile != MobileRetroConsoleProfile.none
+                    ? c.evaluateRetroConsoleStatus()
+                    : null;
+                return Wrap(
+                  spacing: 6,
+                  children: [
+                    if (c.valueCheckMode)
+                      InkWell(
+                        key: const Key('mobile-value-check-hud'),
+                        onTap: c.toggleValueCheckMode,
+                        borderRadius: BorderRadius.circular(99),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: t.bgHud,
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(color: t.accent),
+                          ),
+                          child: Text(
+                            c.tr('Value Check (P&B)', 'Value Check (B&W)'),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: t.accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (retro != null && retro.profile.maxColors > 0)
+                      InkWell(
+                        key: const Key('mobile-retro-console-hud'),
+                        onTap: retro.exceeded
+                            ? () => c.quantizeActiveCel(
+                                  maxColors: retro.profile.maxColors,
+                                )
+                            : null,
+                        borderRadius: BorderRadius.circular(99),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: t.bgHud,
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: retro.exceeded ? t.danger : t.success,
+                            ),
+                          ),
+                          child: Text(
+                            '${retro.profile.shortLabel} · ${retro.uniqueColors}/${retro.profile.maxColors}${retro.exceeded ? ' ! (${c.tr('Quantizar', 'Quantize')})' : ' ✓'}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: retro.exceeded ? t.danger : t.success,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
 
         // Lupa de Dedo (Finger Loupe) — amplia 9×9 pixels ao redor do toque em tempo real
         if (c.showFingerLoupe && _loupePixel != null && !_isMultiTouchPinching)

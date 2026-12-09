@@ -69,6 +69,8 @@ export const AssistantPanel: React.FC = () => {
   const rotateActiveRotSprite = useEditorStore((s) => s.rotateActiveRotSprite);
   const scaleActiveRegion = useEditorStore((s) => s.scaleActiveRegion);
   const applyQuickFinishFilter = useEditorStore((s) => s.applyQuickFinishFilter);
+  const applySelectiveOutlineToActive = useEditorStore((s) => s.applySelectiveOutlineToActive);
+  const applyCombatFxPreset = useEditorStore((s) => s.applyCombatFxPreset);
   const cleanActiveOrphansAndJaggies = useEditorStore((s) => s.cleanActiveOrphansAndJaggies);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
@@ -436,6 +438,20 @@ export const AssistantPanel: React.FC = () => {
 
           <button
             type="button"
+            className="pf-mini-btn pf-mini-btn--active"
+            style={{ padding: '4px 8px', fontSize: '10.5px', width: '100%' }}
+            onClick={() => applySelectiveOutlineToActive()}
+            data-testid="filter-selout-btn"
+            title={tr(
+              'Contorno Colorido Inteligente (Selout): borda escura com Hue-Shifting adaptada a cada cor vizinha',
+              'Smart Colored Outline (Selout): hue-shifted dark outline matching each neighbor color'
+            )}
+          >
+            {tr('Contorno Colorido Inteligente (Selout)', 'Smart Colored Outline (Selout)')}
+          </button>
+
+          <button
+            type="button"
             className="pf-btn pf-btn--primary"
             style={{ padding: '4px 8px', fontSize: '10.5px', width: '100%' }}
             onClick={() => cleanActiveOrphansAndJaggies()}
@@ -588,6 +604,55 @@ export const AssistantPanel: React.FC = () => {
             <GitCompare size={12} />
             <span>{tr('Diferença', 'Diff View')}</span>
           </button>
+        </div>
+
+        <div
+          style={{
+            marginTop: '4px',
+            paddingTop: '6px',
+            borderTop: '1px solid var(--pf-border-subtle)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '4px',
+          }}
+        >
+          <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--pf-text-secondary)' }}>
+            {tr('Efeitos de Combate FX (1 Clique → Timeline)', 'Combat FX Presets (1 Click → Timeline)')}
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyCombatFxPreset('hit_flash')}
+              data-testid="combat-fx-hit-flash-btn"
+            >
+              {tr('⚡ Hit-Flash', '⚡ Hit-Flash')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyCombatFxPreset('dash_afterimage')}
+              data-testid="combat-fx-dash-btn"
+            >
+              {tr('💨 Rastro Dash', '💨 Dash Trail')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyCombatFxPreset('impact_shake')}
+              data-testid="combat-fx-shake-btn"
+            >
+              {tr('💥 Tremor Shake', '💥 Impact Shake')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => applyCombatFxPreset('sword_smear')}
+              data-testid="combat-fx-smear-btn"
+            >
+              {tr('⚔️ Arco Smear', '⚔️ Sword Smear')}
+            </button>
+          </div>
         </div>
 
         {stabilityReport && (
