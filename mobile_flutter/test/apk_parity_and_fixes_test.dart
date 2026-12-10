@@ -10,6 +10,7 @@ import 'package:pixelforge_mobile/core/pro_tools.dart';
 import 'package:pixelforge_mobile/core/reference_auto_draw.dart';
 import 'package:pixelforge_mobile/core/studio_v33_engines.dart';
 import 'package:pixelforge_mobile/core/studio_v35_engines.dart';
+import 'package:pixelforge_mobile/core/studio_v36_engines.dart';
 import 'package:pixelforge_mobile/main.dart';
 import 'package:pixelforge_mobile/state/editor_controller.dart';
 import 'package:pixelforge_mobile/theme/studio_theme.dart';
@@ -1177,8 +1178,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(ctrl.valueCheckMode, isTrue);
 
-      // 13. Biblioteca de Carimbos 16-Bit v3.5.1 (8 sprites ricos + Seletor Visual Bottom Sheet)
-      expect(kBuiltinStampLibrary.length, equals(8));
+      // 13. Biblioteca de Carimbos 16-Bit v3.5.1 / v3.6.0 (12 sprites ricos + Seletor Visual Bottom Sheet)
+      expect(kBuiltinStampLibrary.length, equals(12));
       for (final preset in kBuiltinStampLibrary) {
         final w = preset.pattern.first.length;
         expect(w, greaterThanOrEqualTo(13));
@@ -1210,6 +1211,94 @@ void main() {
       await tester.tap(find.byKey(const Key('mobile-stamp-item-potion')));
       await tester.pumpAndSettle();
       expect(ctrl.activeBuiltinStampId, equals('potion'));
+    });
+
+    testWidgets(
+        'Pacote Completo v3.6.0 Mobile: Live Outline, Color Eraser, Transform/Salvar Carimbo, Shear/Squash, Grades Perspectiva, Clima VFX, Showcase Card, Modo Zen, Harmonia+Misturador, Inspetor Cores e Daltonismo',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final ctrl = EditorController();
+      ctrl.createNewProject(name: 'Teste_v360_Mobile', newWidth: 16, newHeight: 16);
+      const red = RGBA(240, 50, 60);
+      const dark = RGBA(20, 20, 35);
+
+      // 1. Live Outline & Color Eraser
+      ctrl.setActiveTool(MobileToolId.pencil);
+      ctrl.setBrushSize(1);
+      ctrl.setPrimaryColor(red);
+      ctrl.setSecondaryColor(dark);
+      ctrl.setBrushInkMode(MobileBrushInkMode.liveOutline);
+      ctrl.beginStroke(8, 8);
+      ctrl.endStroke();
+      expect(ctrl.compositedFrameBuffer.getPixel(8, 8), equals(red));
+      expect(ctrl.compositedFrameBuffer.getPixel(7, 8), equals(dark));
+
+      ctrl.setBrushInkMode(MobileBrushInkMode.colorEraser);
+      ctrl.beginStroke(8, 8);
+      ctrl.endStroke();
+      ctrl.beginStroke(7, 8);
+      ctrl.endStroke();
+      ctrl.setBrushInkMode(MobileBrushInkMode.normal);
+      expect(ctrl.compositedFrameBuffer.getPixel(8, 8).a, equals(0));
+      expect(ctrl.compositedFrameBuffer.getPixel(7, 8), equals(dark));
+
+      // 2. Transformar & Salvar Carimbo
+      ctrl.selectBuiltinStamp('heart');
+      final ow = ctrl.customBrushBuffer!.width;
+      final oh = ctrl.customBrushBuffer!.height;
+      expect(ctrl.transformCustomBrush(MobileCustomBrushTransform.rotate90), isTrue);
+      expect(ctrl.customBrushBuffer!.width, equals(oh));
+      expect(ctrl.customBrushBuffer!.height, equals(ow));
+      final saved = ctrl.saveCurrentCustomBrushToLibrary(name: 'Meu Heart');
+      expect(saved, isNotNull);
+      expect(ctrl.selectSavedCustomStamp(saved!.id), isTrue);
+      ctrl.clearCustomBrush();
+
+      // 3. Shear & Squash/Stretch
+      expect(ctrl.squashStretchActiveRegion(120, 80), isTrue);
+      expect(ctrl.shearActiveRegion(25, 0), isTrue);
+
+      // 4. Grades & Perspectiva + 10. Daltonismo
+      ctrl.cycleTileGridOverlaySize();
+      expect(ctrl.tileGridOverlaySize, equals(8));
+      ctrl.toggleRuleOfThirds();
+      expect(ctrl.showRuleOfThirds, isTrue);
+      ctrl.cyclePerspectiveGuide();
+      expect(ctrl.perspectiveGuide, equals(MobilePerspectiveGuide.onePoint));
+      ctrl.cycleColorBlindnessMode();
+      expect(ctrl.colorBlindnessMode, equals(MobileColorBlindnessMode.protanopia));
+
+      // 5. Clima VFX
+      final vfx = ctrl.generateAmbientVfxLayer(MobileAmbientVfxPreset.rain);
+      expect(vfx.ok, isTrue);
+      expect(vfx.framesCount, greaterThanOrEqualTo(6));
+
+      // 6. Showcase Card PNG
+      final card = ctrl.exportShowcaseCardPng();
+      expect(card.width, equals(540));
+      expect(card.height, equals(380));
+      expect(card.pngBytes.length, greaterThan(200));
+
+      // 8. Harmonia + Misturador + 9. Inspetor Cores Usadas
+      final harm = ctrl.generateHarmonyPalettePreset(MobileColorHarmonyMode.triadic);
+      expect(harm.colors.length, equals(8));
+      expect(
+        StudioV36Engines.mixColorsRgb(const RGBA(200, 0, 0), const RGBA(0, 0, 200), 0.5),
+        equals(const RGBA(100, 0, 100)),
+      );
+      final used = ctrl.getUsedCanvasColors();
+      expect(used, isNotEmpty);
+
+      // 7. Modo Zen na UI Mobile
+      await _pumpPastSplash(tester, ctrl);
+      ctrl.toggleZenMode();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mobile-zen-exit-btn')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('mobile-zen-exit-btn')));
+      await tester.pumpAndSettle();
+      expect(ctrl.zenMode, isFalse);
     });
   });
 }

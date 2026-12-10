@@ -335,6 +335,21 @@ input[type='checkbox']:checked::before {
   color: var(--pf-text-primary);
 }
 
+.pf-workspace[data-zen='true'] {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.pf-workspace[data-zen='true'] .pf-topbar,
+.pf-workspace[data-zen='true'] .pf-right-dock,
+.pf-workspace[data-zen='true'] .pf-timeline,
+.pf-workspace[data-zen='true'] .pf-statusbar {
+  display: none !important;
+}
+
+.pf-workspace[data-zen='true'] .pf-workspace__main {
+  grid-template-columns: 124px minmax(0, 1fr);
+}
+
 /* ==========================================================================
    TOP MENU BAR
    ========================================================================== */

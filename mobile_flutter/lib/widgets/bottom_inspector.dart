@@ -838,6 +838,40 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                 onTap: () => _showMobileHslDialog(context),
               ),
               const SizedBox(width: 4),
+              for (final ratio in [0.25, 0.5, 0.75]) ...[
+                Builder(builder: (_) {
+                  final mixed = StudioV36Engines.mixColorsRgb(c.primaryColor, c.secondaryColor, ratio);
+                  return InkWell(
+                    key: Key('btn-mobile-mixer-${(ratio * 100).round()}'),
+                    onTap: () => c.setPrimaryColor(mixed),
+                    borderRadius: BorderRadius.circular(5),
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      margin: const EdgeInsets.only(right: 3),
+                      decoration: BoxDecoration(
+                        color: mixed.toColor(),
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(color: t.border),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+              _actionChip(
+                key: const Key('btn-mobile-harmony-compl'),
+                label: c.tr('Harmonia', 'Harmony'),
+                icon: Icons.auto_awesome,
+                onTap: () => c.generateHarmonyPalettePreset(MobileColorHarmonyMode.complementary),
+              ),
+              const SizedBox(width: 4),
+              _actionChip(
+                key: const Key('btn-mobile-used-colors'),
+                label: c.tr('Cores Usadas', 'Used Colors'),
+                icon: Icons.analytics_outlined,
+                onTap: () => _showMobileUsedColorsDialog(context),
+              ),
+              const SizedBox(width: 4),
               _actionChip(
                 key: const Key('btn-mobile-replace-scope'),
                 label: switch (_replaceScope) {
@@ -1219,6 +1253,40 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   icon: Icons.gesture,
                   onTap: () => c.applyCombatFxPreset(MobileCombatFxPreset.swordSmear),
                 ),
+                const SizedBox(width: 6),
+                Text(
+                  c.tr('Clima VFX:', 'Weather VFX:'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: t.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                _actionChip(
+                  key: const Key('btn-mobile-vfx-rain'),
+                  label: c.tr('🌧️ Chuva', '🌧️ Rain'),
+                  icon: Icons.water_drop_outlined,
+                  onTap: () => c.generateAmbientVfxLayer(MobileAmbientVfxPreset.rain),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-vfx-snow'),
+                  label: c.tr('❄️ Neve', '❄️ Snow'),
+                  icon: Icons.ac_unit,
+                  onTap: () => c.generateAmbientVfxLayer(MobileAmbientVfxPreset.snow),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-vfx-dust'),
+                  label: c.tr('✨ Poeira', '✨ Dust'),
+                  icon: Icons.auto_awesome,
+                  onTap: () => c.generateAmbientVfxLayer(MobileAmbientVfxPreset.magicDust),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-vfx-wave'),
+                  label: c.tr('🌊 Onda', '🌊 Wave'),
+                  icon: Icons.waves,
+                  onTap: () => c.generateAmbientVfxLayer(MobileAmbientVfxPreset.waterWave),
+                ),
               ],
             ),
           ),
@@ -1260,6 +1328,24 @@ extension _BottomInspectorExt on _PixelForgeMobileHomeState {
                   label: c.tr('Escala 125%', 'Scale 125%'),
                   icon: Icons.zoom_out_map,
                   onTap: () => c.scaleActiveRegion(125),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-squash'),
+                  label: 'Squash 120×80',
+                  icon: Icons.compress,
+                  onTap: () => c.squashStretchActiveRegion(120, 80),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-stretch'),
+                  label: 'Stretch 80×125',
+                  icon: Icons.expand,
+                  onTap: () => c.squashStretchActiveRegion(80, 125),
+                ),
+                _actionChip(
+                  key: const Key('btn-mobile-shear-pos'),
+                  label: c.tr('Inclinar +25%', 'Shear +25%'),
+                  icon: Icons.transform,
+                  onTap: () => c.shearActiveRegion(25, 0),
                 ),
                 _actionChip(
                   key: const Key('btn-mobile-filter-shadow'),

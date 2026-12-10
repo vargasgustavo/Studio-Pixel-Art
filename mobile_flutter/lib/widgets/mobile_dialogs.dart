@@ -334,6 +334,64 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                     },
                   ),
                   buildOptionTile(
+                    key: const Key('btn-mobile-zen-mode'),
+                    icon: Icons.fullscreen,
+                    title: c.tr('Modo Foco / Tela Zen', 'Zen Focus Mode'),
+                    subtitle: c.tr(
+                      'Esconde painéis para desenhar com ~95% da tela livre',
+                      'Hide panels to draw with ~95% full-screen canvas',
+                    ),
+                    toggleValue: c.zenMode,
+                    onTap: () {
+                      c.toggleZenMode();
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-tile-grid'),
+                    icon: Icons.grid_goldenratio,
+                    title:
+                        '${c.tr('Grade de Tiles', 'Tile Grid')}: ${c.tileGridOverlaySize == 0 ? c.tr('Desl.', 'Off') : '${c.tileGridOverlaySize}×${c.tileGridOverlaySize}'}',
+                    subtitle: c.tr(
+                      'Alternar subdivisão 8×8 / 16×16 / 32×32',
+                      'Cycle 8×8 / 16×16 / 32×32 subdivision',
+                    ),
+                    onTap: c.cycleTileGridOverlaySize,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-rule-thirds'),
+                    icon: Icons.grid_3x3,
+                    title: c.tr('Regra dos Terços', 'Rule of Thirds'),
+                    subtitle: c.tr(
+                      'Linhas guia de composição artística no canvas',
+                      'Artistic composition guide lines on canvas',
+                    ),
+                    toggleValue: c.showRuleOfThirds,
+                    onTap: c.toggleRuleOfThirds,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-perspective'),
+                    icon: Icons.architecture,
+                    title:
+                        '${c.tr('Perspectiva', 'Perspective')}: ${c.perspectiveGuide.name}',
+                    subtitle: c.tr(
+                      'Alternar Desligado / 1 Ponto / 2 Pontos de fuga',
+                      'Cycle Off / 1-Point / 2-Point perspective',
+                    ),
+                    onTap: c.cyclePerspectiveGuide,
+                  ),
+                  buildOptionTile(
+                    key: const Key('btn-mobile-color-blindness'),
+                    icon: Icons.visibility_outlined,
+                    title:
+                        '${c.tr('Daltonismo', 'Color Blindness')}: ${c.colorBlindnessMode.name}',
+                    subtitle: c.tr(
+                      'Simular Protanopia / Deuteranopia / Tritanopia',
+                      'Simulate Protanopia / Deuteranopia / Tritanopia',
+                    ),
+                    onTap: c.cycleColorBlindnessMode,
+                  ),
+                  buildOptionTile(
                     key: const Key('btn-mobile-locale'),
                     icon: Icons.translate_rounded,
                     title: c.tr(
@@ -660,7 +718,83 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
     );
   }
 
+  Future<void> _showMobileUsedColorsDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final used = c.getUsedCanvasColors();
+          return AlertDialog(
+            key: const Key('mobile-used-colors-dialog'),
+            title: Text(
+              '${c.tr('Cores Usadas no Canvas', 'Used Canvas Colors')} (${used.length})',
+              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+            ),
+            content: SizedBox(
+              width: math.min(380.0, MediaQuery.sizeOf(ctx).width * 0.86),
+              child: used.isEmpty
+                  ? Text(c.tr('Nenhuma cor pintada ainda.', 'No colors painted yet.'))
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: used.length,
+                        itemBuilder: (_, idx) {
+                          final item = used[idx];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: item.rgba.toColor(),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(color: t.border),
+                              ),
+                            ),
+                            title: Text('${item.hex} · ${item.percent}% (${item.count}px)',
+                                style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton(
+                                  onPressed: () {
+                                    c.setPrimaryColor(item.rgba);
+                                    Navigator.of(ctx).pop();
+                                  },
+                                  child: Text(c.tr('Usar', 'Pick'),
+                                      style: const TextStyle(fontSize: 10.5)),
+                                ),
+                                TextButton(
+                                  onPressed: () {
+                                    c.mergeUsedColorWithNearest(item.rgba);
+                                    setDialogState(() {});
+                                  },
+                                  child: Text(c.tr('Mesclar', 'Merge'),
+                                      style: const TextStyle(fontSize: 10.5)),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(c.tr('Fechar', 'Close')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showMobileStampPickerSheet(BuildContext context) async {
+    String selectedCat = 'all';
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: t.bgPanel,
@@ -669,7 +803,12 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final previews = kBuiltinStampLibrary.map((st) {
+          final filteredBuiltins = selectedCat == 'all'
+              ? kBuiltinStampLibrary
+              : kBuiltinStampLibrary
+                  .where((s) => s.category.name == selectedCat)
+                  .toList();
+          final previews = filteredBuiltins.map((st) {
             final buf = StudioV35Engines.renderBuiltinStampBuffer(
               st.id,
               c.primaryColor,
@@ -685,7 +824,7 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
           }).toList();
 
           return SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -722,99 +861,174 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  GridView.builder(
-                    key: const Key('mobile-stamp-picker-grid'),
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
-                      childAspectRatio: 0.86,
-                    ),
-                    itemCount: previews.length,
-                    itemBuilder: (_, idx) {
-                      final item = previews[idx];
-                      final selected = c.hasCustomBrush &&
-                          c.activeBuiltinStampId == item.preset.id;
-                      return InkWell(
-                        key: Key('mobile-stamp-item-${item.preset.id}'),
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () {
-                          if (selected) {
-                            c.clearCustomBrush();
-                          } else {
-                            c.selectBuiltinStamp(item.preset.id);
-                          }
-                          Navigator.of(ctx).pop();
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: selected ? t.accentSoft : t.bgElevated,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: selected ? t.accent : t.border,
-                              width: selected ? 1.8 : 1,
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 5,
+                    children: [
+                      for (final cat in [
+                        ('all', c.tr('Todos (12)', 'All (12)')),
+                        ('rpg', 'RPG'),
+                        ('nature', c.tr('Natureza', 'Nature')),
+                        ('ui', 'UI'),
+                        ('saved', '★ ${c.savedCustomStamps.length}'),
+                      ])
+                        ChoiceChip(
+                          label: Text(cat.$2, style: const TextStyle(fontSize: 10)),
+                          selected: selectedCat == cat.$1,
+                          onSelected: (_) => setSheetState(() => selectedCat = cat.$1),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (selectedCat == 'saved')
+                    c.savedCustomStamps.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              c.tr('Salve qualquer carimbo ativo tocando em "★ Salvar" abaixo.', 'Save any active stamp tapping "★ Save" below.'),
+                              style: TextStyle(fontSize: 11, color: t.textSecondary),
+                            ),
+                          )
+                        : GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 4,
+                              crossAxisSpacing: 8,
+                              mainAxisSpacing: 8,
+                              childAspectRatio: 0.86,
+                            ),
+                            itemCount: c.savedCustomStamps.length,
+                            itemBuilder: (_, idx) {
+                              final sv = c.savedCustomStamps[idx];
+                              final png = PngSpritesheetExporter.encodePngRgba(sv.buffer, scale: 2);
+                              return InkWell(
+                                onTap: () {
+                                  c.selectSavedCustomStamp(sv.id);
+                                  Navigator.of(ctx).pop();
+                                },
+                                onLongPress: () {
+                                  c.deleteSavedCustomStamp(sv.id);
+                                  setSheetState(() {});
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: t.bgElevated,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: t.border),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                        child: Image.memory(png, filterQuality: FilterQuality.none),
+                                      ),
+                                      Text(sv.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9)),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                  else
+                    GridView.builder(
+                      key: const Key('mobile-stamp-picker-grid'),
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        childAspectRatio: 0.86,
+                      ),
+                      itemCount: previews.length,
+                      itemBuilder: (_, idx) {
+                        final item = previews[idx];
+                        final selected = c.hasCustomBrush &&
+                            c.activeBuiltinStampId == item.preset.id;
+                        return InkWell(
+                          key: Key('mobile-stamp-item-${item.preset.id}'),
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () {
+                            if (selected) {
+                              c.clearCustomBrush();
+                            } else {
+                              c.selectBuiltinStamp(item.preset.id);
+                            }
+                            Navigator.of(ctx).pop();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: selected ? t.accentSoft : t.bgElevated,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected ? t.accent : t.border,
+                                width: selected ? 1.8 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: Image.memory(
+                                    item.png,
+                                    filterQuality: FilterQuality.none,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  c.tr(item.preset.labelPt, item.preset.labelEn),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: selected ? t.accent : t.textPrimary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Image.memory(
-                                  item.png,
-                                  filterQuality: FilterQuality.none,
-                                  fit: BoxFit.contain,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                c.tr(item.preset.labelPt, item.preset.labelEn),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: selected ? t.accent : t.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
                   const SizedBox(height: 10),
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(ctx).pop();
-                            c.captureSelectionAsCustomBrush();
-                          },
-                          icon: const Icon(Icons.crop, size: 15),
-                          label: Text(
-                            c.tr('Capturar Seleção', 'Capture Selection'),
-                            style: const TextStyle(fontSize: 11),
-                          ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          c.captureSelectionAsCustomBrush();
+                        },
+                        icon: const Icon(Icons.crop, size: 15),
+                        label: Text(
+                          c.tr('Capturar Seleção', 'Capture Selection'),
+                          style: const TextStyle(fontSize: 11),
                         ),
                       ),
                       if (c.hasCustomBrush) ...[
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () {
-                              c.clearCustomBrush();
-                              Navigator.of(ctx).pop();
-                            },
-                            icon: const Icon(Icons.edit_outlined, size: 15),
-                            label: Text(
-                              c.tr('Voltar ao Lápis', 'Back to Pencil'),
-                              style: const TextStyle(fontSize: 11),
-                            ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            c.saveCurrentCustomBrushToLibrary();
+                            setSheetState(() {});
+                          },
+                          icon: const Icon(Icons.star_border, size: 15),
+                          label: Text(c.tr('★ Salvar', '★ Save'),
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () {
+                            c.clearCustomBrush();
+                            Navigator.of(ctx).pop();
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 15),
+                          label: Text(
+                            c.tr('Voltar ao Lápis', 'Back to Pencil'),
+                            style: const TextStyle(fontSize: 11),
                           ),
                         ),
                       ],
@@ -2039,6 +2253,28 @@ extension _MobileDialogsExt on _PixelForgeMobileHomeState {
                                 bytes: bytes,
                                 clipboardFallbackText: base64Encode(bytes),
                                 successLabel: 'Normal Map 2D PNG',
+                              );
+                              setDialogState(() {
+                                exportFeedback = msg;
+                                feedbackIsError = msg.startsWith('Erro');
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            key: const Key('btn-mobile-export-showcase-card'),
+                            avatar: const Icon(Icons.badge_outlined, size: 15),
+                            label: Text(
+                              c.tr('Ficha Showcase PNG', 'Showcase Card PNG'),
+                              style: const TextStyle(fontSize: 10.5),
+                            ),
+                            onPressed: () async {
+                              final card = c.exportShowcaseCardPng();
+                              final msg = await _saveOrFallbackExport(
+                                suggestedName: '${slug}_Showcase_Card.png',
+                                mimeType: 'image/png',
+                                bytes: card.pngBytes,
+                                clipboardFallbackText: base64Encode(card.pngBytes),
+                                successLabel: 'Ficha Showcase (${card.width}×${card.height}px)',
                               );
                               setDialogState(() {
                                 exportFeedback = msg;

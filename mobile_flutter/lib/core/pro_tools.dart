@@ -13,6 +13,8 @@ enum MobileBrushInkMode {
   dither25,
   dither75,
   spray,
+  liveOutline,
+  colorEraser,
 }
 
 enum MobileGradientMode { linear, radial }

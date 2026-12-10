@@ -6,6 +6,7 @@ import {
 } from '../../core/commands/commandHistory';
 import {
   captureDocumentSnapshot,
+  compositeFrameLayers,
   createSpriteDocument,
   getOrCreateCel,
   rotateSpriteDocument90,
@@ -75,6 +76,22 @@ import {
   RETRO_CONSOLE_PROFILES,
   rotateBufferAroundPivot,
 } from '../../core/raster/studioV35Engines';
+import {
+  analyzeUsedCanvasColors,
+  buildShowcaseCardPng,
+  decodeBase64ToPixelBuffer,
+  encodePixelBufferToBase64,
+  eraseMatchingColorPoint,
+  findNearestOtherColor,
+  generateAmbientVfxFrames,
+  generateHarmonyPalette,
+  paintLiveOutlinePoint,
+  persistSavedStampsToStorage,
+  shearPixelBufferRegion,
+  squashStretchPixelBufferRegion,
+  transformCustomBrushBuffer,
+  type SavedCustomStamp,
+} from '../../core/raster/studioV36Engines';
 import {
   applyAutoOutline,
   computeSymmetryPoints,
@@ -168,6 +185,21 @@ export type DrawingToolsActions = Pick<
   | 'exportSpriteSvg'
   | 'exportSpriteCss'
   | 'exportSpriteCode'
+  | 'toggleZenMode'
+  | 'setTileGridOverlaySize'
+  | 'toggleRuleOfThirds'
+  | 'setPerspectiveGuideMode'
+  | 'setColorBlindnessMode'
+  | 'transformCustomBrush'
+  | 'saveCurrentCustomBrushToLibrary'
+  | 'selectSavedCustomStamp'
+  | 'deleteSavedCustomStamp'
+  | 'shearActiveRegion'
+  | 'squashStretchActiveRegion'
+  | 'generateAmbientVfxLayer'
+  | 'exportShowcaseCardPng'
+  | 'generateHarmonyPalettePreset'
+  | 'mergeUsedColorWithNearest'
   | 'setPixelTextOptions'
   | 'stampPixelTextAt'
   | 'rotateActiveRotSprite'
@@ -453,6 +485,8 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
       dither_25: 'Pincel Dither 25% (Bayer 4×4)',
       dither_75: 'Pincel Dither 75% (Bayer 4×4)',
       spray: 'Spray / Aerógrafo (Texturas)',
+      live_outline: 'Contorno ao Vivo (Primária + Borda Secundária)',
+      color_eraser: 'Borracha por Cor (Apaga só Cor Primária)',
     };
     set({
       brushInkMode: mode,
@@ -2193,6 +2227,52 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
           }
           return acc;
         }
+        if (state.activeTool === 'pencil' && state.brushInkMode === 'live_outline') {
+          const pts = computeSymmetryPoints(
+            cx,
+            cy,
+            activeCel.buffer.width,
+            activeCel.buffer.height,
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
+          );
+          const outlineCol = button === 'secondary' ? state.primaryColor : state.secondaryColor;
+          let acc: DirtyRect | null = null;
+          for (const pt of pts) {
+            acc = mergeDirtyRects(
+              acc,
+              paintLiveOutlinePoint(activeCel.buffer, pt.x, pt.y, state.brushSize, targetColor, outlineCol)
+            );
+          }
+          return acc;
+        }
+        if (state.activeTool === 'pencil' && state.brushInkMode === 'color_eraser') {
+          const pts = computeSymmetryPoints(
+            cx,
+            cy,
+            activeCel.buffer.width,
+            activeCel.buffer.height,
+            state.symmetryMode,
+            state.symmetryAxisX,
+            state.symmetryAxisY
+          );
+          let acc: DirtyRect | null = null;
+          for (const pt of pts) {
+            acc = mergeDirtyRects(
+              acc,
+              eraseMatchingColorPoint(
+                activeCel.buffer,
+                pt.x,
+                pt.y,
+                state.brushSize,
+                state.primaryColor,
+                state.fillTolerance
+              )
+            );
+          }
+          return acc;
+        }
         return paintSymmetricalPoint(
           activeCel.buffer,
           cx,
@@ -2440,6 +2520,25 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
                 if (!isWithinBounds(activeCel.buffer, spt.x, spt.y)) continue;
                 dirty = mergeDirtyRects(dirty, setPixel(activeCel.buffer, spt.x, spt.y, targetColor));
               }
+            } else if (state.brushInkMode === 'live_outline') {
+              const outlineCol =
+                state.activePointerButton === 'secondary' ? state.primaryColor : state.secondaryColor;
+              dirty = mergeDirtyRects(
+                dirty,
+                paintLiveOutlinePoint(activeCel.buffer, pt.x, pt.y, state.brushSize, targetColor, outlineCol)
+              );
+            } else if (state.brushInkMode === 'color_eraser') {
+              dirty = mergeDirtyRects(
+                dirty,
+                eraseMatchingColorPoint(
+                  activeCel.buffer,
+                  pt.x,
+                  pt.y,
+                  state.brushSize,
+                  state.primaryColor,
+                  state.fillTolerance
+                )
+              );
             }
           }
         }
@@ -3204,5 +3303,320 @@ export const createDrawingToolsSlice: EditorSliceCreator<DrawingToolsActions> = 
     const code = exportSpriteToCode(editorRuntime.compositedFrameBuffer, format, state.projectName);
     set({ statusMessage: `Código ${format.toUpperCase()} gerado (${code.length} chars)!` });
     return code;
+  },
+
+  // --- Pacote Completo v3.6.0 ---
+  toggleZenMode: () =>
+    set((prev) => ({
+      zenMode: !prev.zenMode,
+      statusMessage: !prev.zenMode
+        ? 'Modo Foco (Tela Zen) ATIVO — pressione F11 ou clique em Sair para restaurar os painéis.'
+        : 'Modo Foco desativado — painéis restaurados.',
+    })),
+
+  setTileGridOverlaySize: (size) =>
+    set({
+      tileGridOverlaySize: size,
+      statusMessage:
+        size === 0
+          ? 'Grade de subdivisão de tiles desativada.'
+          : `Grade de subdivisão ${size}×${size}px ativada.`,
+    }),
+
+  toggleRuleOfThirds: () =>
+    set((prev) => ({
+      showRuleOfThirds: !prev.showRuleOfThirds,
+      statusMessage: !prev.showRuleOfThirds
+        ? 'Guia Regra dos Terços ativada.'
+        : 'Guia Regra dos Terços ocultada.',
+    })),
+
+  setPerspectiveGuideMode: (mode) =>
+    set({
+      perspectiveGuideMode: mode,
+      statusMessage:
+        mode === 'none'
+          ? 'Guia de perspectiva desativada.'
+          : mode === 'one_point'
+            ? 'Guia de Perspectiva (1 Ponto de Fuga) ativada.'
+            : 'Guia de Perspectiva (2 Pontos de Fuga) ativada.',
+    }),
+
+  setColorBlindnessMode: (mode) =>
+    set({
+      colorBlindnessMode: mode,
+      statusMessage:
+        mode === 'none'
+          ? 'Simulador de daltonismo desativado (cores originais).'
+          : `Simulador de daltonismo ativo: ${mode.toUpperCase()}.`,
+    }),
+
+  transformCustomBrush: (action) => {
+    if (!editorRuntime.customBrushBuffer) return false;
+    const next = transformCustomBrushBuffer(editorRuntime.customBrushBuffer, action);
+    editorRuntime.customBrushBuffer = next;
+    set({
+      hasCustomBrush: true,
+      customBrushSize: { width: next.width, height: next.height },
+      statusMessage: `Carimbo transformado (${action} → ${next.width}×${next.height}px)!`,
+    });
+    return true;
+  },
+
+  saveCurrentCustomBrushToLibrary: (name) => {
+    const buf = editorRuntime.customBrushBuffer;
+    if (!buf) {
+      set({ statusMessage: 'Ative ou capture um carimbo antes de salvar na biblioteca.' });
+      return null;
+    }
+    const stamp: SavedCustomStamp = {
+      id: `saved-stamp-${Date.now()}`,
+      name: (name?.trim() || `Carimbo ${get().savedCustomStamps.length + 1}`).slice(0, 24),
+      width: buf.width,
+      height: buf.height,
+      rgbaBase64: encodePixelBufferToBase64(buf),
+    };
+    const next = [stamp, ...get().savedCustomStamps].slice(0, 16);
+    persistSavedStampsToStorage(next);
+    set({
+      savedCustomStamps: next,
+      statusMessage: `Carimbo "${stamp.name}" salvo em Meus Carimbos!`,
+    });
+    return stamp;
+  },
+
+  selectSavedCustomStamp: (stampId) => {
+    const found = get().savedCustomStamps.find((s) => s.id === stampId);
+    if (!found) return false;
+    const buf = decodeBase64ToPixelBuffer(found.width, found.height, found.rgbaBase64);
+    editorRuntime.customBrushBuffer = buf;
+    set({
+      activeTool: 'pencil',
+      hasCustomBrush: true,
+      activeBuiltinStampId: found.id,
+      customBrushSize: { width: buf.width, height: buf.height },
+      statusMessage: `Carimbo salvo "${found.name}" (${buf.width}×${buf.height}px) ativo!`,
+    });
+    return true;
+  },
+
+  deleteSavedCustomStamp: (stampId) => {
+    const next = get().savedCustomStamps.filter((s) => s.id !== stampId);
+    persistSavedStampsToStorage(next);
+    set({
+      savedCustomStamps: next,
+      statusMessage: 'Carimbo removido de Meus Carimbos.',
+    });
+  },
+
+  shearActiveRegion: (shearXPercent, shearYPercent) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return false;
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = shearPixelBufferRegion(
+      activeCel.buffer,
+      shearXPercent,
+      shearYPercent,
+      state.selectionRect
+    );
+    if (!dirty) return false;
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'ShearRegionCommand',
+        label: `Inclinar (${shearXPercent}%, ${shearYPercent}%)`,
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Inclinação (${shearXPercent}% X / ${shearYPercent}% Y) aplicada!`,
+    }));
+    return true;
+  },
+
+  squashStretchActiveRegion: (scaleXPercent, scaleYPercent) => {
+    const state = get();
+    const activeLayer = editorRuntime.currentDocument.layers.find((l) => l.id === state.activeLayerId);
+    if (!activeLayer || activeLayer.locked) return false;
+    const activeCel = getOrCreateCel(editorRuntime.currentDocument, state.activeLayerId, state.activeFrameId);
+    const beforeClone = clonePixelBuffer(activeCel.buffer);
+    const dirty = squashStretchPixelBufferRegion(
+      activeCel.buffer,
+      scaleXPercent,
+      scaleYPercent,
+      state.selectionRect
+    );
+    if (!dirty) return false;
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createRasterPatchCommand({
+        type: 'SquashStretchCommand',
+        label: `Squash/Stretch (${scaleXPercent}%×${scaleYPercent}%)`,
+        layerId: state.activeLayerId,
+        frameId: state.activeFrameId,
+        patch: {
+          rect: dirty,
+          before: extractSubBuffer(beforeClone, dirty),
+          after: extractSubBuffer(activeCel.buffer, dirty),
+        },
+      })
+    );
+    syncLinkedLayerAcrossFrames(state.activeLayerId, state.activeFrameId);
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      isDirty: true,
+      lastDirtyRect: dirty,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `Squash & Stretch (${scaleXPercent}% × ${scaleYPercent}%) aplicado!`,
+    }));
+    return true;
+  },
+
+  generateAmbientVfxLayer: (preset) => {
+    const state = get();
+    const doc = editorRuntime.currentDocument;
+    const beforeSnap = captureDocumentSnapshot(doc, state.activeLayerId, state.activeFrameId);
+    const activeCel = getOrCreateCel(doc, state.activeLayerId, state.activeFrameId);
+    const fxFrames = generateAmbientVfxFrames(
+      doc.width,
+      doc.height,
+      preset,
+      state.primaryColor,
+      preset === 'water_wave' ? activeCel.buffer : null,
+      6
+    );
+    if (fxFrames.length === 0) return { ok: false, framesCount: 0 };
+
+    // Garante pelo menos fxFrames.length quadros na timeline
+    while (doc.frames.length < fxFrames.length) {
+      const prevF = doc.frames[doc.frames.length - 1]!;
+      const newFid = `frame-vfx-${Date.now()}-${doc.frames.length}`;
+      doc.frames.push({
+        id: newFid,
+        index: doc.frames.length,
+        durationMs: fxFrames[doc.frames.length]?.durationMs ?? 100,
+      });
+      // Copia conteúdo das camadas existentes para o novo frame
+      for (const l of doc.layers) {
+        const prevCel = getOrCreateCel(doc, l.id, prevF.id);
+        const newCel = getOrCreateCel(doc, l.id, newFid);
+        newCel.buffer.data.set(prevCel.buffer.data);
+      }
+    }
+
+    let targetLayerId = state.activeLayerId;
+    if (preset !== 'water_wave') {
+      const labelMap = {
+        rain: 'VFX Chuva',
+        snow: 'VFX Neve',
+        magic_dust: 'VFX Poeira Mágica',
+      };
+      const newLayerId = `layer-vfx-${Date.now()}`;
+      doc.layers.unshift({
+        id: newLayerId,
+        name: labelMap[preset],
+        visible: true,
+        locked: false,
+        opacity: 100,
+        blendMode: 'normal',
+      });
+      targetLayerId = newLayerId;
+    }
+
+    for (let i = 0; i < doc.frames.length; i++) {
+      const frame = doc.frames[i]!;
+      const fx = fxFrames[i % fxFrames.length]!;
+      const cel = getOrCreateCel(doc, targetLayerId, frame.id);
+      cel.buffer.data.set(fx.buffer.data);
+    }
+
+    const afterSnap = captureDocumentSnapshot(doc, targetLayerId, state.activeFrameId);
+    bumpEditSequence();
+    editorRuntime.commandHistory.push(
+      createDocumentSnapshotCommand({
+        type: 'AmbientVfxCommand',
+        label: `VFX Ambiente (${preset})`,
+        before: beforeSnap,
+        after: afterSnap,
+      })
+    );
+    recompositeCurrentFrame(state.activeFrameId, state.onionSkinConfig);
+    set((prev) => ({
+      layers: doc.layers.map((l) => ({ ...l })),
+      frames: doc.frames.map((f) => ({ ...f })),
+      activeLayerId: targetLayerId,
+      timelineVisible: true,
+      isDirty: true,
+      historyStats: editorRuntime.commandHistory.getStats(),
+      canvasRevision: prev.canvasRevision + 1,
+      statusMessage: `VFX "${preset}" em loop perfeito (${doc.frames.length} quadros) gerado!`,
+    }));
+    return { ok: true, framesCount: doc.frames.length };
+  },
+
+  exportShowcaseCardPng: async () => {
+    const state = get();
+    const doc = editorRuntime.currentDocument;
+    const frameBuffers = doc.frames.map((f) => {
+      const b = createPixelBuffer(doc.width, doc.height);
+      compositeFrameLayers(doc, f.id, b);
+      return b;
+    });
+    const res = buildShowcaseCardPng({
+      projectName: state.projectName,
+      mainBuffer: editorRuntime.compositedFrameBuffer,
+      frameBuffers,
+    });
+    const slug = state.projectName.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'studio_pixel_art';
+    const fileName = `${slug}_Showcase_Card.png`;
+    try {
+      const blob = new Blob([new Uint8Array(res.pngBytes)], { type: 'image/png' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // JSDOM
+    }
+    set({
+      statusMessage: `Ficha Showcase "${fileName}" gerada (${res.width}×${res.height}px, ${res.pngBytes.byteLength} bytes)!`,
+    });
+    return { ok: true, pngBytes: res.pngBytes, fileName, width: res.width, height: res.height };
+  },
+
+  generateHarmonyPalettePreset: (mode) => {
+    const state = get();
+    const created = generateHarmonyPalette(state.primaryColor, mode);
+    editorRuntime.currentDocument.activePaletteId = created.id;
+    set((prev) => ({
+      palettes: [...prev.palettes, created],
+      activePaletteId: created.id,
+      statusMessage: `Paleta "${created.name}" (${created.colors.length} cores) gerada!`,
+    }));
+    return created;
+  },
+
+  mergeUsedColorWithNearest: (targetColor) => {
+    const used = analyzeUsedCanvasColors(editorRuntime.compositedFrameBuffer);
+    const nearest = findNearestOtherColor(targetColor, used);
+    if (!nearest) return 0;
+    return get().replaceColorGlobal(targetColor, nearest, 'frame');
   },
 });

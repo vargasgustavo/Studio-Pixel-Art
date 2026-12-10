@@ -60,6 +60,7 @@ export const PersistenceDialog: React.FC = () => {
   const exportSpriteSvg = useEditorStore((s) => s.exportSpriteSvg);
   const exportSpriteCss = useEditorStore((s) => s.exportSpriteCss);
   const exportSpriteCode = useEditorStore((s) => s.exportSpriteCode);
+  const exportShowcaseCardPng = useEditorStore((s) => s.exportShowcaseCardPng);
   const lastCompatibilityWarnings = useEditorStore((s) => s.lastCompatibilityWarnings);
 
   const [savePath, setSavePath] = useState(
@@ -1078,6 +1079,26 @@ export const PersistenceDialog: React.FC = () => {
               </span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                data-testid="export-showcase-card-btn"
+                onClick={async () => {
+                  const res = await exportShowcaseCardPng();
+                  if (res.ok) {
+                    setFeedback({
+                      type: 'ok',
+                      text: tr(
+                        `Ficha Showcase "${res.fileName}" (${res.width}×${res.height}px) exportada!`,
+                        `Showcase Card "${res.fileName}" (${res.width}×${res.height}px) exported!`
+                      ),
+                    });
+                  }
+                }}
+                style={{ gridColumn: '1 / -1', justifyContent: 'center', fontSize: '11px', padding: '6px 8px' }}
+              >
+                {tr('Exportar Ficha de Apresentação / Portfólio (Showcase Card PNG)', 'Export Portfolio Showcase Card (PNG)')}
+              </button>
               <button
                 type="button"
                 className="pf-mini-btn pf-mini-btn--active"

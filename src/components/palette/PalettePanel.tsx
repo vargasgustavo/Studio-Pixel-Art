@@ -19,9 +19,15 @@ import {
   rgbaToHsv,
 } from '../../core/palettes/defaultPalettes';
 import { detectSimilarColorsInPalette } from '../../core/palettes/paletteFormats';
+import { createPixelBuffer } from '../../core/raster/pixelBuffer';
+import {
+  analyzeUsedCanvasColors,
+  mixColorsRgb,
+  type ColorHarmonyMode,
+} from '../../core/raster/studioV36Engines';
 import type { RGBA } from '../../core/types';
 import { useI18n } from '../../hooks/useI18n';
-import { useEditorStore } from '../../store/editorStore';
+import { getActiveCelBuffer, useEditorStore } from '../../store/editorStore';
 
 const WHEEL_SIZE = 116;
 const WHEEL_RADIUS = WHEEL_SIZE / 2 - 4;
@@ -102,6 +108,11 @@ export const PalettePanel: React.FC = () => {
   const adjustHslColors = useEditorStore((s) => s.adjustHslColors);
   const generateColorRampToPalette = useEditorStore((s) => s.generateColorRampToPalette);
   const quantizeActiveCelColors = useEditorStore((s) => s.quantizeActiveCelColors);
+  const generateHarmonyPalettePreset = useEditorStore((s) => s.generateHarmonyPalettePreset);
+  const mergeUsedColorWithNearest = useEditorStore((s) => s.mergeUsedColorWithNearest);
+  const width = useEditorStore((s) => s.width);
+  const height = useEditorStore((s) => s.height);
+  const canvasRevision = useEditorStore((s) => s.canvasRevision);
   const importPaletteFromText = useEditorStore((s) => s.importPaletteFromText);
   const exportActivePaletteToText = useEditorStore((s) => s.exportActivePaletteToText);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
@@ -112,6 +123,7 @@ export const PalettePanel: React.FC = () => {
   const [replaceScope, setReplaceScope] = useState<'cel' | 'frame' | 'document'>('document');
   const [showReplaceCard, setShowReplaceCard] = useState(false);
   const [showHslCard, setShowHslCard] = useState(false);
+  const [showUsedInspector, setShowUsedInspector] = useState(false);
   const [hueShift, setHueShift] = useState(0);
   const [satDelta, setSatDelta] = useState(0);
   const [lightDelta, setLightDelta] = useState(0);
@@ -241,6 +253,18 @@ export const PalettePanel: React.FC = () => {
   }, [activeHsv, tr]);
 
   const activePalette = palettes.find((p) => p.id === activePaletteId) ?? palettes[0];
+
+  const mixerSwatches = useMemo(
+    () => [0.25, 0.5, 0.75].map((r) => ({ ratio: r, color: mixColorsRgb(primaryColor, secondaryColor, r) })),
+    [primaryColor, secondaryColor]
+  );
+
+  const usedColors = useMemo(() => {
+    void canvasRevision;
+    if (!showUsedInspector) return [];
+    const raw = getActiveCelBuffer();
+    return analyzeUsedCanvasColors(createPixelBuffer(width, height, raw)).slice(0, 16);
+  }, [showUsedInspector, width, height, canvasRevision]);
 
   const similarPairs = useMemo(() => {
     if (!activePalette) return [];
@@ -918,6 +942,135 @@ export const PalettePanel: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Misturador de Cores (25% / 50% / 75%) + Gerador de Harmonia + Inspetor de Cores Usadas (v3.6.0) */}
+      <div
+        className="pf-assistant-card"
+        style={{ padding: '6px', gap: '5px' }}
+        data-testid="v36-color-tools-card"
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+          <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--pf-text-secondary)' }}>
+            {tr('Misturador (A ↔ B)', 'Color Mixer (A ↔ B)')}
+          </span>
+          <div style={{ display: 'inline-flex', gap: '4px' }}>
+            {mixerSwatches.map((m) => (
+              <button
+                key={m.ratio}
+                type="button"
+                onClick={() => setPrimaryColor(m.color)}
+                data-testid={`color-mixer-${Math.round(m.ratio * 100)}`}
+                title={`${Math.round(m.ratio * 100)}% → ${rgbaToHex(m.color)}`}
+                style={{
+                  width: '22px',
+                  height: '16px',
+                  borderRadius: '4px',
+                  border: '1px solid var(--pf-border-strong)',
+                  background: rgbaToCss(m.color),
+                  cursor: 'pointer',
+                }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px', alignItems: 'center' }}>
+          <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--pf-text-secondary)' }}>
+            {tr('Harmonia:', 'Harmony:')}
+          </span>
+          {(
+            [
+              { id: 'complementary', pt: 'Compl.', en: 'Compl.' },
+              { id: 'analogous', pt: 'Anál.', en: 'Anal.' },
+              { id: 'triadic', pt: 'Tríade', en: 'Triad' },
+              { id: 'pastel', pt: 'Pastel', en: 'Pastel' },
+              { id: 'retro', pt: 'Retrô', en: 'Retro' },
+            ] as { id: ColorHarmonyMode; pt: string; en: string }[]
+          ).map((hm) => (
+            <button
+              key={hm.id}
+              type="button"
+              className="pf-mini-btn"
+              data-testid={`harmony-btn-${hm.id}`}
+              onClick={() => generateHarmonyPalettePreset(hm.id)}
+              style={{ fontSize: '9.5px', padding: '1px 5px' }}
+            >
+              {tr(hm.pt, hm.en)}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className={`pf-mini-btn ${showUsedInspector ? 'pf-mini-btn--active' : ''}`}
+          onClick={() => setShowUsedInspector((v) => !v)}
+          data-testid="toggle-used-colors-inspector-btn"
+          style={{ width: '100%', justifyContent: 'center', fontSize: '10px' }}
+        >
+          {showUsedInspector
+            ? tr('Ocultar Inspetor de Cores Usadas', 'Hide Used Colors Inspector')
+            : tr('Inspetor de Cores Usadas no Canvas', 'Used Canvas Colors Inspector')}
+        </button>
+
+        {showUsedInspector && (
+          <div
+            data-testid="used-colors-inspector-list"
+            style={{ display: 'flex', flexDirection: 'column', gap: '3px', maxHeight: '140px', overflowY: 'auto' }}
+          >
+            {usedColors.length === 0 ? (
+              <span style={{ fontSize: '10px', color: 'var(--pf-text-muted)' }}>
+                {tr('Canvas transparente (nenhuma cor usada).', 'Transparent canvas (no colors used).')}
+              </span>
+            ) : (
+              usedColors.map((entry) => (
+                <div
+                  key={entry.hex}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '10px',
+                    padding: '2px 4px',
+                    borderRadius: '4px',
+                    background: 'var(--pf-bg-elevated)',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '12px',
+                      height: '12px',
+                      borderRadius: '3px',
+                      background: entry.hex,
+                      border: '1px solid var(--pf-border-strong)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ fontFamily: 'monospace', flex: 1 }}>
+                    {entry.hex} ({entry.percent}%)
+                  </span>
+                  <button
+                    type="button"
+                    className="pf-mini-btn"
+                    onClick={() => setPrimaryColor(entry.rgba)}
+                    style={{ fontSize: '9px', padding: '1px 4px' }}
+                  >
+                    {tr('Usar', 'Pick')}
+                  </button>
+                  <button
+                    type="button"
+                    className="pf-mini-btn"
+                    onClick={() => mergeUsedColorWithNearest(entry.rgba)}
+                    title={tr('Mesclar esta cor com a cor mais parecida do desenho', 'Merge into nearest used color')}
+                    style={{ fontSize: '9px', padding: '1px 4px' }}
+                  >
+                    {tr('Mesclar', 'Merge')}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Operações de Paleta */}
       <div className="pf-palette-actions-grid">

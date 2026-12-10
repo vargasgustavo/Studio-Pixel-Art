@@ -71,6 +71,9 @@ export const AssistantPanel: React.FC = () => {
   const applyQuickFinishFilter = useEditorStore((s) => s.applyQuickFinishFilter);
   const applySelectiveOutlineToActive = useEditorStore((s) => s.applySelectiveOutlineToActive);
   const applyCombatFxPreset = useEditorStore((s) => s.applyCombatFxPreset);
+  const shearActiveRegion = useEditorStore((s) => s.shearActiveRegion);
+  const squashStretchActiveRegion = useEditorStore((s) => s.squashStretchActiveRegion);
+  const generateAmbientVfxLayer = useEditorStore((s) => s.generateAmbientVfxLayer);
   const cleanActiveOrphansAndJaggies = useEditorStore((s) => s.cleanActiveOrphansAndJaggies);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
 
@@ -459,6 +462,50 @@ export const AssistantPanel: React.FC = () => {
           >
             {tr('Limpar Pixels Órfãos & Serrilhados (1 Clique)', 'Clean Orphan Pixels & Jaggies (1 Click)')}
           </button>
+
+          <div
+            style={{
+              marginTop: '4px',
+              paddingTop: '5px',
+              borderTop: '1px solid var(--pf-border-subtle)',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '4px',
+            }}
+          >
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => squashStretchActiveRegion(120, 80)}
+              data-testid="transform-squash-btn"
+            >
+              {tr('Squash 120×80', 'Squash 120×80')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => squashStretchActiveRegion(80, 125)}
+              data-testid="transform-stretch-btn"
+            >
+              {tr('Stretch 80×125', 'Stretch 80×125')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => shearActiveRegion(25, 0)}
+              data-testid="transform-shear-pos-btn"
+            >
+              {tr('Inclinar +25%', 'Shear +25%')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => shearActiveRegion(-25, 0)}
+              data-testid="transform-shear-neg-btn"
+            >
+              {tr('Inclinar -25%', 'Shear -25%')}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -651,6 +698,43 @@ export const AssistantPanel: React.FC = () => {
               data-testid="combat-fx-smear-btn"
             >
               {tr('⚔️ Arco Smear', '⚔️ Sword Smear')}
+            </button>
+          </div>
+          <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--pf-text-secondary)', marginTop: '4px' }}>
+            {tr('Clima & Ambiente VFX (Loop Perfeito)', 'Ambient Weather VFX (Seamless Loop)')}
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => generateAmbientVfxLayer('rain')}
+              data-testid="ambient-vfx-rain-btn"
+            >
+              {tr('🌧️ Chuva', '🌧️ Rain')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => generateAmbientVfxLayer('snow')}
+              data-testid="ambient-vfx-snow-btn"
+            >
+              {tr('❄️ Neve', '❄️ Snow')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => generateAmbientVfxLayer('magic_dust')}
+              data-testid="ambient-vfx-dust-btn"
+            >
+              {tr('✨ Poeira Mágica', '✨ Magic Dust')}
+            </button>
+            <button
+              type="button"
+              className="pf-mini-btn"
+              onClick={() => generateAmbientVfxLayer('water_wave')}
+              data-testid="ambient-vfx-wave-btn"
+            >
+              {tr('🌊 Onda / Vento', '🌊 Wave / Wind')}
             </button>
           </div>
         </div>

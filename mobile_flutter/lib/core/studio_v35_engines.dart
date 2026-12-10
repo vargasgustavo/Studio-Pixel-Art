@@ -90,8 +90,11 @@ RGBA _computeSeloutColorFromNeighbor(RGBA neighbor, double darkenFactor, double 
 // 2. CARIMBOS PRONTOS & SPRAY
 // ============================================================================
 
+enum BuiltinStampCategory { rpg, nature, ui }
+
 class BuiltinStampPreset {
   final String id;
+  final BuiltinStampCategory category;
   final String labelPt;
   final String labelEn;
   final Map<String, String> palette;
@@ -99,6 +102,7 @@ class BuiltinStampPreset {
 
   const BuiltinStampPreset({
     required this.id,
+    required this.category,
     required this.labelPt,
     required this.labelEn,
     required this.palette,
@@ -109,6 +113,7 @@ class BuiltinStampPreset {
 const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   BuiltinStampPreset(
     id: 'heart',
+    category: BuiltinStampCategory.rpg,
     labelPt: 'Coração RPG',
     labelEn: 'RPG Heart',
     palette: {
@@ -137,6 +142,7 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   ),
   BuiltinStampPreset(
     id: 'sword',
+    category: BuiltinStampCategory.rpg,
     labelPt: 'Espada Heroica',
     labelEn: 'Hero Sword',
     palette: {
@@ -169,6 +175,7 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   ),
   BuiltinStampPreset(
     id: 'potion',
+    category: BuiltinStampCategory.rpg,
     labelPt: 'Poção Mágica',
     labelEn: 'Magic Potion',
     palette: {
@@ -201,6 +208,7 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   ),
   BuiltinStampPreset(
     id: 'flame',
+    category: BuiltinStampCategory.nature,
     labelPt: 'Chama / Fogo',
     labelEn: 'Flame / Fire',
     palette: {
@@ -231,6 +239,7 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   ),
   BuiltinStampPreset(
     id: 'foliage',
+    category: BuiltinStampCategory.nature,
     labelPt: 'Copa / Folhagem',
     labelEn: 'Lush Foliage',
     palette: {
@@ -259,6 +268,7 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   ),
   BuiltinStampPreset(
     id: 'cloud',
+    category: BuiltinStampCategory.nature,
     labelPt: 'Nuvem Fofa',
     labelEn: 'Fluffy Cloud',
     palette: {
@@ -285,6 +295,7 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   ),
   BuiltinStampPreset(
     id: 'stone',
+    category: BuiltinStampCategory.nature,
     labelPt: 'Tijolo Medieval',
     labelEn: 'Medieval Brick',
     palette: {
@@ -312,6 +323,7 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
   ),
   BuiltinStampPreset(
     id: 'sparkle',
+    category: BuiltinStampCategory.ui,
     labelPt: 'Estrela Brilho',
     labelEn: 'Star Sparkle',
     palette: {
@@ -338,6 +350,124 @@ const List<BuiltinStampPreset> kBuiltinStampLibrary = [
       '......oho......',
       '......oho......',
       '.......o.......',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'shield',
+    category: BuiltinStampCategory.rpg,
+    labelPt: 'Escudo Real',
+    labelEn: 'Royal Shield',
+    palette: {
+      'o': '#1E1B4B',
+      's': '#1D4ED8',
+      'm': '#2563EB',
+      'b': '#3B82F6',
+      'h': '#93C5FD',
+      'w': '#FFFFFF',
+      'a': '#F59E0B',
+      'd': '#B45309',
+    },
+    pattern: [
+      '..ooooooooooo..',
+      '.oaaaaaaaaaaao.',
+      '.oahbbbbbbbmmo.',
+      '.oabwhbbbbbmdo.',
+      '.oabwbbabbbmdo.',
+      '.oabbbbaabbmdo.',
+      '.oabbbbaabbmdo.',
+      '..oabbbabbsdo..',
+      '..oabbbbbbsdo..',
+      '...oabbbbsdo...',
+      '....oabbsdo....',
+      '.....oasdo.....',
+      '......odo......',
+      '.......o.......',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'coin',
+    category: BuiltinStampCategory.ui,
+    labelPt: 'Moeda Ouro',
+    labelEn: 'Gold Coin',
+    palette: {
+      'o': '#451A03',
+      's': '#B45309',
+      'm': '#D97706',
+      'b': '#F59E0B',
+      'h': '#FDE047',
+      'w': '#FEF9C3',
+    },
+    pattern: [
+      '....ooooo....',
+      '..oohhhbbmo..',
+      '.ohwhbbbbmso.',
+      '.owhbbmbbmso.',
+      'ohbbbmhbbmmso',
+      'ohbbbmhbbmmso',
+      'obbbbmhbbmmso',
+      'obbbbmhbbmmso',
+      'obbbbbbbbmsso',
+      '.obbbbbbmsso.',
+      '.ommmmmsssso.',
+      '..oosssssoo..',
+      '....ooooo....',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'key',
+    category: BuiltinStampCategory.ui,
+    labelPt: 'Chave Mestra',
+    labelEn: 'Master Key',
+    palette: {
+      'o': '#422006',
+      's': '#A16207',
+      'm': '#CA8A04',
+      'b': '#EAB308',
+      'h': '#FEF08A',
+      'w': '#FEFCE8',
+    },
+    pattern: [
+      '....ooooo....',
+      '...ohwhbmo...',
+      '..ohwobbbmo..',
+      '..ohboobmmo..',
+      '..obboobmso..',
+      '...obbbmso...',
+      '....obmso....',
+      '.....omo.....',
+      '.....obmo....',
+      '.....obhmo...',
+      '.....obmo....',
+      '.....obhmo...',
+      '.....obmo....',
+      '.....ooo.....',
+    ],
+  ),
+  BuiltinStampPreset(
+    id: 'gem',
+    category: BuiltinStampCategory.ui,
+    labelPt: 'Gema Diamante',
+    labelEn: 'Diamond Gem',
+    palette: {
+      'o': '#082F49',
+      's': '#0369A1',
+      'm': '#0284C7',
+      'b': '#0EA5E9',
+      'h': '#7DD3FC',
+      'w': '#F0F9FF',
+    },
+    pattern: [
+      '...ooooooo...',
+      '..owwhhhbbo..',
+      '.owwhhbbbbmo.',
+      'owwhhbbbbbmso',
+      'ohhhbbbbbbmso',
+      '.ohbbbbbbmso.',
+      '..obbbbbmso..',
+      '...obbbmso...',
+      '....obmso....',
+      '.....oso.....',
+      '......o......',
     ],
   ),
 ];

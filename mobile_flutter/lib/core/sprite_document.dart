@@ -6,7 +6,7 @@ import 'pdi_engine.dart';
 import 'pixel_buffer.dart';
 
 const String kPxForgeSupportedSchemaVersion = '2.0.0';
-const String kPxForgeAppVersion = '3.5.1';
+const String kPxForgeAppVersion = '3.6.0';
 
 class LayerModel {
   final String id;

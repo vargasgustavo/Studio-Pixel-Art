@@ -17,7 +17,9 @@ export type BrushInkMode =
   | 'dither_50'
   | 'dither_25'
   | 'dither_75'
-  | 'spray';
+  | 'spray'
+  | 'live_outline'
+  | 'color_eraser';
 
 const BAYER_4X4: readonly (readonly number[])[] = [
   [0, 8, 2, 10],

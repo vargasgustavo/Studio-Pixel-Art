@@ -79,6 +79,13 @@ export function useGlobalShortcuts(): void {
 
       const modalState = useEditorStore.getState();
 
+      // F11 alterna Modo Foco / Tela Zen
+      if (event.key === 'F11') {
+        event.preventDefault();
+        modalState.toggleZenMode();
+        return;
+      }
+
       // Ctrl+K / Cmd+K sempre alterna a Paleta de Comandos Rápidos
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();

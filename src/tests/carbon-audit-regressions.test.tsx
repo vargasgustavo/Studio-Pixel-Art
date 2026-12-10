@@ -12,6 +12,11 @@ import {
   evaluateRetroConsoleLimit,
   renderBuiltinStampBuffer,
 } from '../core/raster/studioV35Engines';
+import {
+  analyzeUsedCanvasColors,
+  mixColorsRgb,
+  simulateColorBlindnessBuffer,
+} from '../core/raster/studioV36Engines';
 import { extractReferencePaletteBreakdown } from '../core/raster/referenceAutoDraw';
 import {
   getExportedAsepriteFromLocalVault,
@@ -1197,8 +1202,8 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
     const autoTiled = applyAutoTiling9Slice(block3x3, 3, 3, 9);
     expect(autoTiled).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
 
-    // 13. Biblioteca de Carimbos 16-Bit v3.5.1 (8 sprites ricos, largura uniforme, >=4 cores + preview visual SVG)
-    expect(BUILTIN_STAMP_LIBRARY.length).toBe(8);
+    // 13. Biblioteca de Carimbos 16-Bit v3.5.1 / v3.6.0 (12 sprites ricos em 3 categorias, largura uniforme, >=4 cores + preview visual SVG)
+    expect(BUILTIN_STAMP_LIBRARY.length).toBe(12);
     for (const preset of BUILTIN_STAMP_LIBRARY) {
       const w = preset.pattern[0]!.length;
       expect(w).toBeGreaterThanOrEqual(13);
@@ -1220,10 +1225,117 @@ describe('Auditoria Carbon v2.0.1 — Regressões Desktop (I/O, Blend Modes, Rot
       expect(uniqueCols.size).toBeGreaterThanOrEqual(4);
     }
     const stampGrid = screen.getByTestId('builtin-stamps-grid');
-    expect(stampGrid.querySelectorAll('img').length).toBe(8);
+    expect(stampGrid.querySelectorAll('img').length).toBe(4);
     fireEvent.click(screen.getByTestId('toggle-stamp-tint-btn'));
     expect(useEditorStore.getState().builtinStampUseActiveColor).toBe(true);
     fireEvent.click(screen.getByTestId('toggle-stamp-tint-btn'));
     expect(useEditorStore.getState().builtinStampUseActiveColor).toBe(false);
+  });
+
+  it('Pacote Completo v3.6.0 Desktop: Live Outline, Color Eraser, Transform/Salvar Carimbo, Shear/Squash, Grades Perspectiva, Clima VFX, Showcase Card, Modo Zen, Harmonia+Misturador, Inspetor Cores e Daltonismo', async () => {
+    await useEditorStore.getState().createNewProject({
+      name: 'Teste_v360_Indie',
+      width: 16,
+      height: 16,
+    });
+
+    const red = { r: 240, g: 50, b: 60, a: 255 };
+    const dark = { r: 20, g: 20, b: 35, a: 255 };
+    const blue = { r: 50, g: 130, b: 245, a: 255 };
+
+    // 1. Live Outline Brush + Color Eraser
+    act(() => {
+      useEditorStore.getState().setActiveTool('pencil');
+      useEditorStore.getState().setBrushSize(1);
+      useEditorStore.getState().setPrimaryColor(red);
+      useEditorStore.getState().setSecondaryColor(dark);
+      useEditorStore.getState().setBrushInkMode('live_outline');
+      useEditorStore.getState().paintPixelAt(8, 8);
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 8, 8)).toEqual(red);
+    expect(getPixel(getCompositedPixelBuffer(), 7, 8)).toEqual(dark);
+
+    act(() => {
+      useEditorStore.getState().setBrushInkMode('color_eraser');
+      useEditorStore.getState().paintPixelAt(8, 8); // apaga só o vermelho!
+      useEditorStore.getState().paintPixelAt(7, 8); // dark permanece intacto!
+      useEditorStore.getState().setBrushInkMode('normal');
+    });
+    expect(getPixel(getCompositedPixelBuffer(), 8, 8).a).toBe(0);
+    expect(getPixel(getCompositedPixelBuffer(), 7, 8)).toEqual(dark);
+
+    // 2. Transformar & Salvar Carimbo
+    act(() => {
+      useEditorStore.getState().selectBuiltinStamp('heart');
+    });
+    const origW = useEditorStore.getState().customBrushSize!.width;
+    const origH = useEditorStore.getState().customBrushSize!.height;
+    expect(useEditorStore.getState().transformCustomBrush('rotate90')).toBe(true);
+    expect(useEditorStore.getState().customBrushSize).toEqual({ width: origH, height: origW });
+    expect(useEditorStore.getState().transformCustomBrush('flipH')).toBe(true);
+    expect(useEditorStore.getState().transformCustomBrush('scale2x')).toBe(true);
+    const saved = useEditorStore.getState().saveCurrentCustomBrushToLibrary('Meu Coracao');
+    expect(saved).not.toBeNull();
+    expect(useEditorStore.getState().selectSavedCustomStamp(saved!.id)).toBe(true);
+    act(() => {
+      useEditorStore.getState().clearCustomBrush();
+    });
+
+    // 3. Shear & Squash/Stretch
+    act(() => {
+      useEditorStore.getState().setPrimaryColor(blue);
+      useEditorStore.getState().paintPixelAt(6, 6);
+      useEditorStore.getState().paintPixelAt(7, 6);
+    });
+    expect(useEditorStore.getState().squashStretchActiveRegion(120, 80)).toBe(true);
+    expect(useEditorStore.getState().shearActiveRegion(25, 0)).toBe(true);
+
+    // 4. Grades de Composição & Perspectiva + 7. Modo Zen + 10. Simulador de Daltonismo
+    act(() => {
+      useEditorStore.getState().setTileGridOverlaySize(8);
+      useEditorStore.getState().toggleRuleOfThirds();
+      useEditorStore.getState().setPerspectiveGuideMode('one_point');
+      useEditorStore.getState().toggleZenMode();
+      useEditorStore.getState().setColorBlindnessMode('protanopia');
+    });
+    expect(useEditorStore.getState().tileGridOverlaySize).toBe(8);
+    expect(useEditorStore.getState().showRuleOfThirds).toBe(true);
+    expect(useEditorStore.getState().perspectiveGuideMode).toBe('one_point');
+    expect(useEditorStore.getState().zenMode).toBe(true);
+    expect(useEditorStore.getState().colorBlindnessMode).toBe('protanopia');
+
+    const daltonBuf = simulateColorBlindnessBuffer(getCompositedPixelBuffer(), 'protanopia');
+    expect(daltonBuf.width).toBe(16);
+
+    act(() => {
+      useEditorStore.getState().toggleZenMode();
+      useEditorStore.getState().setColorBlindnessMode('none');
+    });
+
+    // 5. Clima & Ambiente VFX em Loop Perfeito
+    const vfxRes = useEditorStore.getState().generateAmbientVfxLayer('rain');
+    expect(vfxRes.ok).toBe(true);
+    expect(vfxRes.framesCount).toBeGreaterThanOrEqual(6);
+
+    // 6. Exportador de Ficha Showcase PNG
+    const cardRes = await useEditorStore.getState().exportShowcaseCardPng();
+    expect(cardRes.ok).toBe(true);
+    expect(cardRes.width).toBe(540);
+    expect(cardRes.height).toBe(380);
+    expect(cardRes.pngBytes!.byteLength).toBeGreaterThan(200);
+
+    // 8. Harmonia Cromática + Misturador
+    const harm = useEditorStore.getState().generateHarmonyPalettePreset('triadic');
+    expect(harm.colors.length).toBe(8);
+    const mixed50 = mixColorsRgb({ r: 200, g: 0, b: 0, a: 255 }, { r: 0, g: 0, b: 200, a: 255 }, 0.5);
+    expect(mixed50).toEqual({ r: 100, g: 0, b: 100, a: 255 });
+
+    // 9. Inspetor de Cores Usadas & Mesclar Mais Próxima
+    const used = analyzeUsedCanvasColors(getCompositedPixelBuffer());
+    expect(used.length).toBeGreaterThanOrEqual(1);
+    if (used.length >= 2) {
+      const merged = useEditorStore.getState().mergeUsedColorWithNearest(used[used.length - 1]!.rgba);
+      expect(merged).toBeGreaterThanOrEqual(1);
+    }
   });
 });

@@ -279,7 +279,7 @@ extension _TimelineStripExt on _PixelForgeMobileHomeState {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 165),
             child: Text(
-              '${c.document.name}.pxforge (v3.5.1)',
+              '${c.document.name}.pxforge (v3.6.0)',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'monospace',

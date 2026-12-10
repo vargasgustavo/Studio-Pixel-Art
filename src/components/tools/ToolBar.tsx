@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   ArrowLeftRight,
@@ -29,7 +29,9 @@ import {
   BUILTIN_STAMP_LIBRARY,
   exportSpriteToSvg,
   renderBuiltinStampBuffer,
+  type BuiltinStampCategory,
 } from '../../core/raster/studioV35Engines';
+import { decodeBase64ToPixelBuffer } from '../../core/raster/studioV36Engines';
 import type { SymmetryMode } from '../../core/raster/transforms';
 import { TOOL_I18N } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS, type ToolId } from '../../core/types';
@@ -79,6 +81,8 @@ const INK_MODES: { id: BrushInkMode; labelPt: string; labelEn: string }[] = [
   { id: 'dither_25', labelPt: 'Pont. 25', labelEn: 'Dith 25' },
   { id: 'dither_75', labelPt: 'Pont. 75', labelEn: 'Dith 75' },
   { id: 'spray', labelPt: 'Spray', labelEn: 'Spray' },
+  { id: 'live_outline', labelPt: 'Contorno', labelEn: 'Outline' },
+  { id: 'color_eraser', labelPt: 'Apg. Cor', labelEn: 'Clr Erase' },
 ];
 
 export const ToolBar: React.FC = () => {
@@ -101,6 +105,7 @@ export const ToolBar: React.FC = () => {
   const sprayDensity = useEditorStore((s) => s.sprayDensity);
   const activeBuiltinStampId = useEditorStore((s) => s.activeBuiltinStampId);
   const builtinStampUseActiveColor = useEditorStore((s) => s.builtinStampUseActiveColor);
+  const savedCustomStamps = useEditorStore((s) => s.savedCustomStamps);
   const pixelPerfect = useEditorStore((s) => s.pixelPerfect);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetryMode = useEditorStore((s) => s.symmetryMode);
@@ -122,6 +127,11 @@ export const ToolBar: React.FC = () => {
   const setSprayDensity = useEditorStore((s) => s.setSprayDensity);
   const selectBuiltinStamp = useEditorStore((s) => s.selectBuiltinStamp);
   const toggleBuiltinStampTintMode = useEditorStore((s) => s.toggleBuiltinStampTintMode);
+  const transformCustomBrush = useEditorStore((s) => s.transformCustomBrush);
+  const saveCurrentCustomBrushToLibrary = useEditorStore((s) => s.saveCurrentCustomBrushToLibrary);
+  const selectSavedCustomStamp = useEditorStore((s) => s.selectSavedCustomStamp);
+  const deleteSavedCustomStamp = useEditorStore((s) => s.deleteSavedCustomStamp);
+  const [stampTab, setStampTab] = useState<BuiltinStampCategory | 'saved'>('rpg');
   const togglePixelPerfect = useEditorStore((s) => s.togglePixelPerfect);
   const setShapeFilled = useEditorStore((s) => s.setShapeFilled);
   const setSymmetryMode = useEditorStore((s) => s.setSymmetryMode);
@@ -148,6 +158,17 @@ export const ToolBar: React.FC = () => {
       };
     });
   }, [primaryColor, secondaryColor, builtinStampUseActiveColor]);
+
+  const savedStampPreviews = useMemo(() => {
+    return savedCustomStamps.map((s) => {
+      const buf = decodeBase64ToPixelBuffer(s.width, s.height, s.rgbaBase64);
+      const svg = exportSpriteToSvg(buf, 1);
+      return {
+        ...s,
+        previewUrl: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+      };
+    });
+  }, [savedCustomStamps]);
 
   const handleCycleSymmetry = () => {
     const idx = SYMMETRY_CYCLE.indexOf(symmetryMode);
@@ -304,9 +325,93 @@ export const ToolBar: React.FC = () => {
           <span>{hasCustomBrush ? tr('Carimbo ✓', 'Stamp ON') : tr('Carimbo', 'Stamp')}</span>
         </button>
 
+        {hasCustomBrush && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+              gap: '2px',
+              marginTop: '3px',
+              width: '100%',
+            }}
+            data-testid="custom-brush-transform-bar"
+          >
+            <button
+              type="button"
+              className="pf-brush-btn"
+              onClick={() => transformCustomBrush('rotate90')}
+              data-testid="stamp-rotate90-btn"
+              title={tr('Girar Carimbo 90°', 'Rotate Stamp 90°')}
+              style={{ fontSize: '9.5px', padding: '2px' }}
+            >
+              ↻90
+            </button>
+            <button
+              type="button"
+              className="pf-brush-btn"
+              onClick={() => transformCustomBrush('flipH')}
+              data-testid="stamp-fliph-btn"
+              title={tr('Espelhar Carimbo H', 'Flip Stamp H')}
+              style={{ fontSize: '9.5px', padding: '2px' }}
+            >
+              ⇆H
+            </button>
+            <button
+              type="button"
+              className="pf-brush-btn"
+              onClick={() => transformCustomBrush('scale2x')}
+              data-testid="stamp-scale2x-btn"
+              title={tr('Ampliar Carimbo 2×', 'Scale Stamp 2×')}
+              style={{ fontSize: '9.5px', padding: '2px' }}
+            >
+              2×
+            </button>
+            <button
+              type="button"
+              className="pf-brush-btn pf-brush-btn--active"
+              onClick={() => saveCurrentCustomBrushToLibrary()}
+              data-testid="stamp-save-btn"
+              title={tr('Salvar em Meus Carimbos', 'Save to My Stamps')}
+              style={{ fontSize: '9.5px', padding: '2px' }}
+            >
+              ★
+            </button>
+          </div>
+        )}
+
         <div
           style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: '2px',
             marginTop: '4px',
+            width: '100%',
+          }}
+        >
+          {(
+            [
+              { id: 'rpg', label: 'RPG' },
+              { id: 'nature', label: tr('Nat', 'Nat') },
+              { id: 'ui', label: 'UI' },
+              { id: 'saved', label: `★${savedCustomStamps.length}` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`pf-brush-btn ${stampTab === tab.id ? 'pf-brush-btn--active' : ''}`}
+              onClick={() => setStampTab(tab.id)}
+              data-testid={`stamp-tab-${tab.id}`}
+              style={{ fontSize: '8.5px', padding: '2px 1px' }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          style={{
+            marginTop: '3px',
             display: 'grid',
             gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
             gap: '4px',
@@ -315,41 +420,96 @@ export const ToolBar: React.FC = () => {
           aria-label={tr('Biblioteca de carimbos 16-bit', '16-bit stamp library')}
           data-testid="builtin-stamps-grid"
         >
-          {stampPreviews.map((st) => {
-            const selected = hasCustomBrush && activeBuiltinStampId === st.id;
-            const fullLabel = tr(st.labelPt, st.labelEn);
-            return (
-              <button
-                key={st.id}
-                type="button"
-                className={`pf-brush-btn ${selected ? 'pf-brush-btn--active' : ''}`}
-                onClick={() => (selected ? clearCustomBrush() : selectBuiltinStamp(st.id))}
-                data-testid={`builtin-stamp-${st.id}`}
-                aria-label={`${tr('Carimbo', 'Stamp')}: ${fullLabel}`}
-                title={`${fullLabel} (${st.width}×${st.height}px)`}
+          {stampTab === 'saved' ? (
+            savedStampPreviews.length === 0 ? (
+              <span
                 style={{
-                  height: '36px',
-                  padding: '3px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: selected ? 'var(--pf-accent-soft)' : 'var(--pf-bg-canvas)',
+                  gridColumn: '1 / -1',
+                  fontSize: '9px',
+                  textAlign: 'center',
+                  color: 'var(--pf-text-muted)',
+                  padding: '6px 2px',
                 }}
               >
-                <img
-                  src={st.previewUrl}
-                  alt={fullLabel}
-                  style={{
-                    width: '26px',
-                    height: '26px',
-                    objectFit: 'contain',
-                    imageRendering: 'pixelated',
-                    pointerEvents: 'none',
-                  }}
-                />
-              </button>
-            );
-          })}
+                {tr('Clique em ★ com um carimbo ativo para salvar.', 'Click ★ with an active stamp to save.')}
+              </span>
+            ) : (
+              savedStampPreviews.map((sv) => {
+                const selected = hasCustomBrush && activeBuiltinStampId === sv.id;
+                return (
+                  <button
+                    key={sv.id}
+                    type="button"
+                    className={`pf-brush-btn ${selected ? 'pf-brush-btn--active' : ''}`}
+                    onClick={() => (selected ? clearCustomBrush() : selectSavedCustomStamp(sv.id))}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      deleteSavedCustomStamp(sv.id);
+                    }}
+                    title={`${sv.name} (${sv.width}×${sv.height}px) — ${tr('Botão direito exclui', 'Right-click to delete')}`}
+                    style={{
+                      height: '36px',
+                      padding: '3px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: selected ? 'var(--pf-accent-soft)' : 'var(--pf-bg-canvas)',
+                    }}
+                  >
+                    <img
+                      src={sv.previewUrl}
+                      alt={sv.name}
+                      style={{
+                        width: '26px',
+                        height: '26px',
+                        objectFit: 'contain',
+                        imageRendering: 'pixelated',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  </button>
+                );
+              })
+            )
+          ) : (
+            stampPreviews
+              .filter((st) => st.category === stampTab)
+              .map((st) => {
+                const selected = hasCustomBrush && activeBuiltinStampId === st.id;
+                const fullLabel = tr(st.labelPt, st.labelEn);
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={`pf-brush-btn ${selected ? 'pf-brush-btn--active' : ''}`}
+                    onClick={() => (selected ? clearCustomBrush() : selectBuiltinStamp(st.id))}
+                    data-testid={`builtin-stamp-${st.id}`}
+                    aria-label={`${tr('Carimbo', 'Stamp')}: ${fullLabel}`}
+                    title={`${fullLabel} (${st.width}×${st.height}px)`}
+                    style={{
+                      height: '36px',
+                      padding: '3px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: selected ? 'var(--pf-accent-soft)' : 'var(--pf-bg-canvas)',
+                    }}
+                  >
+                    <img
+                      src={st.previewUrl}
+                      alt={fullLabel}
+                      style={{
+                        width: '26px',
+                        height: '26px',
+                        objectFit: 'contain',
+                        imageRendering: 'pixelated',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  </button>
+                );
+              })
+          )}
         </div>
 
         <button

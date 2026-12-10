@@ -142,8 +142,11 @@ export function computePixelSprayPoints(
   return pts;
 }
 
+export type BuiltinStampCategory = 'rpg' | 'nature' | 'ui';
+
 export interface BuiltinStampPreset {
   id: string;
+  category: BuiltinStampCategory;
   labelPt: string;
   labelEn: string;
   /**
@@ -191,6 +194,7 @@ function buildTintedStampPalette(primary: RGBA, secondary: RGBA): Record<string,
 export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   {
     id: 'heart',
+    category: 'rpg',
     labelPt: 'Coração RPG',
     labelEn: 'RPG Heart',
     palette: {
@@ -219,6 +223,7 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   },
   {
     id: 'sword',
+    category: 'rpg',
     labelPt: 'Espada Heroica',
     labelEn: 'Hero Sword',
     palette: {
@@ -251,6 +256,7 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   },
   {
     id: 'potion',
+    category: 'rpg',
     labelPt: 'Poção Mágica',
     labelEn: 'Magic Potion',
     palette: {
@@ -283,6 +289,7 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   },
   {
     id: 'flame',
+    category: 'nature',
     labelPt: 'Chama / Fogo',
     labelEn: 'Flame / Fire',
     palette: {
@@ -313,6 +320,7 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   },
   {
     id: 'foliage',
+    category: 'nature',
     labelPt: 'Copa / Folhagem',
     labelEn: 'Lush Foliage',
     palette: {
@@ -341,6 +349,7 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   },
   {
     id: 'cloud',
+    category: 'nature',
     labelPt: 'Nuvem Fofa',
     labelEn: 'Fluffy Cloud',
     palette: {
@@ -367,6 +376,7 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   },
   {
     id: 'stone',
+    category: 'nature',
     labelPt: 'Tijolo Medieval',
     labelEn: 'Medieval Brick',
     palette: {
@@ -394,6 +404,7 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
   },
   {
     id: 'sparkle',
+    category: 'ui',
     labelPt: 'Estrela Brilho',
     labelEn: 'Star Sparkle',
     palette: {
@@ -420,6 +431,124 @@ export const BUILTIN_STAMP_LIBRARY: readonly BuiltinStampPreset[] = [
       '......oho......',
       '......oho......',
       '.......o.......',
+    ],
+  },
+  {
+    id: 'shield',
+    category: 'rpg',
+    labelPt: 'Escudo Real',
+    labelEn: 'Royal Shield',
+    palette: {
+      o: '#1E1B4B',
+      s: '#1D4ED8',
+      m: '#2563EB',
+      b: '#3B82F6',
+      h: '#93C5FD',
+      w: '#FFFFFF',
+      a: '#F59E0B',
+      d: '#B45309',
+    },
+    pattern: [
+      '..ooooooooooo..',
+      '.oaaaaaaaaaaao.',
+      '.oahbbbbbbbmmo.',
+      '.oabwhbbbbbmdo.',
+      '.oabwbbabbbmdo.',
+      '.oabbbbaabbmdo.',
+      '.oabbbbaabbmdo.',
+      '..oabbbabbsdo..',
+      '..oabbbbbbsdo..',
+      '...oabbbbsdo...',
+      '....oabbsdo....',
+      '.....oasdo.....',
+      '......odo......',
+      '.......o.......',
+    ],
+  },
+  {
+    id: 'coin',
+    category: 'ui',
+    labelPt: 'Moeda Ouro',
+    labelEn: 'Gold Coin',
+    palette: {
+      o: '#451A03',
+      s: '#B45309',
+      m: '#D97706',
+      b: '#F59E0B',
+      h: '#FDE047',
+      w: '#FEF9C3',
+    },
+    pattern: [
+      '....ooooo....',
+      '..oohhhbbmo..',
+      '.ohwhbbbbmso.',
+      '.owhbbmbbmso.',
+      'ohbbbmhbbmmso',
+      'ohbbbmhbbmmso',
+      'obbbbmhbbmmso',
+      'obbbbmhbbmmso',
+      'obbbbbbbbmsso',
+      '.obbbbbbmsso.',
+      '.ommmmmsssso.',
+      '..oosssssoo..',
+      '....ooooo....',
+    ],
+  },
+  {
+    id: 'key',
+    category: 'ui',
+    labelPt: 'Chave Mestra',
+    labelEn: 'Master Key',
+    palette: {
+      o: '#422006',
+      s: '#A16207',
+      m: '#CA8A04',
+      b: '#EAB308',
+      h: '#FEF08A',
+      w: '#FEFCE8',
+    },
+    pattern: [
+      '....ooooo....',
+      '...ohwhbmo...',
+      '..ohwobbbmo..',
+      '..ohboobmmo..',
+      '..obboobmso..',
+      '...obbbmso...',
+      '....obmso....',
+      '.....omo.....',
+      '.....obmo....',
+      '.....obhmo...',
+      '.....obmo....',
+      '.....obhmo...',
+      '.....obmo....',
+      '.....ooo.....',
+    ],
+  },
+  {
+    id: 'gem',
+    category: 'ui',
+    labelPt: 'Gema Diamante',
+    labelEn: 'Diamond Gem',
+    palette: {
+      o: '#082F49',
+      s: '#0369A1',
+      m: '#0284C7',
+      b: '#0EA5E9',
+      h: '#7DD3FC',
+      w: '#F0F9FF',
+    },
+    pattern: [
+      '...ooooooo...',
+      '..owwhhhbbo..',
+      '.owwhhbbbbmo.',
+      'owwhhbbbbbmso',
+      'ohhhbbbbbbmso',
+      '.ohbbbbbbmso.',
+      '..obbbbbmso..',
+      '...obbbmso...',
+      '....obmso....',
+      '.....oso.....',
+      '......o......',
     ],
   },
 ];

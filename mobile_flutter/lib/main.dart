@@ -14,6 +14,7 @@ import 'core/reference_auto_draw.dart';
 import 'core/sprite_document.dart';
 import 'core/studio_v33_engines.dart';
 import 'core/studio_v35_engines.dart';
+import 'core/studio_v36_engines.dart';
 import 'state/editor_controller.dart';
 import 'theme/studio_theme.dart';
 import 'widgets/canvas_painters.dart';
@@ -446,17 +447,46 @@ class _PixelForgeMobileHomeState extends State<PixelForgeMobileHome>
               SafeArea(
                 child: Column(
                   children: [
-                    _buildTopBar(context),
-                    _buildModeAndToolBar(context),
+                    if (!c.zenMode) _buildTopBar(context),
+                    if (!c.zenMode) _buildModeAndToolBar(context),
                     Expanded(
                       child: _buildCanvasStage(context),
                     ),
-                    if (!_timelineCollapsed) _buildTimelineStrip(context),
-                    if (!_inspectorCollapsed) _buildBottomInspector(context),
-                    _buildStatusBar(),
+                    if (!c.zenMode && !_timelineCollapsed)
+                      _buildTimelineStrip(context),
+                    if (!c.zenMode && !_inspectorCollapsed)
+                      _buildBottomInspector(context),
+                    if (!c.zenMode) _buildStatusBar(),
                   ],
                 ),
               ),
+              if (c.zenMode)
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: SafeArea(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.tonalIcon(
+                          key: const Key('mobile-zen-undo-btn'),
+                          onPressed: c.canUndo ? c.undo : null,
+                          icon: const Icon(Icons.undo, size: 15),
+                          label: Text(c.tr('Desfazer', 'Undo'),
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton.icon(
+                          key: const Key('mobile-zen-exit-btn'),
+                          onPressed: c.toggleZenMode,
+                          icon: const Icon(Icons.fullscreen_exit, size: 15),
+                          label: Text(c.tr('Sair Zen', 'Exit Zen'),
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               if (_isSplashOpen)
                 PixelBootSplashOverlay(
                   ctrl: c,

@@ -1,4 +1,5 @@
 import { loadSavedLocale } from '../core/i18n/translations';
+import { loadSavedStampsFromStorage } from '../core/raster/studioV36Engines';
 import { create } from 'zustand';
 import { getAppConfig } from '../config/appConfig';
 import { DEFAULT_AI_PROVIDER_SETTINGS } from '../core/ai/aiProvider';
@@ -117,6 +118,12 @@ export const useEditorStore = create<EditorState>()((set, get, api) => ({
   onionSkinTintPreset: 'classic',
   retroConsoleProfile: 'none',
   isCommandPaletteOpen: false,
+  zenMode: false,
+  tileGridOverlaySize: 0,
+  showRuleOfThirds: false,
+  perspectiveGuideMode: 'none',
+  colorBlindnessMode: 'none',
+  savedCustomStamps: loadSavedStampsFromStorage(),
 
   activeTool: 'pencil',
   brushSize: 1,

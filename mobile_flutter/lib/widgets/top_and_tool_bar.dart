@@ -575,6 +575,8 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                     MobileBrushInkMode.dither25 => c.tr('Pont. 25%', 'Dith 25%'),
                     MobileBrushInkMode.dither75 => c.tr('Pont. 75%', 'Dith 75%'),
                     MobileBrushInkMode.spray => c.tr('Spray ${c.sprayDensity}%', 'Spray ${c.sprayDensity}%'),
+                    MobileBrushInkMode.liveOutline => c.tr('Contorno Vivo', 'Live Outline'),
+                    MobileBrushInkMode.colorEraser => c.tr('Apg. Cor', 'Color Erase'),
                   },
                   icon: Icons.gradient,
                   active: c.brushInkMode != MobileBrushInkMode.normal,
@@ -616,6 +618,26 @@ extension _TopAndToolBarExt on _PixelForgeMobileHomeState {
                   active: c.activeBuiltinStampId != null,
                   onTap: () => _showMobileStampPickerSheet(context),
                 ),
+                if (c.hasCustomBrush) ...[
+                  _actionChip(
+                    key: const Key('btn-mobile-stamp-rot90'),
+                    label: '↻90°',
+                    icon: Icons.rotate_right,
+                    onTap: () => c.transformCustomBrush(MobileCustomBrushTransform.rotate90),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-stamp-fliph'),
+                    label: '⇆H',
+                    icon: Icons.flip,
+                    onTap: () => c.transformCustomBrush(MobileCustomBrushTransform.flipH),
+                  ),
+                  _actionChip(
+                    key: const Key('btn-mobile-stamp-scale2x'),
+                    label: '2×',
+                    icon: Icons.zoom_out_map,
+                    onTap: () => c.transformCustomBrush(MobileCustomBrushTransform.scale2x),
+                  ),
+                ],
                 _actionChip(
                   label: switch (c.symmetryMode) {
                     SymmetryMode.none => c.tr('Sim: Desl.', 'Sym: Off'),

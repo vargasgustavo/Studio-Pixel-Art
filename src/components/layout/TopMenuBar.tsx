@@ -17,6 +17,7 @@ import {
   ImagePlus,
   Layers,
   LayoutGrid,
+  Maximize2,
   Moon,
   Paintbrush,
   PanelBottom,
@@ -31,6 +32,11 @@ import {
 } from 'lucide-react';
 import { getAppConfig } from '../../config/appConfig';
 import { RETRO_CONSOLE_PROFILES, type RetroConsoleProfileId } from '../../core/raster/studioV35Engines';
+import type {
+  ColorBlindnessMode,
+  PerspectiveGuideMode,
+  TileGridOverlaySize,
+} from '../../core/raster/studioV36Engines';
 import type { WorkspaceMode } from '../../core/types';
 import { useI18n } from '../../hooks/useI18n';
 import { useEditorStore } from '../../store/editorStore';
@@ -95,6 +101,16 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   const retroConsoleProfile = useEditorStore((s) => s.retroConsoleProfile);
   const setRetroConsoleProfile = useEditorStore((s) => s.setRetroConsoleProfile);
   const setCommandPaletteOpen = useEditorStore((s) => s.setCommandPaletteOpen);
+  const zenMode = useEditorStore((s) => s.zenMode);
+  const toggleZenMode = useEditorStore((s) => s.toggleZenMode);
+  const tileGridOverlaySize = useEditorStore((s) => s.tileGridOverlaySize);
+  const setTileGridOverlaySize = useEditorStore((s) => s.setTileGridOverlaySize);
+  const showRuleOfThirds = useEditorStore((s) => s.showRuleOfThirds);
+  const toggleRuleOfThirds = useEditorStore((s) => s.toggleRuleOfThirds);
+  const perspectiveGuideMode = useEditorStore((s) => s.perspectiveGuideMode);
+  const setPerspectiveGuideMode = useEditorStore((s) => s.setPerspectiveGuideMode);
+  const colorBlindnessMode = useEditorStore((s) => s.colorBlindnessMode);
+  const setColorBlindnessMode = useEditorStore((s) => s.setColorBlindnessMode);
   const openHelpDialog = useEditorStore((s) => s.openHelpDialog);
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
   const resetViewport = useEditorStore((s) => s.resetViewport);
@@ -430,6 +446,84 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
               <button
                 type="button"
                 role="menuitemcheckbox"
+                aria-checked={showRuleOfThirds}
+                className="pf-popover-item"
+                onClick={toggleRuleOfThirds}
+                data-testid="toggle-rule-thirds-btn"
+              >
+                <Grid size={13} />
+                <span>{tr('Regra dos Terços', 'Rule of Thirds')}</span>
+                {showRuleOfThirds && <Check size={12} className="pf-popover-check" />}
+              </button>
+
+              <div
+                className="pf-popover-item"
+                style={{ cursor: 'default', justifyContent: 'space-between', gap: '8px' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  <LayoutGrid size={13} />
+                  <span>{tr('Grade de Tiles', 'Tile Grid')}</span>
+                </span>
+                <select
+                  className="pf-select"
+                  value={tileGridOverlaySize}
+                  onChange={(e) => setTileGridOverlaySize(Number(e.target.value) as TileGridOverlaySize)}
+                  data-testid="tile-grid-size-select"
+                  style={{ width: '92px', padding: '2px 5px', fontSize: '11px' }}
+                >
+                  <option value={0}>{tr('Desl.', 'Off')}</option>
+                  <option value={8}>8×8</option>
+                  <option value={16}>16×16</option>
+                  <option value={32}>32×32</option>
+                </select>
+              </div>
+
+              <div
+                className="pf-popover-item"
+                style={{ cursor: 'default', justifyContent: 'space-between', gap: '8px' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  <Compass size={13} />
+                  <span>{tr('Perspectiva', 'Perspective')}</span>
+                </span>
+                <select
+                  className="pf-select"
+                  value={perspectiveGuideMode}
+                  onChange={(e) => setPerspectiveGuideMode(e.target.value as PerspectiveGuideMode)}
+                  data-testid="perspective-guide-select"
+                  style={{ width: '96px', padding: '2px 5px', fontSize: '11px' }}
+                >
+                  <option value="none">{tr('Desl.', 'Off')}</option>
+                  <option value="one_point">{tr('1 Ponto', '1-Point')}</option>
+                  <option value="two_point">{tr('2 Pontos', '2-Point')}</option>
+                </select>
+              </div>
+
+              <div
+                className="pf-popover-item"
+                style={{ cursor: 'default', justifyContent: 'space-between', gap: '8px' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  <Eye size={13} />
+                  <span>{tr('Daltonismo', 'Color Blindness')}</span>
+                </span>
+                <select
+                  className="pf-select"
+                  value={colorBlindnessMode}
+                  onChange={(e) => setColorBlindnessMode(e.target.value as ColorBlindnessMode)}
+                  data-testid="color-blindness-select"
+                  style={{ width: '108px', padding: '2px 5px', fontSize: '11px' }}
+                >
+                  <option value="none">{tr('Normal', 'Normal')}</option>
+                  <option value="protanopia">Protanopia</option>
+                  <option value="deuteranopia">Deuteranopia</option>
+                  <option value="tritanopia">Tritanopia</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                role="menuitemcheckbox"
                 aria-checked={leftHandedLayout}
                 className="pf-popover-item"
                 onClick={toggleLeftHandedLayout}
@@ -514,6 +608,18 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          className={`pf-icon-action ${zenMode ? 'pf-icon-action--active' : ''}`}
+          onClick={toggleZenMode}
+          aria-pressed={zenMode}
+          aria-label={tr('Modo Foco / Tela Zen (F11)', 'Zen Focus Mode (F11)')}
+          title={tr('Modo Foco / Tela Zen (F11)', 'Zen Focus Mode (F11)')}
+          data-testid="topbar-zen-mode-btn"
+        >
+          <Maximize2 size={13} />
+        </button>
 
         <button
           type="button"

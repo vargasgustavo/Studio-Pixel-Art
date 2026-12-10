@@ -423,50 +423,77 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                                 ),
                               ],
                             ),
-                            child: CustomPaint(
-                              key: _canvasPaintKey,
-                              size: Size(displayW, displayH),
-                              painter: PixelCanvasPainter(
-                                composited: (() {
-                                  final baseBuf = (c.isComparingBefore &&
-                                          c.compareBaselineBuffer != null &&
-                                          c.compareBaselineBuffer!.width == c.width &&
-                                          c.compareBaselineBuffer!.height == c.height)
-                                      ? c.compareBaselineBuffer!
-                                      : c.compositedFrameBuffer;
-                                  return c.valueCheckMode
-                                      ? StudioV35Engines.convertBufferToGrayscaleLuminance(baseBuf)
-                                      : baseBuf;
-                                })(),
-                                compositedImage: (c.isComparingBefore || c.valueCheckMode)
-                                    ? null
-                                    : _compositedSlot.image,
-                                referenceUnderlay:
-                                    showUnderlayRef ? refBuf : null,
-                                referenceUnderlayImage: showUnderlayRef
-                                    ? _referenceSlot.image
-                                    : null,
-                                referenceOpacity: c.referenceOpacity,
-                                onion: c.showOnionSkin
-                                    ? c.onionSkinBuffer
-                                    : null,
-                                onionImage:
-                                    c.showOnionSkin ? _onionSlot.image : null,
-                                overlay: c.previewOverlayBuffer,
-                                overlayImage: _overlaySlot.image,
-                                checkerTile: _checkerCache.tileFor(t.isDark),
-                                selectionRect: c.selectionRect,
-                                selectionInverted: c.selectionInverted,
-                                scale: c.zoomScale,
-                                showGrid: c.showGrid,
-                                showIsometricGrid: c.showIsometricGrid,
-                                tilemapMode: c.tilemapMode,
-                                symmetryMode: c.symmetryMode,
-                                symmetryAxisX: c.symmetryAxisX,
-                                symmetryAxisY: c.symmetryAxisY,
-                                isDark: t.isDark,
-                                renderRevision: c.renderRevision,
-                              ),
+                            child: Stack(
+                              children: [
+                                CustomPaint(
+                                  key: _canvasPaintKey,
+                                  size: Size(displayW, displayH),
+                                  painter: PixelCanvasPainter(
+                                    composited: (() {
+                                      var baseBuf = (c.isComparingBefore &&
+                                              c.compareBaselineBuffer != null &&
+                                              c.compareBaselineBuffer!.width == c.width &&
+                                              c.compareBaselineBuffer!.height == c.height)
+                                          ? c.compareBaselineBuffer!
+                                          : c.compositedFrameBuffer;
+                                      if (c.colorBlindnessMode != MobileColorBlindnessMode.none) {
+                                        baseBuf = StudioV36Engines.simulateColorBlindness(
+                                            baseBuf, c.colorBlindnessMode);
+                                      }
+                                      return c.valueCheckMode
+                                          ? StudioV35Engines.convertBufferToGrayscaleLuminance(baseBuf)
+                                          : baseBuf;
+                                    })(),
+                                    compositedImage: (c.isComparingBefore ||
+                                            c.valueCheckMode ||
+                                            c.colorBlindnessMode != MobileColorBlindnessMode.none)
+                                        ? null
+                                        : _compositedSlot.image,
+                                    referenceUnderlay:
+                                        showUnderlayRef ? refBuf : null,
+                                    referenceUnderlayImage: showUnderlayRef
+                                        ? _referenceSlot.image
+                                        : null,
+                                    referenceOpacity: c.referenceOpacity,
+                                    onion: c.showOnionSkin
+                                        ? c.onionSkinBuffer
+                                        : null,
+                                    onionImage:
+                                        c.showOnionSkin ? _onionSlot.image : null,
+                                    overlay: c.previewOverlayBuffer,
+                                    overlayImage: _overlaySlot.image,
+                                    checkerTile: _checkerCache.tileFor(t.isDark),
+                                    selectionRect: c.selectionRect,
+                                    selectionInverted: c.selectionInverted,
+                                    scale: c.zoomScale,
+                                    showGrid: c.showGrid,
+                                    showIsometricGrid: c.showIsometricGrid,
+                                    tilemapMode: c.tilemapMode,
+                                    symmetryMode: c.symmetryMode,
+                                    symmetryAxisX: c.symmetryAxisX,
+                                    symmetryAxisY: c.symmetryAxisY,
+                                    isDark: t.isDark,
+                                    renderRevision: c.renderRevision,
+                                  ),
+                                ),
+                                if (c.tileGridOverlaySize > 0 ||
+                                    c.showRuleOfThirds ||
+                                    c.perspectiveGuide != MobilePerspectiveGuide.none)
+                                  IgnorePointer(
+                                    child: CustomPaint(
+                                      key: const Key('mobile-composition-guides'),
+                                      size: Size(displayW, displayH),
+                                      painter: _MobileCompositionGuidesPainter(
+                                        canvasW: c.width,
+                                        canvasH: c.height,
+                                        scale: c.zoomScale,
+                                        tileGridSize: c.tileGridOverlaySize,
+                                        showRuleOfThirds: c.showRuleOfThirds,
+                                        perspective: c.perspectiveGuide,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ],
@@ -479,9 +506,10 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
           ),
         ),
 
-        // Badge Flutuante Value Check / Desafio Retrô (v3.5.0)
+        // Badge Flutuante Value Check / Desafio Retrô / Daltonismo (v3.5.0 + v3.6.0)
         if (c.valueCheckMode ||
-            c.retroConsoleProfile != MobileRetroConsoleProfile.none)
+            c.retroConsoleProfile != MobileRetroConsoleProfile.none ||
+            c.colorBlindnessMode != MobileColorBlindnessMode.none)
           Positioned(
             top: 8,
             left: 8,
@@ -493,6 +521,29 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
                 return Wrap(
                   spacing: 6,
                   children: [
+                    if (c.colorBlindnessMode != MobileColorBlindnessMode.none)
+                      InkWell(
+                        key: const Key('mobile-color-blindness-hud'),
+                        onTap: () => c.setColorBlindnessMode(MobileColorBlindnessMode.none),
+                        borderRadius: BorderRadius.circular(99),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: t.bgHud,
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(color: t.turquoise),
+                          ),
+                          child: Text(
+                            '${c.colorBlindnessMode.name.toUpperCase()} ×',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: t.turquoise,
+                            ),
+                          ),
+                        ),
+                      ),
                     if (c.valueCheckMode)
                       InkWell(
                         key: const Key('mobile-value-check-hud'),
@@ -1312,4 +1363,81 @@ extension _CanvasStageExt on _PixelForgeMobileHomeState {
     }
     return math.Point(px, py);
   }
+}
+
+class _MobileCompositionGuidesPainter extends CustomPainter {
+  final int canvasW;
+  final int canvasH;
+  final double scale;
+  final int tileGridSize;
+  final bool showRuleOfThirds;
+  final MobilePerspectiveGuide perspective;
+
+  const _MobileCompositionGuidesPainter({
+    required this.canvasW,
+    required this.canvasH,
+    required this.scale,
+    required this.tileGridSize,
+    required this.showRuleOfThirds,
+    required this.perspective,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (tileGridSize > 0) {
+      final p = Paint()
+        ..color = const Color(0x8C38BDF8)
+        ..strokeWidth = 1.2;
+      for (int gx = tileGridSize; gx < canvasW; gx += tileGridSize) {
+        final x = gx * scale;
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
+      }
+      for (int gy = tileGridSize; gy < canvasH; gy += tileGridSize) {
+        final y = gy * scale;
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+      }
+    }
+    if (showRuleOfThirds) {
+      final p = Paint()
+        ..color = const Color(0xA6FBBF24)
+        ..strokeWidth = 1.0;
+      canvas.drawLine(Offset(size.width / 3, 0), Offset(size.width / 3, size.height), p);
+      canvas.drawLine(Offset(size.width * 2 / 3, 0), Offset(size.width * 2 / 3, size.height), p);
+      canvas.drawLine(Offset(0, size.height / 3), Offset(size.width, size.height / 3), p);
+      canvas.drawLine(Offset(0, size.height * 2 / 3), Offset(size.width, size.height * 2 / 3), p);
+    }
+    if (perspective == MobilePerspectiveGuide.onePoint) {
+      final horizon = Paint()
+        ..color = const Color(0x99F43F5E)
+        ..strokeWidth = 1.0;
+      final ray = Paint()
+        ..color = const Color(0x66F43F5E)
+        ..strokeWidth = 1.0;
+      final vp = Offset(size.width / 2, size.height / 2);
+      canvas.drawLine(Offset(0, vp.dy), Offset(size.width, vp.dy), horizon);
+      for (final f in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        canvas.drawLine(vp, Offset(size.width * f, 0), ray);
+        canvas.drawLine(vp, Offset(size.width * f, size.height), ray);
+      }
+    } else if (perspective == MobilePerspectiveGuide.twoPoint) {
+      final rayL = Paint()
+        ..color = const Color(0x6638BDF8)
+        ..strokeWidth = 1.0;
+      final rayR = Paint()
+        ..color = const Color(0x66F43F5E)
+        ..strokeWidth = 1.0;
+      final midY = size.height / 2;
+      for (final f in [0.1, 0.35, 0.65, 0.9]) {
+        canvas.drawLine(Offset(0, midY), Offset(size.width, size.height * f), rayL);
+        canvas.drawLine(Offset(size.width, midY), Offset(0, size.height * f), rayR);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MobileCompositionGuidesPainter old) =>
+      old.tileGridSize != tileGridSize ||
+      old.showRuleOfThirds != showRuleOfThirds ||
+      old.perspective != perspective ||
+      old.scale != scale;
 }

@@ -17,6 +17,7 @@ import '../core/reference_auto_draw.dart';
 import '../core/sprite_document.dart';
 import '../core/studio_v33_engines.dart';
 import '../core/studio_v35_engines.dart';
+import '../core/studio_v36_engines.dart';
 
 enum WorkspaceMode { draw, animate, assist }
 
@@ -148,6 +149,14 @@ class EditorController extends ChangeNotifier {
   double playbackSpeed = 1.0; // 0.25, 0.5, 1.0, 2.0
   MobileOnionTintPreset onionSkinTintPreset = MobileOnionTintPreset.classic;
   MobileRetroConsoleProfile retroConsoleProfile = MobileRetroConsoleProfile.none;
+
+  // Estado Pacote Completo v3.6.0
+  bool zenMode = false;
+  int tileGridOverlaySize = 0; // 0, 8, 16, 32
+  bool showRuleOfThirds = false;
+  MobilePerspectiveGuide perspectiveGuide = MobilePerspectiveGuide.none;
+  MobileColorBlindnessMode colorBlindnessMode = MobileColorBlindnessMode.none;
+  final List<MobileSavedCustomStamp> savedCustomStamps = [];
   bool leftHandedMode = false;
   List<String> thumbQuickActions = [
     'undo',
@@ -655,6 +664,8 @@ class EditorController extends ChangeNotifier {
       MobileBrushInkMode.dither25 => 'Dither 25% (Bayer 4×4)',
       MobileBrushInkMode.dither75 => 'Dither 75% (Bayer 4×4)',
       MobileBrushInkMode.spray => 'Spray / Aerógrafo (Texturas)',
+      MobileBrushInkMode.liveOutline => 'Contorno ao Vivo (Primária + Borda)',
+      MobileBrushInkMode.colorEraser => 'Borracha por Cor (Só Primária)',
     };
     statusMessage = 'Modo de tinta: $label.';
     feedbackRevision++;
@@ -943,6 +954,268 @@ class EditorController extends ChangeNotifier {
 
   String exportSpriteCode(MobileSpriteCodeFormat format) =>
       StudioV35Engines.exportSpriteToCode(compositedFrameBuffer, format, varName: document.name);
+
+  // --- Pacote Completo v3.6.0 ---
+  void toggleZenMode() {
+    zenMode = !zenMode;
+    statusMessage = zenMode
+        ? tr('Modo Foco (Tela Zen) ATIVO!', 'Zen Focus Mode ON!')
+        : tr('Modo Foco desativado.', 'Zen Focus Mode OFF.');
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void cycleTileGridOverlaySize() {
+    const steps = [0, 8, 16, 32];
+    final next = steps[(steps.indexOf(tileGridOverlaySize) + 1) % steps.length];
+    tileGridOverlaySize = next;
+    statusMessage = next == 0
+        ? tr('Grade de Tiles desativada.', 'Tile Grid OFF.')
+        : tr('Grade de Tiles $next×${next}px ativa.', 'Tile Grid $next×${next}px ON.');
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void toggleRuleOfThirds() {
+    showRuleOfThirds = !showRuleOfThirds;
+    statusMessage = showRuleOfThirds
+        ? tr('Regra dos Terços ativa.', 'Rule of Thirds ON.')
+        : tr('Regra dos Terços ocultada.', 'Rule of Thirds OFF.');
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void cyclePerspectiveGuide() {
+    const all = MobilePerspectiveGuide.values;
+    perspectiveGuide = all[(all.indexOf(perspectiveGuide) + 1) % all.length];
+    statusMessage = tr(
+      'Perspectiva: ${perspectiveGuide.name}',
+      'Perspective: ${perspectiveGuide.name}',
+    );
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  void cycleColorBlindnessMode() {
+    const all = MobileColorBlindnessMode.values;
+    colorBlindnessMode = all[(all.indexOf(colorBlindnessMode) + 1) % all.length];
+    statusMessage = colorBlindnessMode == MobileColorBlindnessMode.none
+        ? tr('Simulador de daltonismo desativado.', 'Color blindness sim OFF.')
+        : tr('Daltonismo: ${colorBlindnessMode.name.toUpperCase()}', 'Color Blindness: ${colorBlindnessMode.name.toUpperCase()}');
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  void setColorBlindnessMode(MobileColorBlindnessMode mode) {
+    colorBlindnessMode = mode;
+    feedbackRevision++;
+    notifyListeners();
+  }
+
+  bool transformCustomBrush(MobileCustomBrushTransform action) {
+    if (customBrushBuffer == null) return false;
+    customBrushBuffer = StudioV36Engines.transformCustomBrush(customBrushBuffer!, action);
+    statusMessage = tr(
+      'Carimbo transformado (${action.name} → ${customBrushBuffer!.width}×${customBrushBuffer!.height}px)!',
+      'Stamp transformed (${action.name} → ${customBrushBuffer!.width}×${customBrushBuffer!.height}px)!',
+    );
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return true;
+  }
+
+  MobileSavedCustomStamp? saveCurrentCustomBrushToLibrary({String? name}) {
+    final buf = customBrushBuffer;
+    if (buf == null) return null;
+    final stamp = MobileSavedCustomStamp(
+      id: _nextId('saved-stamp'),
+      name: (name?.trim().isNotEmpty == true)
+          ? name!.trim()
+          : 'Carimbo ${savedCustomStamps.length + 1}',
+      buffer: buf.clone(),
+    );
+    savedCustomStamps.insert(0, stamp);
+    if (savedCustomStamps.length > 16) savedCustomStamps.removeLast();
+    statusMessage = tr('Carimbo "${stamp.name}" salvo!', 'Stamp "${stamp.name}" saved!');
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return stamp;
+  }
+
+  bool selectSavedCustomStamp(String stampId) {
+    final idx = savedCustomStamps.indexWhere((s) => s.id == stampId);
+    if (idx < 0) return false;
+    final s = savedCustomStamps[idx];
+    customBrushBuffer = s.buffer.clone();
+    activeBuiltinStampId = s.id;
+    activeTool = MobileToolId.pencil;
+    panGestureMode = false;
+    statusMessage = tr('Carimbo salvo "${s.name}" ativo!', 'Saved stamp "${s.name}" active!');
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return true;
+  }
+
+  void deleteSavedCustomStamp(String stampId) {
+    savedCustomStamps.removeWhere((s) => s.id == stampId);
+    feedbackRevision++;
+    _notifyViewportOnly();
+  }
+
+  bool shearActiveRegion(double shearXPercent, double shearYPercent) {
+    if (activeLayer.locked || !activeLayer.visible) return false;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final dirty = StudioV36Engines.shearPixelBufferRegion(
+      activeCelBuffer,
+      shearXPercent,
+      shearYPercent,
+      region: selectionRect,
+    );
+    if (dirty == null) return false;
+    _pushCelHistory(
+      'Inclinar (${shearXPercent.round()}%, ${shearYPercent.round()}%)',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    statusMessage = tr('Inclinação aplicada!', 'Shear applied!');
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  bool squashStretchActiveRegion(double scaleXPercent, double scaleYPercent) {
+    if (activeLayer.locked || !activeLayer.visible) return false;
+    final beforeBytes = Uint8List.fromList(activeCelBuffer.data);
+    final dirty = StudioV36Engines.squashStretchPixelBufferRegion(
+      activeCelBuffer,
+      scaleXPercent,
+      scaleYPercent,
+      region: selectionRect,
+    );
+    if (dirty == null) return false;
+    _pushCelHistory(
+      'Squash/Stretch (${scaleXPercent.round()}×${scaleYPercent.round()}%)',
+      activeLayerId,
+      activeFrameId,
+      beforeBytes,
+      Uint8List.fromList(activeCelBuffer.data),
+    );
+    _syncLinkedLayerAcrossFrames(activeLayerId, activeFrameId);
+    statusMessage = tr('Squash & Stretch aplicado!', 'Squash & Stretch applied!');
+    feedbackRevision++;
+    notifyListeners();
+    return true;
+  }
+
+  ({bool ok, int framesCount}) generateAmbientVfxLayer(MobileAmbientVfxPreset preset) {
+    final before = document.captureSnapshot(activeLayerId, activeFrameId);
+    final fxFrames = StudioV36Engines.generateAmbientVfxFrames(
+      width,
+      height,
+      preset,
+      primaryColor,
+      sourceBuffer: preset == MobileAmbientVfxPreset.waterWave ? activeCelBuffer : null,
+      frameCount: 6,
+    );
+    if (fxFrames.isEmpty) return (ok: false, framesCount: 0);
+
+    while (document.frames.length < fxFrames.length) {
+      final prevF = document.frames.last;
+      final fId = _nextId('frame-vfx');
+      document.frames.add(
+        FrameModel(
+          id: fId,
+          index: document.frames.length,
+          durationMs: fxFrames[document.frames.length].durationMs,
+        ),
+      );
+      for (final l in document.layers) {
+        final prevCel = document.getOrCreateCel(l.id, prevF.id);
+        final newCel = document.getOrCreateCel(l.id, fId);
+        newCel.buffer.data.setAll(0, prevCel.buffer.data);
+      }
+    }
+
+    String targetLayerId = activeLayerId;
+    if (preset != MobileAmbientVfxPreset.waterWave) {
+      final newLId = _nextId('layer-vfx');
+      final name = switch (preset) {
+        MobileAmbientVfxPreset.rain => 'VFX Chuva',
+        MobileAmbientVfxPreset.snow => 'VFX Neve',
+        MobileAmbientVfxPreset.magicDust => 'VFX Poeira Mágica',
+        MobileAmbientVfxPreset.waterWave => 'VFX Onda',
+      };
+      document.layers.insert(0, LayerModel(id: newLId, name: name));
+      targetLayerId = newLId;
+    }
+
+    for (int i = 0; i < document.frames.length; i++) {
+      final f = document.frames[i];
+      final fx = fxFrames[i % fxFrames.length];
+      final cel = document.getOrCreateCel(targetLayerId, f.id);
+      cel.buffer.data.setAll(0, fx.buffer.data);
+    }
+
+    activeLayerId = targetLayerId;
+    _pushHistory(
+      'VFX Clima (${preset.name})',
+      before,
+      document.captureSnapshot(activeLayerId, activeFrameId),
+    );
+    statusMessage = tr(
+      'VFX "${preset.name}" gerado (${document.frames.length} quadros)!',
+      'VFX "${preset.name}" generated (${document.frames.length} frames)!',
+    );
+    feedbackRevision++;
+    notifyListeners();
+    return (ok: true, framesCount: document.frames.length);
+  }
+
+  ({Uint8List pngBytes, int width, int height}) exportShowcaseCardPng() {
+    final frameBufs = document.frames.map((f) => document.compositeFrame(f.id)).toList();
+    final res = StudioV36Engines.buildShowcaseCardPng(
+      projectName: document.name,
+      mainBuffer: compositedFrameBuffer,
+      frameBuffers: frameBufs,
+    );
+    statusMessage = tr(
+      'Ficha Showcase PNG gerada (${res.width}×${res.height}px)!',
+      'Showcase Card PNG generated (${res.width}×${res.height}px)!',
+    );
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return res;
+  }
+
+  PalettePreset generateHarmonyPalettePreset(MobileColorHarmonyMode mode) {
+    final created = StudioV36Engines.generateHarmonyPalette(primaryColor, mode);
+    palettes.add(created);
+    document.activePaletteId = created.id;
+    statusMessage = tr(
+      'Paleta "${created.name}" (${created.colors.length} cores) gerada!',
+      'Palette "${created.name}" (${created.colors.length} colors) generated!',
+    );
+    feedbackRevision++;
+    _notifyViewportOnly();
+    return created;
+  }
+
+  List<MobileUsedColorEntry> getUsedCanvasColors() =>
+      StudioV36Engines.analyzeUsedCanvasColors(compositedFrameBuffer);
+
+  int mergeUsedColorWithNearest(RGBA targetColor) {
+    final used = getUsedCanvasColors();
+    final nearest = StudioV36Engines.findNearestOtherColor(targetColor, used);
+    if (nearest == null) return 0;
+    return replaceColorGlobal(
+      fromColor: targetColor,
+      toColor: nearest,
+      scope: MobileReplaceScope.frame,
+    );
+  }
 
   void toggleIsometricGrid() {
     showIsometricGrid = !showIsometricGrid;
@@ -2682,6 +2955,53 @@ class EditorController extends ChangeNotifier {
             buf.setPixel(sp.x, sp.y, color);
           }
         }
+      }
+      return;
+    }
+    if (activeTool == MobileToolId.pencil &&
+        brushInkMode == MobileBrushInkMode.liveOutline) {
+      final pts = PixelBuffer.computeSymmetryPoints(
+        x,
+        y,
+        width,
+        height,
+        symmetryMode,
+        axisX: symmetryAxisX,
+        axisY: symmetryAxisY,
+      );
+      final outlineCol = useSecondary ? primaryColor : secondaryColor;
+      for (final pt in pts) {
+        StudioV36Engines.paintLiveOutlinePoint(
+          buf,
+          pt.x,
+          pt.y,
+          brushSize,
+          color,
+          outlineCol,
+        );
+      }
+      return;
+    }
+    if (activeTool == MobileToolId.pencil &&
+        brushInkMode == MobileBrushInkMode.colorEraser) {
+      final pts = PixelBuffer.computeSymmetryPoints(
+        x,
+        y,
+        width,
+        height,
+        symmetryMode,
+        axisX: symmetryAxisX,
+        axisY: symmetryAxisY,
+      );
+      for (final pt in pts) {
+        StudioV36Engines.eraseMatchingColorPoint(
+          buf,
+          pt.x,
+          pt.y,
+          brushSize,
+          primaryColor,
+          tolerance: fillTolerance,
+        );
       }
       return;
     }

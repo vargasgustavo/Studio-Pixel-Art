@@ -46,6 +46,15 @@ import type {
   SpriteCodeFormat,
 } from '../../core/raster/studioV35Engines';
 import type {
+  AmbientVfxPresetId,
+  ColorBlindnessMode,
+  ColorHarmonyMode,
+  CustomBrushTransformAction,
+  PerspectiveGuideMode,
+  SavedCustomStamp,
+  TileGridOverlaySize,
+} from '../../core/raster/studioV36Engines';
+import type {
   BrushInkMode,
   GradientMode,
   PreviewBackdropMode,
@@ -151,6 +160,14 @@ export interface EditorState {
   onionSkinTintPreset: OnionSkinTintPresetId;
   retroConsoleProfile: RetroConsoleProfileId;
   isCommandPaletteOpen: boolean;
+
+  // Pacote Completo v3.6.0 (Zen Mode, Grades Perspectiva, Daltonismo, Carimbos Salvos)
+  zenMode: boolean;
+  tileGridOverlaySize: TileGridOverlaySize;
+  showRuleOfThirds: boolean;
+  perspectiveGuideMode: PerspectiveGuideMode;
+  colorBlindnessMode: ColorBlindnessMode;
+  savedCustomStamps: SavedCustomStamp[];
 
   // Ferramentas, Seleções, Simetria e Cores (Fase 6 + v3.2.0)
   activeTool: ToolId;
@@ -389,6 +406,29 @@ export interface EditorState {
   exportSpriteSvg: (scale?: number) => string;
   exportSpriteCss: (pixelSize?: number) => string;
   exportSpriteCode: (format: SpriteCodeFormat) => string;
+
+  // Ações Pacote Completo v3.6.0
+  toggleZenMode: () => void;
+  setTileGridOverlaySize: (size: TileGridOverlaySize) => void;
+  toggleRuleOfThirds: () => void;
+  setPerspectiveGuideMode: (mode: PerspectiveGuideMode) => void;
+  setColorBlindnessMode: (mode: ColorBlindnessMode) => void;
+  transformCustomBrush: (action: CustomBrushTransformAction) => boolean;
+  saveCurrentCustomBrushToLibrary: (name?: string) => SavedCustomStamp | null;
+  selectSavedCustomStamp: (stampId: string) => boolean;
+  deleteSavedCustomStamp: (stampId: string) => void;
+  shearActiveRegion: (shearXPercent: number, shearYPercent: number) => boolean;
+  squashStretchActiveRegion: (scaleXPercent: number, scaleYPercent: number) => boolean;
+  generateAmbientVfxLayer: (preset: AmbientVfxPresetId) => { ok: boolean; framesCount: number };
+  exportShowcaseCardPng: () => Promise<{
+    ok: boolean;
+    pngBytes?: Uint8Array;
+    fileName?: string;
+    width?: number;
+    height?: number;
+  }>;
+  generateHarmonyPalettePreset: (mode: ColorHarmonyMode) => PalettePreset;
+  mergeUsedColorWithNearest: (targetColor: RGBA) => number;
   loadTimelineAudioBytes: (
     bytes: Uint8Array,
     fileName: string

@@ -24,6 +24,7 @@ import {
   convertBufferToGrayscaleLuminance,
   evaluateRetroConsoleLimit,
 } from '../../core/raster/studioV35Engines';
+import { simulateColorBlindnessBuffer } from '../../core/raster/studioV36Engines';
 import { createPixelBuffer } from '../../core/raster/pixelBuffer';
 import { TOOL_I18N } from '../../core/i18n/translations';
 import { TOOL_DEFINITIONS } from '../../core/types';
@@ -127,6 +128,11 @@ export const CanvasViewport: React.FC = () => {
   const toggleValueCheckMode = useEditorStore((s) => s.toggleValueCheckMode);
   const retroConsoleProfile = useEditorStore((s) => s.retroConsoleProfile);
   const quantizeActiveCelColors = useEditorStore((s) => s.quantizeActiveCelColors);
+  const tileGridOverlaySize = useEditorStore((s) => s.tileGridOverlaySize);
+  const showRuleOfThirds = useEditorStore((s) => s.showRuleOfThirds);
+  const perspectiveGuideMode = useEditorStore((s) => s.perspectiveGuideMode);
+  const colorBlindnessMode = useEditorStore((s) => s.colorBlindnessMode);
+  const setColorBlindnessMode = useEditorStore((s) => s.setColorBlindnessMode);
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
   const setWorkspaceMode = useEditorStore((s) => s.setWorkspaceMode);
   const startGuidedTour = useEditorStore((s) => s.startGuidedTour);
@@ -305,9 +311,16 @@ export const CanvasViewport: React.FC = () => {
       compareBuf && compareBuf.width === width && compareBuf.height === height
         ? compareBuf.data
         : getActiveCelBuffer();
+    let displayBytes = rawBytes;
+    if (colorBlindnessMode !== 'none') {
+      displayBytes = simulateColorBlindnessBuffer(
+        createPixelBuffer(width, height, displayBytes),
+        colorBlindnessMode
+      ).data;
+    }
     const srcBytes = valueCheckMode
-      ? convertBufferToGrayscaleLuminance(createPixelBuffer(width, height, rawBytes)).data
-      : rawBytes;
+      ? convertBufferToGrayscaleLuminance(createPixelBuffer(width, height, displayBytes)).data
+      : displayBytes;
     renderBufferToCanvas(canvasRef.current, srcBytes, width, height);
     if (tilemapMode && tilemapCanvasRef.current && canvasRef.current) {
       const tCtx = tilemapCanvasRef.current.getContext('2d');
@@ -322,7 +335,7 @@ export const CanvasViewport: React.FC = () => {
         }
       }
     }
-  }, [width, height, canvasRevision, tilemapMode, isComparingBefore, valueCheckMode]);
+  }, [width, height, canvasRevision, tilemapMode, isComparingBefore, valueCheckMode, colorBlindnessMode]);
 
   // Renderiza o overlay temporário não destrutivo (Linha, Retângulo, Elipse)
   useEffect(() => {
@@ -834,6 +847,20 @@ export const CanvasViewport: React.FC = () => {
               </button>
             </>
           )}
+          {colorBlindnessMode !== 'none' && (
+            <>
+              <span className="pf-viewport__sep">•</span>
+              <button
+                type="button"
+                className="pf-mini-btn pf-mini-btn--active"
+                onClick={() => setColorBlindnessMode('none')}
+                data-testid="hud-color-blindness-badge"
+                style={{ padding: '1px 7px', fontSize: '10.5px' }}
+              >
+                {tr('Daltonismo', 'Color Blind')}: {colorBlindnessMode.toUpperCase()} ×
+              </button>
+            </>
+          )}
           {valueCheckMode && (
             <>
               <span className="pf-viewport__sep">•</span>
@@ -1314,6 +1341,83 @@ export const CanvasViewport: React.FC = () => {
                 aria-hidden="true"
               />
             )}
+
+          {(tileGridOverlaySize > 0 || showRuleOfThirds || perspectiveGuideMode !== 'none') && (
+            <svg
+              data-testid="composition-guides-overlay"
+              width={displayWidth}
+              height={displayHeight}
+              viewBox={`0 0 ${displayWidth} ${displayHeight}`}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+                zIndex: 5,
+              }}
+              aria-hidden="true"
+            >
+              {tileGridOverlaySize > 0 &&
+                Array.from({ length: Math.floor(width / tileGridOverlaySize) }).map((_, i) => {
+                  const x = (i + 1) * tileGridOverlaySize * scale;
+                  return x < displayWidth ? (
+                    <line
+                      key={`tgx-${i}`}
+                      x1={x}
+                      y1={0}
+                      x2={x}
+                      y2={displayHeight}
+                      stroke="rgba(56, 189, 248, 0.55)"
+                      strokeWidth="1.2"
+                    />
+                  ) : null;
+                })}
+              {tileGridOverlaySize > 0 &&
+                Array.from({ length: Math.floor(height / tileGridOverlaySize) }).map((_, i) => {
+                  const y = (i + 1) * tileGridOverlaySize * scale;
+                  return y < displayHeight ? (
+                    <line
+                      key={`tgy-${i}`}
+                      x1={0}
+                      y1={y}
+                      x2={displayWidth}
+                      y2={y}
+                      stroke="rgba(56, 189, 248, 0.55)"
+                      strokeWidth="1.2"
+                    />
+                  ) : null;
+                })}
+              {showRuleOfThirds && (
+                <>
+                  <line x1={displayWidth / 3} y1={0} x2={displayWidth / 3} y2={displayHeight} stroke="rgba(251, 191, 36, 0.65)" strokeDasharray="4 3" strokeWidth="1" />
+                  <line x1={(displayWidth * 2) / 3} y1={0} x2={(displayWidth * 2) / 3} y2={displayHeight} stroke="rgba(251, 191, 36, 0.65)" strokeDasharray="4 3" strokeWidth="1" />
+                  <line x1={0} y1={displayHeight / 3} x2={displayWidth} y2={displayHeight / 3} stroke="rgba(251, 191, 36, 0.65)" strokeDasharray="4 3" strokeWidth="1" />
+                  <line x1={0} y1={(displayHeight * 2) / 3} x2={displayWidth} y2={(displayHeight * 2) / 3} stroke="rgba(251, 191, 36, 0.65)" strokeDasharray="4 3" strokeWidth="1" />
+                </>
+              )}
+              {perspectiveGuideMode === 'one_point' && (
+                <>
+                  <line x1={0} y1={displayHeight / 2} x2={displayWidth} y2={displayHeight / 2} stroke="rgba(244, 63, 94, 0.6)" strokeWidth="1" />
+                  {[0, 0.25, 0.5, 0.75, 1].map((t, idx) => (
+                    <React.Fragment key={`p1-${idx}`}>
+                      <line x1={displayWidth / 2} y1={displayHeight / 2} x2={displayWidth * t} y2={0} stroke="rgba(244, 63, 94, 0.45)" strokeWidth="1" />
+                      <line x1={displayWidth / 2} y1={displayHeight / 2} x2={displayWidth * t} y2={displayHeight} stroke="rgba(244, 63, 94, 0.45)" strokeWidth="1" />
+                    </React.Fragment>
+                  ))}
+                </>
+              )}
+              {perspectiveGuideMode === 'two_point' && (
+                <>
+                  <line x1={0} y1={displayHeight / 2} x2={displayWidth} y2={displayHeight / 2} stroke="rgba(192, 132, 252, 0.6)" strokeWidth="1" />
+                  {[0.1, 0.35, 0.65, 0.9].map((t, idx) => (
+                    <React.Fragment key={`p2-${idx}`}>
+                      <line x1={0} y1={displayHeight / 2} x2={displayWidth} y2={displayHeight * t} stroke="rgba(56, 189, 248, 0.42)" strokeWidth="1" />
+                      <line x1={displayWidth} y1={displayHeight / 2} x2={0} y2={displayHeight * t} stroke="rgba(244, 63, 94, 0.42)" strokeWidth="1" />
+                    </React.Fragment>
+                  ))}
+                </>
+              )}
+            </svg>
+          )}
 
           {showGrid && scale >= 4 && (
             <div

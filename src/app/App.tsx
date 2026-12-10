@@ -26,6 +26,9 @@ export const App: React.FC = () => {
   const locale = useEditorStore((s) => s.locale);
   const rightDockCollapsed = useEditorStore((s) => s.rightDockCollapsed);
   const leftHandedLayout = useEditorStore((s) => s.leftHandedLayout);
+  const zenMode = useEditorStore((s) => s.zenMode);
+  const toggleZenMode = useEditorStore((s) => s.toggleZenMode);
+  const undo = useEditorStore((s) => s.undo);
   const [isBootScreenOpen, setIsBootScreenOpen] = useState(true);
 
   useEffect(() => {
@@ -65,8 +68,46 @@ export const App: React.FC = () => {
       data-workspace-mode={workspaceMode}
       data-right-dock-collapsed={rightDockCollapsed ? 'true' : 'false'}
       data-left-handed={leftHandedLayout ? 'true' : 'false'}
+      data-zen={zenMode ? 'true' : 'false'}
       data-testid="pixelforge-workspace"
     >
+      {zenMode && (
+        <div
+          data-testid="zen-mode-floating-bar"
+          style={{
+            position: 'fixed',
+            top: '10px',
+            right: '14px',
+            zIndex: 900,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '5px 10px',
+            borderRadius: '999px',
+            background: 'var(--pf-bg-hud)',
+            border: '1px solid var(--pf-accent)',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
+          }}
+        >
+          <button
+            type="button"
+            className="pf-mini-btn"
+            onClick={undo}
+            style={{ fontSize: '10.5px', padding: '2px 7px' }}
+          >
+            {locale === 'en-US' ? 'Undo' : 'Desfazer'}
+          </button>
+          <button
+            type="button"
+            className="pf-mini-btn pf-mini-btn--active"
+            onClick={toggleZenMode}
+            data-testid="exit-zen-mode-btn"
+            style={{ fontSize: '10.5px', padding: '2px 8px' }}
+          >
+            {locale === 'en-US' ? 'Exit Zen (F11)' : 'Sair do Modo Zen (F11)'}
+          </button>
+        </div>
+      )}
       <TopMenuBar
         onReplayBoot={() => setIsBootScreenOpen(true)}
         visualIdentity="spirit"

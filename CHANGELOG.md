@@ -2,6 +2,30 @@
 
 Todas as alterações relevantes deste projeto são documentadas neste arquivo.
 
+## [3.6.0] - 2026-12-10
+### Pacote Completo v3.6.0 — 10 Recursos de Estúdio Indie (Desktop & Mobile Android, PT-BR & EN-US)
+- **1. Pincel de Contorno ao Vivo (*Live Outline*) + Borracha por Cor (*Color Eraser*):**
+  - *Live Outline:* desenha o miolo com a cor Primária envolvendo automaticamente com borda 1px na cor Secundária.
+  - *Color Eraser:* apaga apenas pixels da cor Primária (com tolerância), ideal para limpar rascunho sem encostar na lineart.
+- **2. Transformação de Carimbo (`↻90°`, `⇆H`, `⇅V`, `2×`), 12 Carimbos 16-Bit por Categoria & Meus Carimbos Salvos:**
+  - Biblioteca expandida para **12 sprites 16-bit** organizados nas abas **RPG**, **Natureza** e **UI** (*Escudo Real, Moeda Ouro, Chave Mestra, Gema Diamante* + os 8 anteriores), com salvamento de carimbos personalizados em **Meus Carimbos (`★`)**.
+- **3. Inclinar (*Shear*) & Esticar/Esmagar (*Squash & Stretch*) Pixel-Safe:**
+  - Presets de 1 clique (`Squash 120×80%`, `Stretch 80×125%`, `Inclinar ±25%`) respeitando seleção e base dos pés.
+- **4. Grades de Composição & Perspectiva:**
+  - Subdivisão de **Grade de Tiles (`8×8`, `16×16`, `32×32`)**, **Regra dos Terços** e **Perspectiva de 1 e 2 Pontos de Fuga** não-destrutivos sobre o canvas.
+- **5. Gerador de Efeitos de Clima & Ambiente em Loop Perfeito (Timeline VFX):**
+  - Cria em 1 clique camadas animadas em loop contínuo de **Chuva**, **Neve**, **Poeira Mágica** e **Ondulação de Água / Vento**.
+- **6. Exportador de Ficha de Apresentação (*Showcase Card / Portfolio PNG*):**
+  - Gera em 1 clique uma ficha pronta para compartilhar (`540×380px`) com fundo degradê, título bitmap, sprite ampliado nítido, paleta `#HEX` e tira de até 6 quadros.
+- **7. Modo Foco / Tela Zen (`F11` Desktop / Opções Mobile):**
+  - Esconde painéis laterais, barra superior e timeline deixando ~95% da tela livre para desenhar, com pílula flutuante discreta para Desfazer e Sair do Modo Zen.
+- **8. Gerador de Paletas por Harmonia Cromática + Misturador de Cores (`A ↔ B`):**
+  - Gera paletas completas **Complementar, Análoga, Tríade, Pastel e Retrô** a partir da cor ativa, somado ao **Misturador 25% / 50% / 75%** clicável.
+- **9. Inspetor de Cores Usadas no Canvas (*Color Usage Inspector*):**
+  - Lista todas as cores presentes no sprite com contagem, `%` e `#HEX`, permitindo **Usar** ou **Mesclar com a cor mais parecida** em 1 clique.
+- **10. Simulador de Daltonismo (Acessibilidade Visual):**
+  - Prévia não-destrutiva em tempo real para **Protanopia**, **Deuteranopia** e **Tritanopia** no Canvas e na Prévia Ao Vivo.
+
 ## [3.5.1] - 2026-12-09
 ### Redesign Completo da Biblioteca de Carimbos 16-Bit com Prévia Visual Pixel-Perfect (Desktop & Mobile)
 - **8 Carimbos Artísticos 16-Bit Redesenhados (13×15 a 16×13px):**

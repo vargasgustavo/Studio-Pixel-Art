@@ -165,6 +165,54 @@ export const CommandPaletteDialog: React.FC = () => {
     // 5. Visualização & Desafio Retrô
     list.push(
       {
+        id: 'view-zen-mode',
+        category: tr('Visualizar', 'View'),
+        label: tr('Alternar Modo Foco / Tela Zen', 'Toggle Zen Focus Mode'),
+        keywords: 'zen foco tela cheia fullscreen distrações',
+        shortcut: 'F11',
+        run: () => st.toggleZenMode(),
+      },
+      {
+        id: 'ink-live-outline',
+        category: tr('Pincel', 'Brush'),
+        label: tr('Ativar Pincel de Contorno ao Vivo', 'Enable Live Outline Brush'),
+        keywords: 'contorno live outline borda pincel',
+        run: () => {
+          st.setActiveTool('pencil');
+          st.clearCustomBrush();
+          st.setBrushInkMode('live_outline');
+        },
+      },
+      {
+        id: 'ink-color-eraser',
+        category: tr('Pincel', 'Brush'),
+        label: tr('Ativar Borracha por Cor (Apaga só Primária)', 'Enable Color Eraser (Primary Only)'),
+        keywords: 'borracha cor color eraser limpar rascunho',
+        run: () => {
+          st.setActiveTool('pencil');
+          st.clearCustomBrush();
+          st.setBrushInkMode('color_eraser');
+        },
+      },
+      {
+        id: 'vfx-rain',
+        category: tr('Clima VFX', 'Weather VFX'),
+        label: tr('Gerar Camada de Chuva em Loop', 'Generate Seamless Rain Layer'),
+        keywords: 'chuva rain clima ambiente vfx animacao',
+        run: () => {
+          st.generateAmbientVfxLayer('rain');
+        },
+      },
+      {
+        id: 'exp-showcase',
+        category: tr('Exportar', 'Export'),
+        label: tr('Exportar Ficha Showcase / Portfólio (.PNG)', 'Export Portfolio Showcase Card (.PNG)'),
+        keywords: 'showcase ficha portfolio card instagram discord exportar',
+        run: () => {
+          void st.exportShowcaseCardPng();
+        },
+      },
+      {
         id: 'view-value-check',
         category: tr('Visualizar', 'View'),
         label: tr('Alternar Value Check (Escala de Cinza P&B)', 'Toggle Value Check (Grayscale B&W)'),
